@@ -9,6 +9,8 @@
                                               the machine from its boot ROM, as a deck starts
     xz-emu uboot --console FILE --uboot U [--load FILE@ADDR]... [...]
                                               the captured stock U-Boot after its DDR plug-in
+    xz-emu place --load FILE@ADDR... --entry ADDR [...]
+                                              images placed raw, started at an address
     xz-emu stop --run DIR                     the machine of a run directory
 
 A start takes the host's one emulator through xzii-services' lease (refused with the holder's
@@ -120,6 +122,18 @@ def main(argv=None):
     u.add_argument("--halted", action="store_true")
     u.add_argument("--uart", type=Path, metavar="SOCKET", help="the serial port as this socket, to type at the prompts; --console still has all of it")
     u.add_argument("--wait", type=int, default=0, metavar="SECONDS")
+    pl = sub.add_parser("place")
+    pl.add_argument("--load", type=address, action="append", required=True, metavar="FILE@ADDRESS", help="an image placed raw at an address")
+    pl.add_argument("--entry", type=lambda t: int(t, 0), required=True, help="where the processor starts")
+    pl.add_argument("--uart", type=Path, metavar="SOCKET", help="the serial port as this socket")
+    pl.add_argument("--console", type=Path, help="the serial console's log (with --uart, teed beside the socket)")
+    pl.add_argument("--gdb", type=Path)
+    pl.add_argument("--qmp", type=Path)
+    pl.add_argument("--nand", type=Path)
+    pl.add_argument("--halted", action="store_true", help="stopped before the first instruction (the monitor's `cont` starts it)")
+    pl.add_argument("--no-reboot", action="store_true", help="a reset ends QEMU instead of restarting the machine")
+    pl.add_argument("--monitor-stdio", action="store_true", help="the monitor on standard input and output")
+    pl.add_argument("--wait", type=int, default=0, metavar="SECONDS")
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
     a = p.parse_args(argv)
@@ -178,6 +192,17 @@ def main(argv=None):
                                      nand_image=a.nand, nand_fault=a.fault)
         if a.uart:
             launch.interactive_serial(machine, a.uart, a.console.resolve())
+        start(None, machine, {}, None, a.wait)
+    if a.verb == "place":
+        machine = launch.Launch(loads=[(Path(f).resolve(), at) for f, at in a.load], entry=a.entry, halted=a.halted,
+                                no_reboot=a.no_reboot, gdb=a.gdb, qmp=a.qmp,
+                                nand_image=a.nand.resolve() if a.nand else None,
+                                monitor="stdio" if a.monitor_stdio else "none",
+                                serial=f"file:{a.console.resolve()}" if a.console else "null")
+        launch.require(launch.QEMU, *[f for f, _ in a.load])
+        if a.uart:
+            machine.chardevs = [f"socket,id=uart,path={a.uart},server=on,wait=off" + (f",logfile={a.console.resolve()}" if a.console else "")]
+            machine.serial = "chardev:uart"
         start(None, machine, {}, None, a.wait)
     return 2
 
