@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Host tests of the machine's device models that are written as cores with no QEMU in them
+# (machine/nand.c, apbh.c, gpmi.c, bch.c, gc3d.c, ...): each is compiled with its test and run.
+#   sh tests/models/run.sh
+# Uses $CC if set, else zig's C compiler, which every build host of this project has.
+set -eu
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
+D="$HERE/machine"
+OUT="$HERE/build/models"
+CC=${CC:-zig cc}
+mkdir -p "$OUT"
+# one test per line: its name, then the cores it is built with. Built from the models'
+# directory with relative names: the checkout's path may hold a space.
+T=../tests/models
+cd "$D"
+run() {
+  name=$1; shift
+  sources=""
+  for core in "$@"; do sources="$sources $core.c"; done
+  $CC -std=c11 -Wall -Wextra -Werror -Wshadow -Wmissing-prototypes -Wstrict-prototypes -O1 \
+    -fsanitize=undefined -fno-sanitize-recover=undefined -DXZ_HOST_TEST -I . \
+    $sources "$T/${name}_test.c" -o "$OUT/${name}_test"
+  "$OUT/${name}_test"
+}
+run nand nand
+run apbh apbh
+run bch bch
+run gpmi gpmi bch apbh nand
+run ocotp ocotp
+run tempmon tempmon
+run gpc gpc
+run mmdc mmdc
+run gc3d gc3d

@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""xz-emu: the XDJ-XZ's emulated machine, as one command.
+
+    xz-emu build                              QEMU with the machine, into build/qemu/
+    xz-emu status                             the build, and who holds the emulator
+    xz-emu direct --run DIR --kernel K --dtb D --initrd I --nand N [--ssh-port P] [...]
+                                              a kernel, tree and root placed by QEMU
+    xz-emu boot --run DIR --rom R --nand N [...]
+                                              the machine from its boot ROM, as a deck starts
+    xz-emu uboot --console FILE --uboot U [--load FILE@ADDR]... [...]
+                                              the captured stock U-Boot after its DDR plug-in
+    xz-emu stop --run DIR                     the machine of a run directory
+
+A start takes the host's one emulator through xzii-services' lease (refused with the holder's
+line, or waiting --wait SECONDS) and becomes QEMU with the same process id, so the machine holds
+the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
+QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
+is the caller's: what goes in it is in README.md, "The run directory".
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+from xz_emu import launch, lease
+
+ROOT = launch.ROOT
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def record(run, machine, inputs, port):
+    """machine.json in the run directory: what is about to run, before it does."""
+    run.mkdir(parents=True, exist_ok=True)
+    note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
+            "ssh_port": port,
+            # the NAND image is the chip's cells, which the machine writes: named, not hashed
+            "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
+                       for name, p in inputs.items() if p is not None},
+            "started": time.time()}
+    (run / "machine.json").write_text(json.dumps(note, indent=2, sort_keys=True) + "\n")
+
+
+def start(run, machine, inputs, port, wait):
+    machine.lease_wait = wait
+    if run is not None:
+        record(Path(run), machine, inputs, port)
+    argv = machine.argv()
+    os.execv(argv[0], argv)
+
+
+def address(text):
+    path, _, at = text.rpartition("@")
+    if not path or not at:
+        raise argparse.ArgumentTypeError(f"{text}: FILE@ADDRESS")
+    return path, int(at, 0)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="xz-emu", description=__doc__.split("\n")[0],
+                                formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    sub = p.add_subparsers(dest="verb", required=True)
+    sub.add_parser("build", help="QEMU with the machine, into build/qemu/")
+    sub.add_parser("status", help="the build, and who holds the emulator")
+    for name in ("direct", "boot"):
+        s = sub.add_parser(name)
+        s.add_argument("--run", type=Path, required=True, help="the run directory (its path under 80 bytes: socket paths are limited)")
+        s.add_argument("--nand", type=Path, required=True, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs")
+        s.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait this long for the emulator's lease")
+        s.add_argument("--fault", help="NAND faults armed at start")
+        if name == "direct":
+            s.add_argument("--kernel", type=Path, required=True)
+            s.add_argument("--dtb", type=Path, required=True)
+            s.add_argument("--initrd", type=Path, required=True)
+            s.add_argument("--ssh-port", type=int, help="the host port for the guest's SSH (default: a free one)")
+            s.add_argument("--gpu-logs", action="store_true", help="the graphics cores' operations to gpu2d.log and gpu3d.log")
+            s.add_argument("--gui", action="store_true")
+        else:
+            s.add_argument("--rom", type=Path, required=True, help="the SoC's boot ROM, read off a unit")
+            s.add_argument("--halted", action="store_true")
+            s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
+    u = sub.add_parser("uboot")
+    u.add_argument("--uboot", type=Path, required=True, help="the captured stock U-Boot")
+    u.add_argument("--console", type=Path, required=True)
+    u.add_argument("--load", type=address, action="append", default=[], metavar="FILE@ADDRESS")
+    u.add_argument("--nand", type=Path)
+    u.add_argument("--fault")
+    u.add_argument("--qmp", type=Path)
+    u.add_argument("--gdb", type=Path)
+    u.add_argument("--halted", action="store_true")
+    u.add_argument("--wait", type=int, default=0, metavar="SECONDS")
+    st = sub.add_parser("stop")
+    st.add_argument("--run", type=Path, required=True)
+    a = p.parse_args(argv)
+
+    if a.verb == "build":
+        return subprocess.run(["sh", str(ROOT / "build_qemu.sh")]).returncode
+    if a.verb == "status":
+        if launch.QEMU.exists():
+            print(f"build: {launch.QEMU} {sha256(launch.QEMU)[:12]}")
+        else:
+            print("build: none (xz-emu build)")
+        who = lease.holder()
+        print("emulator: " + ("free" if who is None else lease.describe(who)))
+        return 0
+    if a.verb == "stop":
+        note = a.run / "machine.json"
+        if not note.is_file():
+            sys.exit(f"{a.run}: no machine.json: nothing started there")
+        pid = json.loads(note.read_text())["pid"]
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            print(f"{a.run}: its machine (pid {pid}) has already gone")
+            return 0
+        for _ in range(50):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                print(f"{a.run}: stopped (pid {pid})")
+                return 0
+            time.sleep(0.2)
+        os.kill(pid, signal.SIGKILL)
+        print(f"{a.run}: killed (pid {pid})")
+        return 0
+    if a.verb == "direct":
+        port = a.ssh_port or launch.free_port()
+        machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
+        start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a.wait)
+    if a.verb == "boot":
+        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted)
+        machine.nand_fault = a.fault
+        start(a.run, machine, {"rom": a.rom, "nand": a.nand}, None, a.wait)
+    if a.verb == "uboot":
+        machine = launch.stock_uboot(a.uboot, a.console, payloads=a.load, halted=a.halted, gdb=a.gdb, qmp=a.qmp,
+                                     nand_image=a.nand, nand_fault=a.fault)
+        start(None, machine, {}, None, a.wait)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

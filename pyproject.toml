@@ -1,0 +1,18 @@
+[project]
+name = "xz-emu"
+version = "0.1.0"
+description = "The Pioneer DJ XDJ-XZ's emulated machine: QEMU with its device models, and the one launcher"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+xz-emu = "xz_emu.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.10"]
+build-backend = "uv_build"

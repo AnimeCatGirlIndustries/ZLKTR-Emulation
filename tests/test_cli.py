@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""xz-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from xz_emu import cli, launch
+
+
+def test_a_start_records_the_machine_before_it_runs(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    kernel = tmp_path / "zImage"
+    kernel.write_bytes(b"k")
+    run = tmp_path / "run"
+    cli.record(run, None, {"kernel": kernel, "nand": tmp_path / "nand.img"}, 2222)
+    note = json.loads((run / "machine.json").read_text())
+    assert note["pid"] == os.getpid() and note["ssh_port"] == 2222
+    assert note["inputs"]["kernel"]["sha256"] == cli.sha256(kernel)
+    assert "sha256" not in note["inputs"]["nand"]  # the machine writes the chip's cells
+
+
+def test_stop_ends_the_machine_its_run_directory_names(tmp_path):
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "machine.json").write_text(json.dumps({"pid": sleeper.pid}))
+    assert cli.main(["stop", "--run", str(run)]) == 0
+    assert sleeper.wait(5) is not None
+
+
+def test_stop_without_a_machine_says_so(tmp_path):
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["stop", "--run", str(tmp_path)])
+    assert "no machine.json" in str(stopped.value)

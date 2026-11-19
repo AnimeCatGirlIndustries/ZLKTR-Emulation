@@ -1,0 +1,59 @@
+# xz-emu: the Pioneer DJ XDJ-XZ, emulated
+
+QEMU 10.2.1 with an `xdj-xz` machine: the i.MX6 Quad of the deck's main board with the devices
+the deck hangs on it (the NAND chip and its controller, the power controller and the PMIC, the
+five panel microcontrollers on their SPI buses, the graphics cores), and the one launcher that
+starts it. Projects use it by its command and its files only, never by importing it.
+
+| Path | What it is |
+|---|---|
+| `machine/` | the board and one file per device model |
+| `patches/` | our corrections to upstream QEMU devices, applied before every build |
+| `build_qemu.sh` | QEMU with the machine, into `build/qemu/qemu-system-arm` |
+| `src/xz_emu/` | the launcher (`launch.py`), the lease (`lease.py`), the command (`cli.py`) |
+| `tests/` | the command's and the lease's tests (`uv run pytest`); `tests/models/run.sh`, the device models' host tests |
+
+## The command
+
+`uv run --project <this checkout> xz-emu VERB`, or `.venv/bin/xz-emu VERB` here.
+
+| Verb | Does | Takes |
+|---|---|---|
+| `build` | QEMU with the machine, into `build/qemu/` | |
+| `status` | the build's path and hash, and who holds the emulator | |
+| `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, the display and input stand-ins, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts: the ROM reads the loader from the NAND image | `--run DIR --rom R --nand N`, `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `uboot` | the captured stock U-Boot, entered after its DDR plug-in, with images placed raw | `--uboot U --console FILE`, `--load FILE@ADDRESS`..., `--nand N`, `--fault`, `--qmp`, `--gdb`, `--halted`, `--wait SECONDS` |
+| `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
+
+`direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
+starts on its tree's.
+
+## One machine at a time
+
+A start runs under `xs lease run emulator` (xzii-services, beside this checkout, or
+`XZII_SERVICES`): refused at once with the holder's line, or after `--wait SECONDS`. The start
+becomes QEMU with the same process id, so the machine holds the lease exactly as long as it
+lives, and a lease is never left behind by a machine that died.
+
+## The run directory
+
+The caller names it and owns it; a Unix socket's path is limited to 104 bytes, so it lies
+under a short path. A start writes:
+
+| File | What it is |
+|---|---|
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256, the SSH port, the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `console.log` | the serial console |
+| `qmp` | the monitor's socket |
+| `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there, and bytes written there go out on MISO |
+| `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
+| `void.log` | with `boot`: every address the ROM touched that no model answers |
+
+## Building QEMU
+
+`build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/`, and gives
+each checkout (a worktree too) its own tree there, so checkouts never share one; QEMU's
+configure refuses a path with a space or a colon. The machine's files are copied into
+`hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
+replaced, not overwritten: macOS kills a signed binary rewritten in place.

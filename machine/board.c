@@ -1,0 +1,386 @@
+/*
+ * Pioneer DJ XDJ-XZ machine: the board. QEMU's i.MX6 Quad SoC with what the deck's main
+ * board hangs on it, so the deck's own device tree (xz-linux: imx6q-xdj-xz.dts) and the
+ * real SoC drivers run in the emulator.
+ *
+ * This file only wires: it creates each device model (one per file in this directory),
+ * puts it on its bus, and connects its lines. On top of the SoC (the same one `sabrelite`
+ * uses):
+ *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
+ *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
+ *     line on the SoC's GPIO (mcu.c);
+ *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
+ *     (vivante.c);
+ *   - eight virtio-mmio transports in a hole of the SoC's map, for the display, input
+ *     and network stand-ins the SoC model has no device for. They are not on the
+ *     deck; the emulator's variant of the device tree declares them.
+ *
+ * Wiring is from the stock board file's XZ branch; see the device tree for each line.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+#include "qapi/error.h"
+#include "hw/arm/fsl-imx6.h"
+#include "hw/arm/boot.h"
+#include "hw/arm/machines-qom.h"
+#include "hw/boards.h"
+#include "hw/qdev-properties.h"
+#include "hw/qdev-properties-system.h"
+#include "hw/i2c/i2c.h"
+#include "hw/ssi/ssi.h"
+#include "hw/irq.h"
+#include "hw/core/split-irq.h"
+#include "hw/sysbus.h"
+#include "chardev/char.h"
+#include "qemu/error-report.h"
+#include "qemu/units.h"
+#include "system/qtest.h"
+#include "xdj-xz.h"
+
+/*
+ * Each panel bus: the ECSPI (1-based, as the SoC names them), the GPIO its ready or
+ * request line reaches (bank 1-based, line), the GPIO chip select if it has one, and the
+ * id of the chardev that is its far end (-chardev ...,id=mcu-power and so on; a bus
+ * with no such chardev answers zeros and never raises its line). The power and panel
+ * microcontrollers are polled: they answer every transfer with a reply the far end sets
+ * (mcu.c).
+ */
+static const struct {
+    const char *name;
+    int ecspi;
+    int ready_bank, ready_line;
+    int cs_bank, cs_line;       /* 0: none */
+    int cs_index;               /* the device tree's reg; QEMU wants it unique per bus */
+    bool active_high;           /* a request line (ERP, PNL), not a ready line */
+    int reply_len;              /* a polled microcontroller's reply; 0: a pipe with a ready line */
+    bool power_controller;
+} xz_buses[] = {
+    { "power", 4, 1, 16, 3, 20, 0, true, 36, true },
+    { "panel", 4, 5, 16, 5, 21, 1, true, 20, false },
+    { "mixer", 5, 1, 12, 0, 0, 0, false, 0, false },
+    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, false },
+    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, false },
+};
+
+/* virtio-mmio, in a reserved part of the SoC's map, on interrupts of blocks QEMU's SoC
+ * model does not have (MIPI CSI/DSI/HSI, FlexCAN, HDMI) */
+/* the 2D core's interrupt (the SoC model names only the 3D core's, 9) */
+#define XZ_GPU2D_IRQ 10
+/* the vector core: its address and interrupt (the SoC model names neither) */
+#define XZ_GPUVG_ADDR 0x02204000
+#define XZ_GPUVG_IRQ 11
+/* the graphics cores: the child's name (and its chardev's), where it is, its interrupt */
+static const struct {
+    const char *name, *type;
+    hwaddr base;
+    int irq;
+} xz_gpus[] = {
+    { "gpu2d", TYPE_XZ_GC320, FSL_IMX6_GPU_2D_ADDR, XZ_GPU2D_IRQ },
+    { "gpu3d", TYPE_XZ_GC2000, FSL_IMX6_GPU_3D_ADDR, FSL_IMX6_GPU3D_IRQ },
+    { "gpuvg", TYPE_XZ_GC355, XZ_GPUVG_ADDR, XZ_GPUVG_IRQ },
+};
+#define XZ_VIRTIO_BASE 0x02300000
+#define XZ_VIRTIO_STEP 0x200
+static const int xz_virtio_irqs[] = { 100, 101, 102, 103, 110, 111, 115, 116 };
+
+static struct arm_boot_info xz_binfo = {
+    .loader_start = FSL_IMX6_MMDC_ADDR,
+    .board_id = -1,
+};
+
+static void xz_write_secondary(ARMCPU *cpu, const struct arm_boot_info *info)
+{
+}
+
+static void xz_reset_secondary(ARMCPU *cpu, const struct arm_boot_info *info)
+{
+}
+
+/* The silicon revision word: read-only, and QEMU's clock model answers 1.0 for it. */
+static uint64_t xz_digprog_read(void *opaque, hwaddr offset, unsigned size)
+{
+    return XZ_DIGPROG;
+}
+
+static void xz_digprog_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+}
+
+static const MemoryRegionOps xz_digprog_ops = {
+    .read = xz_digprog_read,
+    .write = xz_digprog_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+/*
+ * The reset controller, where QEMU's model of it differs from the part: the two boot-mode
+ * words read as the unit's, and a write of a self-clearing reset bit does not leave the bit
+ * set. Everything else goes to QEMU's model, which starts and stops the processors.
+ */
+/* GPR10 keeps its value over a reset: it is not part of any device's reset state here. */
+static uint32_t xz_src_gpr10;
+
+static uint64_t xz_src_read(void *opaque, hwaddr offset, unsigned size)
+{
+    MemoryRegion *src = opaque;
+    uint64_t value = 0;
+
+    switch (offset) {
+    case XZ_SRC_GPR10:
+        return xz_src_gpr10;
+    case XZ_SRC_SBMR1:
+        return XZ_SBMR1;
+    case XZ_SRC_SBMR2:
+        return XZ_SBMR2;
+    default:
+        memory_region_dispatch_read(src, offset, &value, MO_32 | MO_LE, MEMTXATTRS_UNSPECIFIED);
+        return value;
+    }
+}
+
+static void xz_src_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+    MemoryRegion *src = opaque;
+
+    if (offset == XZ_SRC_SBMR1 || offset == XZ_SRC_SBMR2) {
+        /* read-only */
+        return;
+    }
+    if (offset == XZ_SRC_GPR10) {
+        xz_src_gpr10 = value;
+        return;
+    }
+    if (offset == XZ_SRC_SCR) {
+        /* the reset itself is done the moment it is asked for */
+        value &= ~(uint64_t)XZ_SRC_SCR_SELF_CLEARING;
+    }
+    memory_region_dispatch_write(src, offset, value, MO_32 | MO_LE, MEMTXATTRS_UNSPECIFIED);
+}
+
+static const MemoryRegionOps xz_src_ops = {
+    .read = xz_src_read,
+    .write = xz_src_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void xz_init(MachineState *machine)
+{
+    FslIMX6State *s;
+    DeviceState *gic;
+    int i;
+
+    if (machine->ram_size > FSL_IMX6_MMDC_SIZE) {
+        error_report("RAM size " RAM_ADDR_FMT " above max supported (%08x)",
+                     machine->ram_size, FSL_IMX6_MMDC_SIZE);
+        exit(1);
+    }
+
+    s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
+    object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
+    /* the RTL8309 switch is not modelled; the tree uses a fixed link */
+    object_property_set_int(OBJECT(s), "fec-phy-num", 0, &error_fatal);
+    qdev_realize(DEVICE(s), NULL, &error_fatal);
+
+    memory_region_add_subregion(get_system_memory(), FSL_IMX6_MMDC_ADDR, machine->ram);
+
+    /* PF0100 on I2C2; stock XZ_PMIC_INT is GPIO7_IO13, active low. */
+    {
+        I2CSlave *pmic = i2c_slave_create_simple(s->i2c[1].bus, TYPE_XZ_PF0100, 0x08);
+
+        qdev_connect_gpio_out_named(DEVICE(pmic), "int-b", 0,
+            qdev_get_gpio_in(DEVICE(&s->gpio[6]), 13));
+    }
+
+    /* the panel microcontrollers */
+    for (i = 0; i < ARRAY_SIZE(xz_buses); i++) {
+        SSIBus *bus = (SSIBus *)qdev_get_child_bus(DEVICE(&s->spi[xz_buses[i].ecspi - 1]), "spi");
+        DeviceState *dev = qdev_new(TYPE_XZ_MCU);
+        g_autofree char *id = g_strdup_printf("mcu-%s", xz_buses[i].name);
+        Chardev *chr = qemu_chr_find(id);
+
+        if (chr) {
+            qdev_prop_set_chr(dev, "chardev", chr);
+        }
+        qdev_prop_set_bit(dev, "has-cs", xz_buses[i].cs_bank != 0);
+        qdev_prop_set_uint8(dev, "cs", xz_buses[i].cs_index);
+        qdev_prop_set_bit(dev, "active-high", xz_buses[i].active_high);
+        qdev_prop_set_uint32(dev, "reply-len", xz_buses[i].reply_len);
+        qdev_prop_set_bit(dev, "power-controller", xz_buses[i].power_controller);
+        object_property_add_child(OBJECT(machine), id, OBJECT(dev));
+        qdev_realize_and_unref(dev, BUS(bus), &error_fatal);
+        qdev_connect_gpio_out_named(dev, "ready", 0,
+            qdev_get_gpio_in(DEVICE(&s->gpio[xz_buses[i].ready_bank - 1]), xz_buses[i].ready_line));
+        if (xz_buses[i].cs_bank) {
+            qdev_connect_gpio_out(DEVICE(&s->gpio[xz_buses[i].cs_bank - 1]), xz_buses[i].cs_line,
+                                  qdev_get_gpio_in_named(dev, "cs", 0));
+        }
+    }
+
+    gic = DEVICE(&s->a9mpcore);
+
+    /* the graphics cores, where the SoC has them */
+    for (i = 0; i < ARRAY_SIZE(xz_gpus); i++) {
+        DeviceState *dev = qdev_new(xz_gpus[i].type);
+        Chardev *chr = qemu_chr_find(xz_gpus[i].name);
+
+        if (chr) {
+            qdev_prop_set_chr(dev, "chardev", chr);
+        }
+        object_property_add_child(OBJECT(machine), xz_gpus[i].name, OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, xz_gpus[i].base);
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, xz_gpus[i].irq));
+    }
+
+    /* the NAND controller with its DMA engine and BCH block, where the SoC has them, and
+     * the deck's NAND chip on it. The chip's cells are the file "-global
+     * xdj-xz-gpmi.image=<path>" names; without one the chip is blank and forgets. */
+    {
+        DeviceState *apbh = qdev_new(TYPE_XZ_APBH);
+        DeviceState *gpmi = qdev_new(TYPE_XZ_GPMI);
+
+        object_property_add_child(OBJECT(machine), "apbh", OBJECT(apbh));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(apbh), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(apbh), 0, FSL_IMX6_APBH_BRIDGE_DMA_ADDR);
+        sysbus_connect_irq(SYS_BUS_DEVICE(apbh), 0,
+                           qdev_get_gpio_in(gic, FSL_IMX6_APBH_BRIDGE_DMA_IRQ));
+
+        object_property_add_child(OBJECT(machine), "gpmi", OBJECT(gpmi));
+        object_property_set_link(OBJECT(gpmi), "apbh", OBJECT(apbh), &error_fatal);
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(gpmi), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(gpmi), 0, FSL_IMX6_GPMI_ADDR);
+        sysbus_mmio_map(SYS_BUS_DEVICE(gpmi), 1, FSL_IMX6_BCH_ADDR);
+        sysbus_connect_irq(SYS_BUS_DEVICE(gpmi), 0, qdev_get_gpio_in(gic, FSL_IMX6_BCH_IRQ));
+        sysbus_connect_irq(SYS_BUS_DEVICE(gpmi), 1, qdev_get_gpio_in(gic, FSL_IMX6_GPMI_IRQ));
+    }
+
+    /* the power controller, where the SoC has it and QEMU's model of the SoC has nothing;
+     * both graphics cores are in the one domain it switches, so its line fans out to them */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_GPC);
+        DeviceState *fan = qdev_new(TYPE_SPLIT_IRQ);
+
+        object_property_add_child(OBJECT(machine), "gpc", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, FSL_IMX6_GPC_ADDR);
+        object_property_add_child(OBJECT(machine), "pu-power", OBJECT(fan));
+        qdev_prop_set_uint16(fan, "num-lines", ARRAY_SIZE(xz_gpus));
+        qdev_realize_and_unref(fan, NULL, &error_fatal);
+        qdev_connect_gpio_out_named(dev, "pu-power", 0, qdev_get_gpio_in(fan, 0));
+        for (i = 0; i < ARRAY_SIZE(xz_gpus); i++) {
+            qdev_connect_gpio_out(fan, i,
+                qdev_get_gpio_in_named(DEVICE(object_resolve_path_component(OBJECT(machine), xz_gpus[i].name)),
+                                       "powered", 0));
+        }
+    }
+
+    /* the fuse controller, where the SoC has it and QEMU's model of the SoC has nothing */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_OCOTP);
+
+        object_property_add_child(OBJECT(machine), "ocotp", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, XZ_OCOTP_ADDR);
+    }
+
+    /* the temperature sensor and the silicon revision word, over the words QEMU's clock
+     * model keeps there: a measurement that finishes, and the unit's revision */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_TEMPMON);
+        MemoryRegion *digprog = g_new(MemoryRegion, 1);
+
+        object_property_add_child(OBJECT(machine), "tempmon", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, XZ_TEMPMON_ADDR, 1);
+        memory_region_init_io(digprog, OBJECT(machine), &xz_digprog_ops, NULL, "xdj-xz-digprog", 4);
+        memory_region_add_subregion_overlap(get_system_memory(), XZ_DIGPROG_ADDR, digprog, 1);
+    }
+
+    /* the reset controller's boot-mode words and self-clearing bits, over QEMU's model */
+    {
+        MemoryRegion *under = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->src), 0);
+        MemoryRegion *over = g_new(MemoryRegion, 1);
+
+        memory_region_init_io(over, OBJECT(machine), &xz_src_ops, under, "xdj-xz-src",
+                              XZ_SRC_GPR10 + 4);
+        memory_region_add_subregion_overlap(get_system_memory(), FSL_IMX6_SRC_ADDR, over, 1);
+    }
+
+    /* the secure memory of the crypto block is memory: QEMU's model of the SoC makes it
+     * read-only, and the boot ROM keeps its own records there (it writes one, then walks
+     * them; with the write dropped the walk never ends) */
+    {
+        MemoryRegion *secure = g_new(MemoryRegion, 1);
+
+        memory_region_init_ram(secure, NULL, "xdj-xz.secure-memory", FSL_IMX6_CAAM_MEM_SIZE,
+                               &error_fatal);
+        memory_region_add_subregion_overlap(get_system_memory(), FSL_IMX6_CAAM_MEM_ADDR, secure, 1);
+    }
+
+    /* the two memory controllers, which the boot loader's memory set-up writes and waits on */
+    {
+        static const hwaddr at[] = { XZ_MMDC0_ADDR, XZ_MMDC1_ADDR };
+
+        for (i = 0; i < ARRAY_SIZE(at); i++) {
+            DeviceState *dev = qdev_new(TYPE_XZ_MMDC);
+            g_autofree char *id = g_strdup_printf("mmdc%d", i);
+
+            object_property_add_child(OBJECT(machine), id, OBJECT(dev));
+            sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+            sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, at[i]);
+        }
+    }
+
+    /* under every model, the addresses none of them answers */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_VOID);
+        Chardev *chr = qemu_chr_find("void");
+
+        if (chr) {
+            qdev_prop_set_chr(dev, "chardev", chr);
+        }
+        object_property_add_child(OBJECT(machine), "void", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, XZ_VOID_BASE, -1000);
+    }
+
+    /* virtio-mmio transports */
+    for (i = 0; i < ARRAY_SIZE(xz_virtio_irqs); i++) {
+        DeviceState *dev = qdev_new("virtio-mmio");
+
+        /* the modern transport: virtio-gpu and virtio-input do not exist as legacy devices */
+        qdev_prop_set_bit(dev, "force-legacy", false);
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, XZ_VIRTIO_BASE + XZ_VIRTIO_STEP * i);
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, xz_virtio_irqs[i]));
+    }
+
+    xz_binfo.ram_size = machine->ram_size;
+    xz_binfo.secure_boot = true;
+    xz_binfo.write_secondary_boot = xz_write_secondary;
+    xz_binfo.secondary_cpu_reset_hook = xz_reset_secondary;
+
+    if (!qtest_enabled()) {
+        arm_load_kernel(&s->cpu[0], machine, &xz_binfo);
+    }
+}
+
+static void xz_machine_init(MachineClass *mc)
+{
+    mc->desc = "Pioneer DJ XDJ-XZ (i.MX6 Quad, Cortex-A9)";
+    mc->init = xz_init;
+    mc->max_cpus = FSL_IMX6_NUM_CPUS;
+    mc->default_cpus = FSL_IMX6_NUM_CPUS;
+    mc->default_ram_size = 1 * GiB;
+    mc->ignore_memory_transaction_failures = true;
+    mc->default_ram_id = "xdj-xz.ram";
+}
+
+DEFINE_MACHINE_ARM("xdj-xz", xz_machine_init)
