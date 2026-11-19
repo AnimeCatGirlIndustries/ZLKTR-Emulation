@@ -43,7 +43,7 @@ under a short path. A start writes:
 
 | File | What it is |
 |---|---|
-| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256, the SSH port, the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console |
 | `qmp` | the monitor's socket |
 | `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there, and bytes written there go out on MISO |

@@ -40,10 +40,25 @@ def sha256(path):
     return h.hexdigest()
 
 
+SOURCES = ("machine/*.c", "machine/*.h", "patches/*.patch", "build_qemu.sh")
+BUILD_NOTE = launch.QEMU.parent / "build.json"
+
+
+def build_note():
+    """What the QEMU build is made from, written beside it by `build`: this checkout's commit, whether
+    its tracked files were modified, and the SHA-256 of every source of the machine."""
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    modified = bool(subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                                   capture_output=True, text=True).stdout.strip())
+    sources = {str(f.relative_to(ROOT)): sha256(f) for pattern in SOURCES for f in sorted(ROOT.glob(pattern))}
+    return {"commit": commit, "modified": modified, "sources": sources}
+
+
 def record(run, machine, inputs, port):
     """machine.json in the run directory: what is about to run, before it does."""
     run.mkdir(parents=True, exist_ok=True)
     note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
+            "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
             "ssh_port": port,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
@@ -108,7 +123,11 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.verb == "build":
-        return subprocess.run(["sh", str(ROOT / "build_qemu.sh")]).returncode
+        note = build_note()  # the sources as the build reads them
+        done = subprocess.run(["sh", str(ROOT / "build_qemu.sh")]).returncode
+        if done == 0:
+            BUILD_NOTE.write_text(json.dumps(note | {"qemu_sha256": sha256(launch.QEMU)}, indent=2, sort_keys=True) + "\n")
+        return done
     if a.verb == "status":
         if launch.QEMU.exists():
             print(f"build: {launch.QEMU} {sha256(launch.QEMU)[:12]}")

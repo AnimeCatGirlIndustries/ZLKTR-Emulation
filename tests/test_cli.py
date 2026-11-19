@@ -51,3 +51,10 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     nic = a[a.index("-nic") + 1]
     assert nic == f"user,id=n0,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
     assert "virtio-net-device,netdev=n0" not in a and "none" not in a[a.index("-nic"):a.index("-nic") + 2]
+
+
+def test_the_build_note_names_the_commit_and_every_source_of_the_machine():
+    note = cli.build_note()
+    assert len(note["commit"]) == 40 and isinstance(note["modified"], bool)
+    assert "machine/board.c" in note["sources"] and "build_qemu.sh" in note["sources"]
+    assert any(name.startswith("patches/") for name in note["sources"])
