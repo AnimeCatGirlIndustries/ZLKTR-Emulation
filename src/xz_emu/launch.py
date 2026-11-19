@@ -160,3 +160,11 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=N
                   halted=halted, nand_image=Path(nand_image).resolve(), void_log=run / "void.log",
                   tftp=Path(tftp).resolve() if tftp else None, bootfile=bootfile, ssh_port=port,
                   serial=f"file:{run / 'console.log'}")
+
+
+def interactive_serial(machine, socket_path, log):
+    """The serial port as a socket the caller connects to, to read and type at the prompts, with
+    QEMU writing all of it to `log` as well."""
+    machine.chardevs = machine.chardevs + [f"socket,id=uart,path={socket_path},server=on,wait=off,logfile={log}"]
+    machine.serial = "chardev:uart"
+    return machine

@@ -54,12 +54,12 @@ def build_note():
     return {"commit": commit, "modified": modified, "sources": sources}
 
 
-def record(run, machine, inputs, port):
+def record(run, machine, inputs, port, uart=None):
     """machine.json in the run directory: what is about to run, before it does."""
     run.mkdir(parents=True, exist_ok=True)
     note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
             "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
-            "ssh_port": port,
+            "ssh_port": port, "uart": str(uart) if uart else None,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
                        for name, p in inputs.items() if p is not None},
@@ -67,10 +67,10 @@ def record(run, machine, inputs, port):
     (run / "machine.json").write_text(json.dumps(note, indent=2, sort_keys=True) + "\n")
 
 
-def start(run, machine, inputs, port, wait):
+def start(run, machine, inputs, port, wait, uart=None):
     machine.lease_wait = wait
     if run is not None:
-        record(Path(run), machine, inputs, port)
+        record(Path(run), machine, inputs, port, uart)
     argv = machine.argv()
     os.execv(argv[0], argv)
 
@@ -108,6 +108,7 @@ def main(argv=None):
             s.add_argument("--ssh-port", type=int, help="with --tftp: the host port forwarded to the guest's SSH (default: a free one)")
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
+            s.add_argument("--uart", action="store_true", help="the serial port as the socket DIR/uart, to type at the prompts; console.log still has all of it")
     u = sub.add_parser("uboot")
     u.add_argument("--uboot", type=Path, required=True, help="the captured stock U-Boot")
     u.add_argument("--console", type=Path, required=True)
@@ -117,6 +118,7 @@ def main(argv=None):
     u.add_argument("--qmp", type=Path)
     u.add_argument("--gdb", type=Path)
     u.add_argument("--halted", action="store_true")
+    u.add_argument("--uart", type=Path, metavar="SOCKET", help="the serial port as this socket, to type at the prompts; --console still has all of it")
     u.add_argument("--wait", type=int, default=0, metavar="SECONDS")
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
@@ -166,11 +168,16 @@ def main(argv=None):
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
         machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port)
         machine.nand_fault = a.fault
+        uart = a.run / "uart" if a.uart else None
+        if uart:
+            launch.interactive_serial(machine, uart, a.run / "console.log")
         inputs = {"rom": a.rom, "nand": a.nand} | ({"tftp_manifest": a.tftp / "manifest.json"} if a.tftp else {})
-        start(a.run, machine, inputs, port, a.wait)
+        start(a.run, machine, inputs, port, a.wait, uart)
     if a.verb == "uboot":
         machine = launch.stock_uboot(a.uboot, a.console, payloads=a.load, halted=a.halted, gdb=a.gdb, qmp=a.qmp,
                                      nand_image=a.nand, nand_fault=a.fault)
+        if a.uart:
+            launch.interactive_serial(machine, a.uart, a.console.resolve())
         start(None, machine, {}, None, a.wait)
     return 2
 

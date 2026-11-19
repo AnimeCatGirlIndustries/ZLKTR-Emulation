@@ -58,3 +58,17 @@ def test_the_build_note_names_the_commit_and_every_source_of_the_machine():
     assert len(note["commit"]) == 40 and isinstance(note["modified"], bool)
     assert "machine/board.c" in note["sources"] and "build_qemu.sh" in note["sources"]
     assert any(name.startswith("patches/") for name in note["sources"])
+
+
+def test_an_interactive_serial_is_a_socket_teed_to_the_console_log(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    rom, nand = tmp_path / "rom.bin", tmp_path / "nand.img"
+    rom.write_bytes(b"r"); nand.write_bytes(b"n")
+    run = tmp_path / "run"
+    machine = launch.interactive_serial(launch.boot_rom(run, rom, nand), run / "uart", run / "console.log")
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
+    a = machine.argv()
+    assert a[a.index("-serial") + 1] == "chardev:uart"
+    assert f"socket,id=uart,path={run / 'uart'},server=on,wait=off,logfile={run / 'console.log'}" in a
