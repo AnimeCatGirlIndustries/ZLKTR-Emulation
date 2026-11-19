@@ -37,3 +37,17 @@ def test_stop_without_a_machine_says_so(tmp_path):
     with pytest.raises(SystemExit) as stopped:
         cli.main(["stop", "--run", str(tmp_path)])
     assert "no machine.json" in str(stopped.value)
+
+
+def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    rom, nand, tree = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
+    rom.write_bytes(b"r"); nand.write_bytes(b"n"); tree.mkdir(); (tree / "manifest.json").write_text("{}")
+    machine = launch.boot_rom(tmp_path / "run", rom, nand, tftp=tree, bootfile="xdj/boot.img", port=2200)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
+    a = machine.argv()
+    nic = a[a.index("-nic") + 1]
+    assert nic == f"user,id=n0,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
+    assert "virtio-net-device,netdev=n0" not in a and "none" not in a[a.index("-nic"):a.index("-nic") + 2]

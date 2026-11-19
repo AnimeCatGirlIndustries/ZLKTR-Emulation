@@ -22,7 +22,7 @@ starts it. Projects use it by its command and its files only, never by importing
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, and who holds the emulator | |
 | `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, the display and input stand-ins, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--wait SECONDS` |
-| `boot` | the machine from its boot ROM, as a deck starts: the ROM reads the loader from the NAND image | `--run DIR --rom R --nand N`, `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network, whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `uboot` | the captured stock U-Boot, entered after its DDR plug-in, with images placed raw | `--uboot U --console FILE`, `--load FILE@ADDRESS`..., `--nand N`, `--fault`, `--qmp`, `--gdb`, `--halted`, `--wait SECONDS` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 

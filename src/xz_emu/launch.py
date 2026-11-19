@@ -46,6 +46,10 @@ class Launch:
     gdb: Path | None = None
     ssh_port: int | None = None
     restrict_net: bool = False
+    # the unit's path: the board's own Ethernet (the SoC's FEC) on QEMU's user-mode network, whose
+    # DHCP names `bootfile` and whose TFTP serves `tftp`, a tree as `xs export-tftp` writes it
+    tftp: Path | None = None
+    bootfile: str | None = None
     deck_devices: bool = False
     mcu_dir: Path | None = None
     nand_image: Path | None = None
@@ -82,7 +86,10 @@ class Launch:
         if self.deck_devices:
             a += ["-device", "virtio-gpu-device,xres=800,yres=480", "-device", "virtio-tablet-device",
                   "-device", "virtio-keyboard-device", "-device", "virtio-rng-device"]
-        if self.ssh_port is None:
+        if self.tftp is not None:
+            forward = f",hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22" if self.ssh_port is not None else ""
+            a += ["-nic", f"user,id=n0,tftp={self.tftp},bootfile={self.bootfile}{forward}"]
+        elif self.ssh_port is None:
             a += ["-net", "none"]
         else:
             restrict = "restrict=on," if self.restrict_net else ""
@@ -141,7 +148,7 @@ def stock_uboot(uboot, console, payloads=(), halted=False, gdb=None, qmp=None, n
                   serial=f"file:{Path(console).resolve()}")
 
 
-def boot_rom(run, rom, nand_image, gdb=None, halted=False):
+def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None):
     """The machine started as a deck is: from the boot ROM's image (read off a unit, kept
     outside the tree) at the reset vector, with nothing else placed in memory and the NAND
     chip's cells in `nand_image`. Every address the ROM touches that no model answers is
@@ -151,4 +158,5 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False):
     # no entry is given: a processor out of reset starts at the reset vector, which is the ROM
     return Launch(loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
                   halted=halted, nand_image=Path(nand_image).resolve(), void_log=run / "void.log",
+                  tftp=Path(tftp).resolve() if tftp else None, bootfile=bootfile, ssh_port=port,
                   serial=f"file:{run / 'console.log'}")

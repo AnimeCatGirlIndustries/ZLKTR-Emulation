@@ -88,6 +88,9 @@ def main(argv=None):
             s.add_argument("--gui", action="store_true")
         else:
             s.add_argument("--rom", type=Path, required=True, help="the SoC's boot ROM, read off a unit")
+            s.add_argument("--tftp", type=Path, help="a tree to serve by TFTP on the board's Ethernet, as `xs export-tftp DIR` writes it (its manifest.json is recorded)")
+            s.add_argument("--bootfile", default="xdj/boot.img", help="the file the network's DHCP names (default: xdj/boot.img, as the router names it)")
+            s.add_argument("--ssh-port", type=int, help="with --tftp: the host port forwarded to the guest's SSH (default: a free one)")
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
     u = sub.add_parser("uboot")
@@ -139,9 +142,13 @@ def main(argv=None):
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a.wait)
     if a.verb == "boot":
-        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted)
+        port = (a.ssh_port or launch.free_port()) if a.tftp else None
+        if a.tftp and not (a.tftp / "manifest.json").is_file():
+            sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
+        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port)
         machine.nand_fault = a.fault
-        start(a.run, machine, {"rom": a.rom, "nand": a.nand}, None, a.wait)
+        inputs = {"rom": a.rom, "nand": a.nand} | ({"tftp_manifest": a.tftp / "manifest.json"} if a.tftp else {})
+        start(a.run, machine, inputs, port, a.wait)
     if a.verb == "uboot":
         machine = launch.stock_uboot(a.uboot, a.console, payloads=a.load, halted=a.halted, gdb=a.gdb, qmp=a.qmp,
                                      nand_image=a.nand, nand_fault=a.fault)
