@@ -111,6 +111,7 @@ def main(argv=None):
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
             s.add_argument("--uart", action="store_true", help="the serial port as the socket DIR/uart, to type at the prompts; console.log still has all of it")
+            s.add_argument("--deck", action="store_true", help="the display and input stand-ins and the microcontroller sockets in DIR, as direct gives")
     u = sub.add_parser("uboot")
     u.add_argument("--uboot", type=Path, required=True, help="the captured stock U-Boot")
     u.add_argument("--console", type=Path, required=True)
@@ -180,7 +181,7 @@ def main(argv=None):
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
-        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port)
+        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
         machine.nand_fault = a.fault
         uart = a.run / "uart" if a.uart else None
         if uart:

@@ -88,7 +88,8 @@ class Launch:
                   "-device", "virtio-keyboard-device", "-device", "virtio-rng-device"]
         if self.tftp is not None:
             forward = f",hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22" if self.ssh_port is not None else ""
-            a += ["-nic", f"user,id=n0,tftp={self.tftp},bootfile={self.bootfile}{forward}"]
+            # isolated: the guest reaches nothing beyond the user-mode network; SSH still comes in
+            a += ["-nic", f"user,id=n0,restrict=on,tftp={self.tftp},bootfile={self.bootfile}{forward}"]
         elif self.ssh_port is None:
             a += ["-net", "none"]
         else:
@@ -148,7 +149,7 @@ def stock_uboot(uboot, console, payloads=(), halted=False, gdb=None, qmp=None, n
                   serial=f"file:{Path(console).resolve()}")
 
 
-def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None):
+def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None, deck=False):
     """The machine started as a deck is: from the boot ROM's image (read off a unit, kept
     outside the tree) at the reset vector, with nothing else placed in memory and the NAND
     chip's cells in `nand_image`. Every address the ROM touches that no model answers is
@@ -156,7 +157,10 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=N
     run = Path(run)
     require(QEMU, rom, nand_image)
     # no entry is given: a processor out of reset starts at the reset vector, which is the ROM
-    return Launch(loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
+    # four CPUs, as on a deck; with `deck`, the display and input stand-ins and the
+    # microcontroller sockets, as `direct` gives
+    return Launch(smp=4, deck_devices=deck, mcu_dir=run if deck else None,
+                  loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
                   halted=halted, nand_image=Path(nand_image).resolve(), void_log=run / "void.log",
                   tftp=Path(tftp).resolve() if tftp else None, bootfile=bootfile, ssh_port=port,
                   serial=f"file:{run / 'console.log'}")
