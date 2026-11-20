@@ -22,16 +22,17 @@ needs one asks `emu` (xzii's go through "xzii - Orchestrator").
 | Tests | `uv run pytest -q` (the command and the lease) and `sh tests/models/run.sh` (the device models, on the host) | run them |
 | The lease's command | `xs`, at `../xzii-services/.venv/bin/xs`, or under `$XZII_SERVICES` | `src/xz_emu/lease.py` |
 
-## One machine at a time
+## Two machines at a time
 
-One emulated machine runs on this computer at a time. The lease is xzii-services' resource
-`emulator`; its rules are in that project's `AGENTS.md`, and they hold here.
+Two emulated machines run on this computer at a time, or one that asked for the host to
+itself (`--sole`, for a machine whose timing is what is tested). The lease is xzii-services'
+resource `emulator`; its rules are in that project's `AGENTS.md`, and they hold here.
 
 - Every start goes through `xz-emu`, which runs QEMU under `xs lease run emulator` and becomes
   it with the same process id. QEMU is never started any other way, in a test or by hand.
-- Look first: `.venv/bin/xz-emu status` names the holder.
-- Held by another: exit status 75 and the holder's line. Wait with `--wait SECONDS` or do
-  something else. Never work around a refusal, and never ask another session to.
+- Look first: `.venv/bin/xz-emu status` names the holders and those waiting.
+- Both places held, or another waiting: exit status 75 and their line. Wait with
+  `--wait SECONDS` (first come, first served) or do something else. Never work around a refusal, and never ask another session to.
 - Name yourself: `export XZII_HOLDER=emu`.
 - Stop what you started (`xz-emu stop --run DIR`) before going idle.
 - Another program calls `.venv/bin/xz-emu` directly when it needs the machine's process id:
