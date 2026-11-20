@@ -475,6 +475,12 @@ bool sound_sdma_line(const Sound *s)
 
 /* ---- the far end ---- */
 
+/* A 24-bit sample as a number. */
+static int32_t sample24(uint32_t word)
+{
+    return (int32_t)(word << 8) >> 8;
+}
+
 /* One frame of a link's clock at its SSI: two words out if it transmits, two in if it
  * receives (S6). */
 static void sound_frame(Sound *s, unsigned n)
@@ -500,9 +506,12 @@ static void sound_frame(Sound *s, unsigned n)
     }
     if (ssi->scr & SSI_SCR_RE) {
         for (unsigned i = 0; i < 2; i++) {
-            /* the record link: the two decks' sum as they were last sent, or a count */
+            /* the record link: the DSP's mix of what the decks play, here each deck's last
+             * frame at half so that the sum cannot overflow, 24 bits with the top byte zero
+             * as the unit's captured words are; or a count, for a test of the capture */
             uint32_t word = s->record_ramp ? (s->frames[n] * 2 + i) & 0xffffff
-                                           : (s->ssi[0].sent[i] + s->ssi[1].sent[i]) & 0xffffff;
+                                           : (uint32_t)(sample24(s->ssi[0].sent[i]) / 2 +
+                                                        sample24(s->ssi[1].sent[i]) / 2) & 0xffffff;
 
             if (ssi->rx_count < SSI_FIFO_DEPTH) {
                 ssi->rx[ssi->rx_count++] = word;
