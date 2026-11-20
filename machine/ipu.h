@@ -11,6 +11,14 @@
  *   - the end of a frame on channel 23, the display's background plane, told by the caller
  *     once a frame: its status bit is set while the unit has a display interface enabled
  *     and the channel enabled, and the unit's line is raised while its control bit is set;
+ *   - a display plane's two buffers (channels 23 and 27): a driver marks a buffer ready by
+ *     writing a one to its ready register; at a frame's end the unit takes the buffer it is
+ *     not scanning out if that one is ready, clears its ready bit and says in
+ *     IPU_CHA_CUR_BUF which it now scans out. The kernel reads that at every page flip to
+ *     write the next frame's address for the other buffer. A one written to IPU_CHA_CUR_BUF
+ *     puts the channel back on buffer 0. While IPU_GPR selects it, a one written to a
+ *     ready register clears the bit instead of setting it (the kernel writes 0xF0300000 to
+ *     IPU_GPR around a channel's disable);
  *   - a reset of the unit through the SoC's reset controller: every register to its reset
  *     value.
  * An address in the unit's window that is in none of its blocks reads zero, drops a write
@@ -22,7 +30,10 @@
  * offsets are the kernel driver's for this part (ipu-prv.h, IPUv3H).
  *
  * Not known, and so assumed (docs/spec/parity.md): every register's reset value is zero;
- * no register has bits that do not read back as written.
+ * no register has bits that do not read back as written, but those above; which bit of
+ * IPU_GPR turns which ready register to clearing (taken as 28 to 31 for BUF0 and BUF1,
+ * low and high channels, and 20 and 21 for BUF2: the kernel sets all six together); a
+ * channel not in double-buffer mode takes buffer 0 at a frame's end when it is ready.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -67,11 +78,19 @@ enum {
     IPU_INT_CTRL = IPU_CM + 0x03c,          /* fifteen: + 4 * n */
     IPU_DISP_GEN = IPU_CM + 0x0c4,
     IPU_MEM_RST = IPU_CM + 0x0dc,
+    IPU_GPR = IPU_CM + 0x0e4,
+    IPU_CHA_DB_MODE_SEL = IPU_CM + 0x150,   /* two, as IDMAC_CHA_EN */
+    IPU_CHA_CUR_BUF = IPU_CM + 0x23c,       /* two */
+    IPU_CHA_BUF0_RDY = IPU_CM + 0x268,      /* two */
+    IPU_CHA_BUF1_RDY = IPU_CM + 0x270,      /* two */
+    IPU_CHA_BUF2_RDY = IPU_CM + 0x288,      /* two */
     IPU_INT_STAT = IPU_CM + 0x200,          /* fifteen: + 4 * n */
     IPU_INT_REGISTERS = 15,
     IPU_IDMAC_CHA_EN = IPU_IDMAC + 0x004,   /* two: channels 0 to 31, 32 to 63 */
     /* the display's background plane, synchronous: channel 23 */
     IPU_CHANNEL_BG = 23,
+    /* its foreground plane: channel 27 */
+    IPU_CHANNEL_FG = 27,
 };
 
 #define IPU_CONF_DI0_EN (1u << 6)
@@ -91,6 +110,8 @@ typedef enum {
     IPU_COUNT_RESETS,
     /* frames ended on channel 23 while it was scanning out */
     IPU_COUNT_FRAMES,
+    /* buffers taken at a frame's end: page flips */
+    IPU_COUNT_FLIPS,
     IPU_COUNT_KINDS,
 } IpuCount;
 
