@@ -1,0 +1,22 @@
+Subject: [PATCH] ui/console: looking a console up by its device skips text consoles
+
+qemu_console_lookup_by_device() reads the "device" link of every console with
+error_abort. A text console has no such property, so when the walk reaches one
+before a match (a device with no console, or one whose console comes later)
+QEMU aborts: "Property 'qemu-fixed-text-console.device' not found". A screendump
+that names a device (QMP screendump with "device") could end the machine. Only a
+graphic console is a device's.
+
+--- a/ui/console.c
++++ b/ui/console.c
+@@ -1264,6 +1264,10 @@
+     uint32_t h;
+ 
+     QTAILQ_FOREACH(con, &consoles, next) {
++        if (!QEMU_IS_GRAPHIC_CONSOLE(con)) {
++            /* a text console has no device */
++            continue;
++        }
+         obj = object_property_get_link(OBJECT(con),
+                                        "device", &error_abort);
+         if (DEVICE(obj) != dev) {
