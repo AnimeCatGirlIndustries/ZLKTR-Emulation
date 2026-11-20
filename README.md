@@ -66,6 +66,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the Ethernet switch: each port's cable (`link-0` to `link-7`), read and set while the machine runs, none connected at start; the two registers the loaders write (`ext0-mode`, `ext0-ability`), `select`, `released` and its counters, read | `qom-get`, `qom-set` on `/machine/rtl8309` |
 | each model's counters (`/machine/apbh`, `gpc`, `ocotp`, `tempmon`, `void`, the graphics cores, the microcontrollers) | `qom-get` |
 | guest memory and registers, read | `human-monitor-command` with `xp` |
+| the image processing unit: whether a display scans out (`scanning`), `conf`, `cha-en` and its counters, read | `qom-get` on `/machine/ipu1` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
 | SRC's GPR10 keeps its value over a guest reset | the machine |
 

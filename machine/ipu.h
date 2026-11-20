@@ -1,0 +1,120 @@
+/*
+ * The i.MX6's image processing unit (IPU), as far as a display that is already running is
+ * told from one that is not, handed from a loader to a kernel, reset and set up again.
+ *
+ * This is the unit's registers alone, with no QEMU in it and no time. The first stage of a
+ * model: every register of the unit's blocks holds what was written to it and reads it
+ * back; nothing is drawn from them yet. What does more than hold a value:
+ *   - IPU_MEM_RST: a memory reset asked for (bit 31) is done inside the write, so the bit
+ *     reads clear at the first poll; both clients poll it with a one second limit;
+ *   - the interrupt status registers: a bit is cleared by writing one to it;
+ *   - the end of a frame on channel 23, the display's background plane, told by the caller
+ *     once a frame: its status bit is set while the unit has a display interface enabled
+ *     and the channel enabled, and the unit's line is raised while its control bit is set;
+ *   - a reset of the unit through the SoC's reset controller: every register to its reset
+ *     value.
+ * An address in the unit's window that is in none of its blocks reads zero, drops a write
+ * and is counted: see IpuCount.
+ *
+ * Sources: the two clients as their owners wrote them down from their trees: the kernel's
+ * hand-over (xz-linux, xz/docs/kernel/spec/README.md, "The display from loader B";
+ * drivers/gpu/ipu-v3/ipu-common.c) and the loader's display set-up (xz-uboot). The blocks'
+ * offsets are the kernel driver's for this part (ipu-prv.h, IPUv3H).
+ *
+ * Not known, and so assumed (docs/spec/parity.md): every register's reset value is zero;
+ * no register has bits that do not read back as written.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef HW_ARM_XDJ_XZ_IPU_H
+#define HW_ARM_XDJ_XZ_IPU_H
+
+#ifdef XZ_HOST_TEST
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#else
+#include "qemu/osdep.h"
+#endif
+
+enum {
+    IPU_REGION = 0x400000,
+    IPU_WORDS = IPU_REGION / 4,
+    /* the blocks, as offsets in the unit's window */
+    IPU_CM = 0x200000,
+    IPU_IDMAC = 0x208000,
+    IPU_DP = 0x218000,
+    IPU_IC = 0x220000,
+    IPU_IRT = 0x228000,
+    IPU_CSI0 = 0x230000,
+    IPU_CSI1 = 0x238000,
+    IPU_DI0 = 0x240000,
+    IPU_DI1 = 0x248000,
+    IPU_SMFC = 0x250000,
+    IPU_DC = 0x258000,
+    IPU_DMFC = 0x260000,
+    IPU_VDI = 0x268000,
+    IPU_CPMEM = 0x300000,
+    IPU_LUT = 0x320000,
+    IPU_SRM = 0x340000,
+    IPU_TPM = 0x360000,
+    IPU_DC_TEMPLATE = 0x380000,
+    /* registers of the control block */
+    IPU_CONF = IPU_CM + 0x000,
+    IPU_INT_CTRL = IPU_CM + 0x03c,          /* fifteen: + 4 * n */
+    IPU_DISP_GEN = IPU_CM + 0x0c4,
+    IPU_MEM_RST = IPU_CM + 0x0dc,
+    IPU_INT_STAT = IPU_CM + 0x200,          /* fifteen: + 4 * n */
+    IPU_INT_REGISTERS = 15,
+    IPU_IDMAC_CHA_EN = IPU_IDMAC + 0x004,   /* two: channels 0 to 31, 32 to 63 */
+    /* the display's background plane, synchronous: channel 23 */
+    IPU_CHANNEL_BG = 23,
+};
+
+#define IPU_CONF_DI0_EN (1u << 6)
+#define IPU_CONF_DI1_EN (1u << 7)
+#define IPU_MEM_RST_START (1u << 31)
+/* the channels a running display has enabled: the two synchronous planes and the DC's */
+#define IPU_DISPLAY_CHANNELS ((1u << 23) | (1u << 27) | (1u << 28))
+
+typedef enum {
+    IPU_COUNT_READS,
+    IPU_COUNT_WRITES,
+    /* an address in no block: reads zero, a write is dropped */
+    IPU_COUNT_NO_REGISTER,
+    /* memory resets asked for through IPU_MEM_RST */
+    IPU_COUNT_MEM_RESETS,
+    /* resets of the unit through the SoC's reset controller, and the machine's */
+    IPU_COUNT_RESETS,
+    /* frames ended on channel 23 while it was scanning out */
+    IPU_COUNT_FRAMES,
+    IPU_COUNT_KINDS,
+} IpuCount;
+
+extern const char *const ipu_count_name[IPU_COUNT_KINDS];
+
+typedef struct Ipu {
+    /* IPU_WORDS words, the caller's */
+    uint32_t *words;
+    uint32_t count[IPU_COUNT_KINDS];
+} Ipu;
+
+void ipu_init(Ipu *s, uint32_t *words);
+/* Every register to its reset value. */
+void ipu_reset(Ipu *s);
+uint32_t ipu_read(Ipu *s, uint32_t offset);
+void ipu_write(Ipu *s, uint32_t offset, uint32_t value);
+/* Whether a display is scanning out: an interface enabled and a display channel enabled,
+ * which is what the kernel's hand-over looks at. */
+bool ipu_scanning(const Ipu *s);
+/* A frame of the display has ended. */
+void ipu_frame(Ipu *s);
+/* The unit's two lines: its synchronous interrupts (registers 1 to 4 and 11 to 15) and
+ * its errors (5 to 10): any status bit whose control bit is set. */
+bool ipu_sync_line(const Ipu *s);
+bool ipu_error_line(const Ipu *s);
+
+#endif

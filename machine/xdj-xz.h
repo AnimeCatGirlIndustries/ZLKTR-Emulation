@@ -46,6 +46,15 @@
  * MDIO port (rtl8309_dev.c around rtl8309.c). Property "fec": the controller; input line
  * "reset-n"; properties "link-0" to "link-7": each port's cable */
 #define TYPE_XZ_RTL8309 "xdj-xz-rtl8309"
+/* the SoC's first image processing unit, its registers: what a loader's display set-up
+ * leaves and a kernel's hand-over reads (ipu_dev.c around ipu.c). Input line "reset": the
+ * reset controller's; two interrupt lines, sync and error */
+#define TYPE_XZ_IPU "xdj-xz-ipu"
+/* the SoC's general-purpose registers in the pad controller (IOMUXC GPR0 to GPR13): held
+ * as written. GPR2 has the LVDS bridge's channel modes, which a kernel reads to tell a
+ * display a loader left running */
+#define XZ_IOMUXC_GPR_ADDR 0x020e0000
+#define XZ_IOMUXC_GPR_WORDS 14
 /* what no model answers: a region under all the others that counts and lists the
  * addresses touched (void.c). Property "chardev": where the list goes */
 #define TYPE_XZ_VOID "xdj-xz-void"
@@ -81,7 +90,10 @@
 #define XZ_SBMR2 0x02000001
 /* SCR bits the reference manual calls self-clearing, which QEMU's model keeps set: the
  * software resets of the graphics, video and vector graphics blocks (60.7.1) */
-#define XZ_SRC_SCR_SELF_CLEARING ((1u << 1) | (1u << 2) | (1u << 4))
+#define XZ_SRC_SCR_SELF_CLEARING ((1u << 1) | (1u << 2) | (1u << 3) | (1u << 4))
+/* the software reset of the first image processing unit, which the kernel polls until it
+ * reads clear (60.7.1) */
+#define XZ_SRC_SCR_IPU1_RST (1u << 3)
 
 /*
  * What the NAND controller needs of the DMA engine's device: to be the peripheral behind

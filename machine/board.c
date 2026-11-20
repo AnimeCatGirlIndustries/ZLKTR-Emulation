@@ -126,6 +126,9 @@ static const MemoryRegionOps xz_digprog_ops = {
 /* GPR10 keeps its value over a reset: it is not part of any device's reset state here. */
 static uint32_t xz_src_gpr10;
 
+/* the image processing unit's reset line, pulsed by the reset controller's software reset */
+static qemu_irq xz_ipu1_reset;
+
 static uint64_t xz_src_read(void *opaque, hwaddr offset, unsigned size)
 {
     MemoryRegion *src = opaque;
@@ -157,6 +160,9 @@ static void xz_src_write(void *opaque, hwaddr offset, uint64_t value, unsigned s
         return;
     }
     if (offset == XZ_SRC_SCR) {
+        if (value & XZ_SRC_SCR_IPU1_RST) {
+            qemu_irq_pulse(xz_ipu1_reset);
+        }
         /* the reset itself is done the moment it is asked for */
         value &= ~(uint64_t)XZ_SRC_SCR_SELF_CLEARING;
     }
@@ -170,6 +176,36 @@ static const MemoryRegionOps xz_src_ops = {
     .valid.min_access_size = 4,
     .valid.max_access_size = 4,
 };
+
+/*
+ * The pad controller's general-purpose registers, GPR0 to GPR13: held as written, zero
+ * after a reset (assumed: the part's reset values are not looked up yet; no client reads
+ * one before writing it but GPR2, where zero is "no LVDS channel on").
+ */
+static uint32_t xz_gpr[XZ_IOMUXC_GPR_WORDS];
+
+static uint64_t xz_gpr_read(void *opaque, hwaddr offset, unsigned size)
+{
+    return xz_gpr[offset / 4];
+}
+
+static void xz_gpr_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+    xz_gpr[offset / 4] = value;
+}
+
+static const MemoryRegionOps xz_gpr_ops = {
+    .read = xz_gpr_read,
+    .write = xz_gpr_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void xz_gpr_reset(void *opaque)
+{
+    memset(xz_gpr, 0, sizeof(xz_gpr));
+}
 
 /*
  * PERIPHCLK, the clock of the Cortex-A9's private timers: half the ARM clock, which the
@@ -370,6 +406,24 @@ static void xz_init(MachineState *machine)
         memory_region_init_io(over, OBJECT(machine), &xz_src_ops, under, "xdj-xz-src",
                               XZ_SRC_GPR10 + 4);
         memory_region_add_subregion_overlap(get_system_memory(), FSL_IMX6_SRC_ADDR, over, 1);
+    }
+
+    /* the first image processing unit's registers, where the SoC has the unit, and the
+     * general-purpose registers of the pad controller, held as written */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_IPU);
+        MemoryRegion *gpr = g_new(MemoryRegion, 1);
+
+        object_property_add_child(OBJECT(machine), "ipu1", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, FSL_IMX6_IPU_1_ADDR);
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, FSL_IMX6_IPU1_SYNC_IRQ));
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 1, qdev_get_gpio_in(gic, FSL_IMX6_IPU1_ERROR_IRQ));
+        xz_ipu1_reset = qdev_get_gpio_in_named(dev, "reset", 0);
+        memory_region_init_io(gpr, OBJECT(machine), &xz_gpr_ops, NULL, "xdj-xz-iomuxc-gpr",
+                              XZ_IOMUXC_GPR_WORDS * 4);
+        memory_region_add_subregion_overlap(get_system_memory(), XZ_IOMUXC_GPR_ADDR, gpr, 1);
+        qemu_register_reset(xz_gpr_reset, NULL);
     }
 
     /* the secure memory of the crypto block is memory: QEMU's model of the SoC makes it

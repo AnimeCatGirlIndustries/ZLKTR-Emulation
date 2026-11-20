@@ -1,0 +1,165 @@
+/*
+ * The i.MX6's image processing unit as a QEMU device: the registers of ipu.c behind the
+ * unit's window, its two interrupt lines ("sync" and "error"), and a frame's end once a
+ * frame while a display scans out.
+ *
+ * The frame's time is the property "frame-ns": 16,240,000 by default, the deck's panel as
+ * both the loader and the kernel set it (800 by 480 in totals of 928 by 525 at 30 MHz,
+ * 61.58 Hz). It is not yet read from the display interface's own counters, which hold it.
+ * No picture is scanned out yet: the registers are what a loader's display set-up and a
+ * kernel's hand-over are checked against.
+ *
+ * Input line "reset": the unit's reset from the SoC's reset controller (a pulse). A reset
+ * of the machine resets it too.
+ *
+ * QOM properties, read-only: "scanning" (a display interface and a display channel
+ * enabled), "conf" and "cha-en" (IPU_CONF and IDMAC_CHA_EN), "count-<name>"
+ * (ipu_count_name).
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+#include "qapi/error.h"
+#include "qapi/visitor.h"
+#include "hw/sysbus.h"
+#include "hw/irq.h"
+#include "hw/qdev-properties.h"
+#include "qemu/module.h"
+#include "qemu/timer.h"
+#include "xdj-xz.h"
+#include "ipu.h"
+
+OBJECT_DECLARE_SIMPLE_TYPE(XzIpuState, XZ_IPU)
+
+struct XzIpuState {
+    SysBusDevice parent_obj;
+    MemoryRegion mmio;
+    qemu_irq sync;
+    qemu_irq error;
+    QEMUTimer *frame;
+    uint64_t frame_ns;
+    uint32_t *words;
+    Ipu unit;
+};
+
+static void xz_ipu_update(XzIpuState *s)
+{
+    qemu_set_irq(s->sync, ipu_sync_line(&s->unit));
+    qemu_set_irq(s->error, ipu_error_line(&s->unit));
+    /* frames end only while a display scans out */
+    if (ipu_scanning(&s->unit)) {
+        if (!timer_pending(s->frame)) {
+            timer_mod(s->frame, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + s->frame_ns);
+        }
+    } else {
+        timer_del(s->frame);
+    }
+}
+
+static void xz_ipu_frame(void *opaque)
+{
+    XzIpuState *s = opaque;
+
+    ipu_frame(&s->unit);
+    xz_ipu_update(s);
+}
+
+static uint64_t xz_ipu_read(void *opaque, hwaddr offset, unsigned size)
+{
+    XzIpuState *s = opaque;
+
+    return ipu_read(&s->unit, offset);
+}
+
+static void xz_ipu_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+    XzIpuState *s = opaque;
+
+    ipu_write(&s->unit, offset, value);
+    xz_ipu_update(s);
+}
+
+static const MemoryRegionOps xz_ipu_ops = {
+    .read = xz_ipu_read,
+    .write = xz_ipu_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 4,
+    .impl.max_access_size = 4,
+};
+
+static void xz_ipu_reset(DeviceState *dev)
+{
+    XzIpuState *s = XZ_IPU(dev);
+
+    ipu_reset(&s->unit);
+    xz_ipu_update(s);
+}
+
+/* the reset controller's line: the reset is done on its rising edge */
+static void xz_ipu_reset_line(void *opaque, int n, int level)
+{
+    if (level) {
+        xz_ipu_reset(DEVICE(opaque));
+    }
+}
+
+static void xz_ipu_get_scanning(Object *obj, Visitor *v, const char *name, void *opaque,
+                                Error **errp)
+{
+    XzIpuState *s = XZ_IPU(obj);
+    bool scanning = ipu_scanning(&s->unit);
+
+    visit_type_bool(v, name, &scanning, errp);
+}
+
+static void xz_ipu_realize(DeviceState *dev, Error **errp)
+{
+    XzIpuState *s = XZ_IPU(dev);
+    Object *obj = OBJECT(dev);
+
+    s->words = g_new0(uint32_t, IPU_WORDS);
+    ipu_init(&s->unit, s->words);
+    memory_region_init_io(&s->mmio, obj, &xz_ipu_ops, s, TYPE_XZ_IPU, IPU_REGION);
+    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mmio);
+    sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->sync);
+    sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->error);
+    qdev_init_gpio_in_named(dev, xz_ipu_reset_line, "reset", 1);
+    s->frame = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_ipu_frame, s);
+    object_property_add(obj, "scanning", "bool", xz_ipu_get_scanning, NULL, NULL, NULL);
+    object_property_add_uint32_ptr(obj, "conf", &s->words[IPU_CONF / 4], OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(obj, "cha-en", &s->words[IPU_IDMAC_CHA_EN / 4], OBJ_PROP_FLAG_READ);
+    for (int i = 0; i < IPU_COUNT_KINDS; i++) {
+        g_autofree char *name = g_strdup_printf("count-%s", ipu_count_name[i]);
+
+        object_property_add_uint32_ptr(obj, name, &s->unit.count[i], OBJ_PROP_FLAG_READ);
+    }
+}
+
+static const Property xz_ipu_properties[] = {
+    DEFINE_PROP_UINT64("frame-ns", XzIpuState, frame_ns, 16240000),
+};
+
+static void xz_ipu_class_init(ObjectClass *klass, const void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(klass);
+
+    dc->realize = xz_ipu_realize;
+    device_class_set_legacy_reset(dc, xz_ipu_reset);
+    device_class_set_props(dc, xz_ipu_properties);
+    dc->desc = "i.MX6 image processing unit, its registers";
+}
+
+static const TypeInfo xz_ipu_types[] = {
+    {
+        .name = TYPE_XZ_IPU,
+        .parent = TYPE_SYS_BUS_DEVICE,
+        .instance_size = sizeof(XzIpuState),
+        .class_init = xz_ipu_class_init,
+    },
+};
+
+DEFINE_TYPES(xz_ipu_types)
