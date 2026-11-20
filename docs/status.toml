@@ -363,7 +363,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.one-start"
-title = "One way to start a machine, the deck's: `boot` from the ROM and the NAND image. `direct`, `uboot` and `place` removed once xzii's check and its stock-boot probes start through `boot`; every start with four processors and the same devices"
+title = "One way to start a machine, the deck's: `boot` from the ROM and the NAND image. `direct` removed once xzii's check starts through `boot`; every start with the same devices (`uboot` and `place` are gone, and every start has four processors)"
 state = "todo"
 phase = "before-unit"
 needs = ["emulator.split"]

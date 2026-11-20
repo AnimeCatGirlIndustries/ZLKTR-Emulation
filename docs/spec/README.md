@@ -21,8 +21,6 @@ processors, the board's Ethernet. Nothing is placed in memory for the guest.
 |---|---|---|
 | `boot` | nothing | |
 | `direct` | the ROM and the loader: QEMU places a kernel, a tree and a root and starts the kernel | xzii's check of the deck's program starts this way; it moves to `boot` through xz-uboot's `xzboot boot`, and `direct` goes then (`emulator.one-start`) |
-| `uboot` | the ROM and the DDR plug-in: the captured stock U-Boot is placed and entered past them, on one processor | xzii's stock-boot probes, written before the machine could run the ROM; goes with them (`emulator.one-start`) |
-| `place` | everything: raw images at addresses, started at one, on one processor | the same probes; goes with them (`emulator.one-start`) |
 
 What a start attaches also differs, and is to become one thing: `boot` puts the network on
 the board's own Ethernet controller and gives the display and input stand-ins and the
@@ -265,7 +263,7 @@ them to mean; that the real core means the same is settled on a deck.
 
 | Gap | Task |
 |---|---|
-| Four ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | `emulator.one-start` |
+| Two ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | `emulator.one-start` |
 | A kernel with a display runs on the emulator's variant of the device tree, with virtio stand-ins the deck does not have | `emulator.release-pair` |
 | The sockets behind the buses are driven by fixed test frames; nothing behaves like a microcontroller. Real frames from the unit, both directions, all five links, are in xzii's capture archive and panel protocol reference: the scripted far end is to answer with those | `emulator.mcu-scripted`, `emulator.mcu-models` |
 | The stick's port is full speed with no hub, where the deck's is high speed behind the board's hub | `emulator.usb-port` |
