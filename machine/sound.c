@@ -119,8 +119,9 @@ uint32_t sound_ssi_read(Sound *s, unsigned n, uint32_t offset)
     case SSI_SCR:
         return ssi->scr;
     case SSI_SISR:
-        /* flags the driver needs none of; its line never rises (S7) */
-        return 0;
+        /* the underrun and overrun flags; the driver reads them in its interrupt handler
+         * only, and the line never rises (S7) */
+        return ssi->sisr;
     case SSI_SIER:
         return ssi->sier;
     case SSI_STCR:
@@ -158,7 +159,9 @@ void sound_ssi_write(Sound *s, unsigned n, uint32_t offset, uint32_t value)
         ssi_push_tx(ssi, value);
         break;
     case SSI_SRX0:
+        break;
     case SSI_SISR:
+        ssi->sisr &= ~(value & SSI_SISR_CLEARED_BY_ONES);
         break;
     case SSI_SCR: {
         bool tx = (ssi->scr & SSI_SCR_SSIEN) && (ssi->scr & SSI_SCR_TE);
@@ -168,9 +171,11 @@ void sound_ssi_write(Sound *s, unsigned n, uint32_t offset, uint32_t value)
 
         ssi->scr = value;
         if (tx != tx_now) {
+            ssi->tx_since = s->clock;
             sound_heard(s, tx_now ? SOUND_HEARD_TX_ON : SOUND_HEARD_TX_OFF, n, 0, 0, 0);
         }
         if (rx != rx_now) {
+            ssi->rx_since = s->clock;
             sound_heard(s, rx_now ? SOUND_HEARD_RX_ON : SOUND_HEARD_RX_OFF, n, 0, 0, 0);
         }
         break;
@@ -519,6 +524,7 @@ static void sound_frame(Sound *s, unsigned n)
             } else {
                 ssi->sent[i] = 0;
                 missing |= 1u << i;
+                ssi->sisr |= SSI_SISR_TUE0;
                 s->count[SOUND_COUNT_UNDERRUNS]++;
             }
         }
@@ -541,6 +547,7 @@ static void sound_frame(Sound *s, unsigned n)
                 ssi->rx[ssi->rx_count++] = word;
             } else {
                 missing |= 1u << i;
+                ssi->sisr |= SSI_SISR_ROE0;
                 s->count[SOUND_COUNT_OVERRUNS]++;
             }
         }
@@ -558,6 +565,7 @@ void sound_frames(Sound *s, uint32_t frames)
 
             if (clocked != s->clocked[n]) {
                 s->clocked[n] = clocked;
+                s->ssi[n].clock_since = s->clock;
                 sound_heard(s, clocked ? SOUND_HEARD_CLOCK_ON : SOUND_HEARD_CLOCK_OFF, n, 0, 0, 0);
             }
             if (clocked) {
@@ -566,6 +574,52 @@ void sound_frames(Sound *s, uint32_t frames)
         }
         sound_serve(s);
     }
+}
+
+void sound_tell_state(Sound *s)
+{
+    for (unsigned n = 0; n < SOUND_LINKS; n++) {
+        const Ssi *ssi = &s->ssi[n];
+
+        if (!s->memory.heard) {
+            return;
+        }
+        if ((ssi->scr & SSI_SCR_SSIEN) && (ssi->scr & SSI_SCR_TE)) {
+            s->memory.heard(s->memory.opaque, SOUND_HEARD_TX_ON, n, ssi->tx_since, 0, 0, 0);
+        }
+        if ((ssi->scr & SSI_SCR_SSIEN) && (ssi->scr & SSI_SCR_RE)) {
+            s->memory.heard(s->memory.opaque, SOUND_HEARD_RX_ON, n, ssi->rx_since, 0, 0, 0);
+        }
+        if (!s->clocked[n]) {
+            s->memory.heard(s->memory.opaque, SOUND_HEARD_CLOCK_OFF, n, ssi->clock_since, 0, 0, 0);
+        }
+    }
+}
+
+uint32_t sound_frames_until_request(const Sound *s)
+{
+    uint32_t soonest = 0;
+
+    for (unsigned n = 0; n < SOUND_LINKS; n++) {
+        const Ssi *ssi = &s->ssi[n];
+        uint32_t frames;
+
+        if (s->held[n] || !sound_routed(s, n) || !(ssi->scr & SSI_SCR_SSIEN)) {
+            continue;
+        }
+        /* two words a frame leave the transmit FIFO until there is room for a burst */
+        if ((ssi->scr & SSI_SCR_TE) && (ssi->sier & SSI_SIER_TDMAE) && (ssi->stcr & SSI_XCR_FIFO0)) {
+            frames = ssi->tx_count + SSI_BURST_WORDS <= SSI_FIFO_DEPTH ? 1
+                     : (ssi->tx_count + SSI_BURST_WORDS - SSI_FIFO_DEPTH + 1) / 2;
+            soonest = soonest && soonest < frames ? soonest : frames;
+        }
+        /* and two enter the receive FIFO until it holds one */
+        if ((ssi->scr & SSI_SCR_RE) && (ssi->sier & SSI_SIER_RDMAE) && (ssi->srcr & SSI_XCR_FIFO0)) {
+            frames = ssi->rx_count >= SSI_BURST_WORDS ? 1 : (SSI_BURST_WORDS - ssi->rx_count + 1) / 2;
+            soonest = soonest && soonest < frames ? soonest : frames;
+        }
+    }
+    return soonest;
 }
 
 void sound_reset(Sound *s)

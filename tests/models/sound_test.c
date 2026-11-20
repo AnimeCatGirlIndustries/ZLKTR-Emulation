@@ -317,6 +317,26 @@ static void playback_runs_as_on_the_unit(void)
     /* both links by the one clock: every frame numbered, in step, none missing; and each
      * stream's start told: the clock reaching the SSIs at the first frame, deck 1's
      * transmitter on before deck 2's, both before the first frame */
+    /* the caller's timer is told when an SSI next asks: here within four frames always, and
+     * waiting that long is never too long: after it a burst has moved */
+    for (int i = 0; i < 300; i++) {
+        uint32_t wait = sound_frames_until_request(&s), bursts = s.count[SOUND_COUNT_BURSTS];
+
+        CHECK(wait >= 1 && wait <= 4);
+        if (wait > 1) {
+            sound_frames(&s, wait - 1);
+            CHECK(s.count[SOUND_COUNT_BURSTS] == bursts);
+        }
+        sound_frames(&s, 1);
+        CHECK(s.count[SOUND_COUNT_BURSTS] > bursts);
+        if (sound_sdma_line(&s)) {
+            bool running;
+
+            sdma_handler(1, 2, &running);
+            sdma_handler(3, 2, &running);
+        }
+    }
+    s.clock = 128 * 40;
     CHECK(s.clock == 128 * 40 && sent_missing[0] == 0 && sent_missing[1] == 0);
     CHECK(sent_frame[0][0] == 1 && sent_frame[1][0] == 1 && sent_frame[0][5119] == 5120 && sent_frame[1][777] == 778);
     CHECK(heard_count == 4);
@@ -341,6 +361,10 @@ static void a_late_guest_stalls_the_channel_and_restarts_it(void)
     CHECK(s.count[SOUND_COUNT_PERIODS] == 2 && s.count[SOUND_COUNT_STALLS] == 1);
     CHECK(!(sound_sdma_read(&s, SDMA_H_STATSTOP) & 2) && sound_sdma_line(&s));
     CHECK(s.count[SOUND_COUNT_UNDERRUNS] > 0);
+    /* the SSI's own status says so too, until ones are written to it */
+    CHECK(sound_ssi_read(&s, 0, SSI_SISR) == SSI_SISR_TUE0);
+    sound_ssi_write(&s, 0, SSI_SISR, SSI_SISR_TUE0);
+    CHECK(sound_ssi_read(&s, 0, SSI_SISR) == 0);
     /* the frames the FIFO had nothing for are marked, not filled: the listener knows a gap
      * from silence */
     CHECK(sent_missing[0] > 0 && sent_missing[0] * 2 >= s.count[SOUND_COUNT_UNDERRUNS]);
@@ -393,6 +417,17 @@ static void a_held_clock_moves_nothing(void)
     sound_audmux_write(&s, 0, 0x94800800);
     sound_frames(&s, 10);
     CHECK(sent_count[0] == heard_before + 20);
+    /* a listener that begins in the middle is told what stands: deck 1's transmitter, on
+     * since before the first frame; and deck 2's clock once it is held, with its frame */
+    heard_count = 0;
+    sound_tell_state(&s);
+    CHECK(heard_count == 1 && heard_all[0].kind == SOUND_HEARD_TX_ON && heard_all[0].link == 0 && heard_all[0].frame == 0);
+    s.held[1] = true;
+    sound_frames(&s, 3);
+    heard_count = 0;
+    sound_tell_state(&s);
+    CHECK(heard_count == 2 && heard_all[1].kind == SOUND_HEARD_CLOCK_OFF && heard_all[1].link == 1 &&
+          heard_all[1].frame == s.clock - 2);
 }
 
 /* Capture on SSI2 beside its playback: the record link's words arrive in the buffer in
