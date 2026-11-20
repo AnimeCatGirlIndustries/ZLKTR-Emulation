@@ -87,3 +87,25 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     a = machine.argv()
     assert "virtio-gpu-device,xres=800,yres=480" in a
     assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
+
+
+def test_boot_with_the_deck_and_no_virtio_display_keeps_the_rest(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    rom, nand = tmp_path / "rom.bin", tmp_path / "nand.img"
+    rom.write_bytes(b"r"); nand.write_bytes(b"n")
+    run = tmp_path / "run"
+    machine = launch.boot_rom(run, rom, nand, deck=True, virtio_display=False)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    a = machine.argv()
+    assert not any(part.startswith("virtio-gpu-device") for part in a)
+    assert "virtio-tablet-device" in a and "virtio-keyboard-device" in a
+    assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
+    cli.record(run, machine, {"rom": rom, "nand": nand}, None)
+    assert json.loads((run / "machine.json").read_text())["virtio_display"] is False
+    cli.record(run, launch.boot_rom(run, rom, nand, deck=True), {"rom": rom, "nand": nand}, None)
+    assert json.loads((run / "machine.json").read_text())["virtio_display"] is True
+    # the option alone, without the deck's devices, is refused
+    with pytest.raises(SystemExit):
+        cli.main(["boot", "--run", str(run), "--rom", str(rom), "--nand", str(nand), "--no-virtio-display"])

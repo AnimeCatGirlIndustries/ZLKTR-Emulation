@@ -58,6 +58,8 @@ def record(run, machine, inputs, port, uart=None):
     note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
             "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
             "ssh_port": port, "uart": str(uart) if uart else None,
+            # whether the machine has the virtio display among its stand-ins
+            "virtio_display": bool(machine and machine.deck_devices and machine.virtio_display),
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
                        for name, p in inputs.items() if p is not None},
@@ -108,6 +110,7 @@ def main(argv=None):
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
             s.add_argument("--uart", action="store_true", help="the serial port as the socket DIR/uart, to type at the prompts; console.log still has all of it")
             s.add_argument("--deck", action="store_true", help="the display and input stand-ins and the microcontroller sockets in DIR, as direct gives")
+            s.add_argument("--no-virtio-display", action="store_true", help="with --deck: without the virtio display, for a kernel that draws through the SoC's own display unit (one display card, not two)")
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
     a = p.parse_args(argv)
@@ -159,7 +162,10 @@ def main(argv=None):
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
-        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
+        if a.no_virtio_display and not a.deck:
+            p.error("--no-virtio-display is for a start with --deck")
+        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck,
+                                  virtio_display=not a.no_virtio_display)
         machine.nand_fault = a.fault
         uart = a.run / "uart" if a.uart else None
         if uart:

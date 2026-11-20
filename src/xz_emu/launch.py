@@ -42,6 +42,9 @@ class Launch:
     tftp: Path | None = None
     bootfile: str | None = None
     deck_devices: bool = False
+    # among the deck's stand-ins, the virtio display: left out for a kernel that draws through
+    # the SoC's own display unit, so that the machine has one display card and not two
+    virtio_display: bool = True
     mcu_dir: Path | None = None
     nand_image: Path | None = None
     nand_fault: str | None = None
@@ -73,7 +76,9 @@ class Launch:
             # machine then stops, as a unit that is off, until it is reset and continued
             a += ["-no-shutdown"]
         if self.deck_devices:
-            a += ["-device", "virtio-gpu-device,xres=800,yres=480", "-device", "virtio-tablet-device",
+            if self.virtio_display:
+                a += ["-device", "virtio-gpu-device,xres=800,yres=480"]
+            a += ["-device", "virtio-tablet-device",
                   "-device", "virtio-keyboard-device", "-device", "virtio-rng-device"]
         if self.tftp is not None:
             forward = f",hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22" if self.ssh_port is not None else ""
@@ -127,7 +132,8 @@ def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, faul
                   serial="mon:stdio" if gui else f"file:{run / 'console.log'}")
 
 
-def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None, deck=False):
+def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None, deck=False,
+             virtio_display=True):
     """The machine started as a deck is: from the boot ROM's image (read off a unit, kept
     outside the tree) at the reset vector, with nothing else placed in memory and the NAND
     chip's cells in `nand_image`. Every address the ROM touches that no model answers is
@@ -137,7 +143,7 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=N
     # no entry is given: a processor out of reset starts at the reset vector, which is the ROM
     # four CPUs, as on a deck; with `deck`, the display and input stand-ins and the
     # microcontroller sockets, as `direct` gives
-    return Launch(deck_devices=deck, mcu_dir=run if deck else None,
+    return Launch(deck_devices=deck, virtio_display=virtio_display, mcu_dir=run if deck else None,
                   loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
                   halted=halted, nand_image=Path(nand_image).resolve(), void_log=run / "void.log",
                   tftp=Path(tftp).resolve() if tftp else None, bootfile=bootfile, ssh_port=port,
