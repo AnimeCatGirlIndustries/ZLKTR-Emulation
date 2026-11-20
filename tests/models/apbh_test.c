@@ -2,8 +2,8 @@
  * Host test of the APBH DMA engine model (../apbh.c): a fake memory, a stub peripheral
  * behind channel 0, and the chains the three NAND clients build
  * (docs/reference/nand/linux-clients.md and uboot-client.md).
- *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I emulator/machine \
- *      emulator/machine/apbh.c tests/unit/emulator_models/apbh_test.c -o apbh_test && ./apbh_test
+ *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I machine \
+ *      machine/apbh.c tests/models/apbh_test.c -o apbh_test && ./apbh_test
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

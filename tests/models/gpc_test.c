@@ -1,5 +1,5 @@
 /*
- * Host tests of the power controller core (emulator/machine/gpc.c): each client's way of
+ * Host tests of the power controller core (machine/gpc.c): each client's way of
  * switching the graphics and video supply, the interrupt masks, and what is refused.
  * docs/reference/fuses-and-power-domains.md, section 5.
  *

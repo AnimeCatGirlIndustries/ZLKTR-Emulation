@@ -1,5 +1,5 @@
 /*
- * Host tests of the temperature sensor core (emulator/machine/tempmon.c): the measurement
+ * Host tests of the temperature sensor core (machine/tempmon.c): the measurement
  * sequence of each client. docs/reference/fuses-and-power-domains.md,
  * section 4.4.
  *

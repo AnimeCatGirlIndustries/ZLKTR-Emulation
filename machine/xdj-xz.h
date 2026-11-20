@@ -3,7 +3,7 @@
  *
  * Adding a device model:
  *   1. a new file in this directory holding the device's state structure, its behaviour
- *      and its own type registration (DEFINE_TYPES); emulator/build_qemu.sh builds every .c
+ *      and its own type registration (DEFINE_TYPES); build_qemu.sh builds every .c
  *      file here, so there is no list to edit;
  *   2. its type name below;
  *   3. board.c creates it, puts it on its bus or in the memory map, and connects its lines.

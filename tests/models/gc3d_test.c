@@ -1,5 +1,5 @@
 /*
- * Host tests of the 3D core's pipeline (emulator/machine/gc3d.c): the states the deck's 3D
+ * Host tests of the 3D core's pipeline (machine/gc3d.c): the states the deck's 3D
  * encoder (deck/gfx/viv3d/Stream.zig) loads, with the values it loads, and what the core
  * must leave in memory for them: the cases gfx-probe --3d judges on the unit, and what the
  * model refuses.

@@ -4,7 +4,7 @@ A digest made on 2026-11-14 for a model of the boot ROM that starts the deck's s
 from a raw NAND image. It is an extract, not a spec: one reader, one pass. Check a line
 against its source before building on it. It extends, and does not repeat,
 [the unit's NAND](nand/unit.md#what-the-boot-partition-holds) and
-[boot and storage](../../../boards/xdj-xz/boot-and-storage.md). The sources are not in the
+boot and storage (xzii's `docs/boards/xdj-xz/boot-and-storage.md`). The sources are not in the
 repository.
 
 Every row says where it comes from:
@@ -84,11 +84,11 @@ reads `SRC_SRSR` (0x020D8008) to print the reset cause: 0x1 "POR", 0x9 "RST", 0x
 
 | Item | Value | Source |
 |---|---|---|
-| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in [hardware.md](../../../boards/xdj-xz/hardware.md) |
-| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | [stock-software.md](../../../boards/xdj-xz/stock-software.md#secure-boot-open) |
+| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in hardware.md (xzii's `docs/boards/xdj-xz/hardware.md`) |
+| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | stock-software.md (xzii's `docs/boards/xdj-xz/stock-software.md`, secure boot open) |
 | So: `BT_FUSE_SEL` | 0: the boot options come from the pins | inferred from the row above and RM Table 5-9 p. 344 (bit 4 of 0x460) |
 | So: `SEC_CONFIG[1]`, `DIR_BT_DIS`, `WDOG_ENABLE` | 0, 0, 0: open; no watchdog in the serial downloader | inferred the same way (bits 1, 3, 21) |
-| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in [hardware.md](../../../boards/xdj-xz/hardware.md); the resistor values have not been transcribed |
+| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in hardware.md (xzii's `docs/boards/xdj-xz/hardware.md`); the resistor values have not been transcribed |
 | `BOOT_CFG1` as it must be | bit 7 = 1 (NAND); bit 5 = 0 (raw); bits [1:0] = `00` (3 row cycles: the chip takes 2 column and 3 row address cycles, [chip.md](nand/chip.md)) | inferred: the unit boots from this chip |
 | `BOOT_CFG2[2:1]` as it must be | `01` (64 pages a block) if the ROM uses it for the search stride (section 3, step 6) | inferred |
 | Boot search count | not known. The unit has four FCB copies; 2, 4 or 8 all find the first | unit; open |
@@ -378,7 +378,7 @@ The RM agrees on the tables' addresses: the ROM API vector table is at 0xC0 on s
 before revision 1.3 and 0xC4 from 1.3 (RM 8.12.1 Table 8-69 p. 451). The source's
 threshold constant is named for another chip (`ROM_VERSION_TO12`, used with
 `ROM_API_TABLE_BASE_ADDR_MX6DL_TO12`, while `..._MX6DQ_TO15` is defined and unused,
-FH:133-138). The unit's kernel reports revision `63715` ([capture](../../bench/spec/boot-rehearsal.md),
+FH:133-138). The unit's kernel reports revision `63715` (capture (xzii's `docs/components/bench/spec/boot-rehearsal.md`),
 `cpuinfo.txt`), read here as silicon 1.5: inferred. The RM documents neither the function
 nor the table's contents.
 

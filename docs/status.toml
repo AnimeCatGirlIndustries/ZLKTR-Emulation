@@ -1,7 +1,6 @@
-# emulator: tasks and their state. docs/status/ is generated from this file by
-# tools/docs/build.py; the fields are described in docs/README.md, Status.
+# The emulator's tasks and their state.
 owner = "emu"
-summary = "QEMU machines and the end-to-end harness."
+summary = "QEMU with the XDJ-XZ machine, and its launcher."
 
 [[task]]
 id = "emulator.pmic-idle"
@@ -361,3 +360,11 @@ state = "done"
 phase = "before-unit"
 needs = ["emulator.power-domains", "emulator.gpu2d"]
 estimate = 1
+
+[[task]]
+id = "emulator.one-start"
+title = "One way to start a machine, the deck's: `boot` from the ROM and the NAND image. `direct`, `uboot` and `place` removed once xzii's check and its stock-boot probes start through `boot`; every start with four processors and the same devices"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 2

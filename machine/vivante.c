@@ -122,7 +122,7 @@ typedef struct XzGcCore {
  * unit, which is also what the stock driver records at its start and the etnaviv project's
  * record of the i.MX6 Quad's cores says. Until the board description generates
  * them (build.board-data) these words are declared here for C and in
- * tests/e2e/emulator/cases/gfx_probe.py and gpu3d.py for the check. */
+ * xzii's tests/e2e/emulator/cases/gfx_probe.py and gpu3d.py for the check. */
 static const XzGcCore xz_gc320 = {
     .type = TYPE_XZ_GC320,
     .model = 0x00000320,
@@ -354,7 +354,7 @@ static bool xz_gc_fetch(XzGcState *s, uint32_t addr, uint32_t *word)
 /* A blend factor. `alpha` is the other side's: on the unit's core a source factor is taken
  * from the destination's alpha and a destination factor from the source's (the bits that
  * choose otherwise belong to a feature this core does not have), as the unit's core does
- * (docs/components/deck/spec/display.md, The 2D core's command streams). */
+ * (xzii's docs/components/deck/spec/display.md, The 2D core's command streams). */
 static uint32_t xz_gc_factor(uint32_t mode, uint32_t alpha, bool *ok)
 {
     switch (mode) {

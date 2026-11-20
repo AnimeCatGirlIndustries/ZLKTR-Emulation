@@ -26,7 +26,7 @@
  * queue is empty); every MOSI byte is written to the chardev. The "ready" output is asserted
  * while bytes are queued: low for the ready lines of the mixer and jog display buses, high
  * ("active-high") for the request lines of the power and panel microcontrollers, as the
- * schematic's pulls have them idle. The peer (tests/e2e/emulator/) owns framing,
+ * schematic's pulls have them idle. The peer (the caller, at the socket's far end) owns framing,
  * CRC and timing, the way the microcontroller's firmware does.
  *
  * "cs" is an input for the two devices that have a chip select (active low); the other

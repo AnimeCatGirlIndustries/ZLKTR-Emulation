@@ -2,7 +2,7 @@
 """Reference parities for the BCH model's host test, from an implementation that is not
 ours: the Python package bchlib, which wraps the Linux kernel's lib/bch.c.
 
-    uv run --with bchlib==2.1.3 tests/unit/emulator_models/bch_vectors.py > tests/unit/emulator_models/bch_vectors.h
+    uv run --with bchlib==2.1.3 tests/models/bch_vectors.py > tests/models/bch_vectors.h
 
 The i.MX6's BCH block works on each byte least significant bit first, where lib/bch.c works
 most significant bit first, so data goes in and parity comes out with the bits of every byte

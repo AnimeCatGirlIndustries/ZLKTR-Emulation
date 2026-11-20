@@ -1,7 +1,7 @@
 /*
  * Host test of the NAND chip model (../nand.c): the chip driven one bus cycle at a time.
- *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I emulator/machine \
- *      emulator/machine/nand.c tests/unit/emulator_models/nand_test.c -o nand_test && ./nand_test
+ *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I machine \
+ *      machine/nand.c tests/models/nand_test.c -o nand_test && ./nand_test
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

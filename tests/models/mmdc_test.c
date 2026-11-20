@@ -1,5 +1,5 @@
 /*
- * Host tests of the memory controller core (emulator/machine/mmdc.c): what software that
+ * Host tests of the memory controller core (machine/mmdc.c): what software that
  * sets memory up waits for.
  *
  * Copyright (c) the xzii authors

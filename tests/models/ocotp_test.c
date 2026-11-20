@@ -1,5 +1,5 @@
 /*
- * Host tests of the fuse controller core (emulator/machine/ocotp.c): what each client does
+ * Host tests of the fuse controller core (machine/ocotp.c): what each client does
  * with it, register by register, and what it refuses.
  * docs/reference/fuses-and-power-domains.md, sections 2 and 3.
  *

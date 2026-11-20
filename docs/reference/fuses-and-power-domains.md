@@ -36,7 +36,7 @@ kind, a made-up one of the same format is given and said to be made up.
 | probe | `.tmp/boot-rehearsal/probe-verified/` and `stock-probe-log/` (`kernel/kernel.log`, `kernel/monitor.log`, `result.json`) | the last kernel lines and the program counter of the stalled stock kernel on our machine |
 
 The existing write-up of the unit's readings is
-[stock-software.md](../../../boards/xdj-xz/stock-software.md) (Secure boot: open; Compute,
+stock-software.md (xzii's `docs/boards/xdj-xz/stock-software.md`) (Secure boot: open; Compute,
 memory, thermal; GPIO, fuses, Ethernet). It is extended here, not repeated.
 
 ### 1.2 File keys

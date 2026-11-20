@@ -17,7 +17,7 @@ path remains absent; those are different qualifications.
 | BCH | NAND error correction and metadata layout | data/OOB layout, correction outcomes, uncorrectable errors and completion status |
 | U-Boot/Linux drivers | program those hardware blocks | run their existing instructions against the model, with no debugger replacement of read/write operations |
 
-The [board boot reference](../../../boards/xdj-xz/boot-and-storage.md#nand-layout)
+The board boot reference (xzii's `docs/boards/xdj-xz/boot-and-storage.md`, nand layout)
 owns the measured geometry and bad-block convention. The NAND part's identity
 in the service manual still needs a live ID/ONFI cross-check; geometry alone
 does not settle ECC layout or bad-block markers.
@@ -64,9 +64,9 @@ not from the model's own writer. Run both the installed U-Boot and stock kernel,
 then the replacement kernel, against the same chip model. Preserve failure logs
 and written bytes so interrupted updates can be replayed.
 
-The [boot rehearsal](../../bench/spec/boot-rehearsal.md) already checks command
+The boot rehearsal (xzii's `docs/components/bench/spec/boot-rehearsal.md`) already checks command
 sequencing by substituting hardware calls. Those tests remain useful, but do not
-count as NAND/DMA qualification. The [utility image](../../bench/spec/utility-image.md)
+count as NAND/DMA qualification. The utility image (xzii's `docs/components/bench/spec/utility-image.md`)
 provides an SSH environment for observing later driver tests.
 
 ## Gaps
