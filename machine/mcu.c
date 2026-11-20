@@ -44,12 +44,18 @@
  * sends it the last frame while its reply says the power switch is off, as on the unit;
  * with the switch on the frame is counted ("last-frames") and nothing happens, which is
  * a guess: that case is not measured.
+ *
+ * Nothing here waits for the peer. What the SoC sent is queued (up to XZ_MCU_OUTBOX bytes)
+ * and handed to the socket as the peer reads; a write that waited for a peer that was not
+ * reading stopped the whole machine, its timers and its other processors with it, for as
+ * long as the peer took. Past the queue's size bytes are dropped and counted ("dropped").
  */
 
 OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 
 #define XZ_MCU_FIFO 4096
 #define XZ_MCU_OUT 64
+#define XZ_MCU_OUTBOX (1024 * 1024)
 #define XZ_MCU_FRAME 256
 /* the power controller's reply: the power switch; the last frame: its two marks */
 #define XZ_POWER_SWITCH_AT 27
@@ -79,6 +85,10 @@ struct XzMcuState {
     bool power_controller;
     uint32_t last_frames;
     uint32_t periods;
+    /* what the SoC sent, on its way to the peer */
+    Fifo8 outbox;
+    guint outbox_watch;
+    uint32_t dropped;
 };
 
 static void xz_mcu_update_ready(XzMcuState *s)
@@ -88,10 +98,55 @@ static void xz_mcu_update_ready(XzMcuState *s)
     qemu_set_irq(s->ready, queued == s->active_high);
 }
 
+/* Hand the peer what it will take now; what it will not take waits for it to read. */
+static gboolean xz_mcu_drain(void *do_not_use, GIOCondition cond, void *opaque)
+{
+    XzMcuState *s = opaque;
+
+    s->outbox_watch = 0;
+    while (!fifo8_is_empty(&s->outbox)) {
+        uint32_t n;
+        const uint8_t *bytes = fifo8_peek_bufptr(&s->outbox, fifo8_num_used(&s->outbox), &n);
+        int wrote = qemu_chr_fe_write(&s->chr, bytes, n);
+
+        if (wrote <= 0) {
+            s->outbox_watch = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP, xz_mcu_drain, s);
+            if (!s->outbox_watch) {
+                /* a peer that cannot be waited for: what is queued is lost */
+                s->dropped += fifo8_num_used(&s->outbox);
+                fifo8_reset(&s->outbox);
+            }
+            break;
+        }
+        fifo8_drop(&s->outbox, wrote);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/* Bytes for the peer: never waited for. With no peer they go nowhere, as before. */
+static void xz_mcu_send(XzMcuState *s, const uint8_t *bytes, uint32_t len)
+{
+    uint32_t room = fifo8_num_free(&s->outbox);
+
+    if (!qemu_chr_fe_backend_connected(&s->chr)) {
+        return;
+    }
+    if (len > room) {
+        s->dropped += len - room;
+        len = room;
+    }
+    if (len) {
+        fifo8_push_all(&s->outbox, bytes, len);
+    }
+    if (!s->outbox_watch) {
+        xz_mcu_drain(NULL, G_IO_OUT, s);
+    }
+}
+
 static void xz_mcu_flush(XzMcuState *s)
 {
-    if (s->out_len && qemu_chr_fe_backend_connected(&s->chr)) {
-        qemu_chr_fe_write_all(&s->chr, s->out, s->out_len);
+    if (s->out_len) {
+        xz_mcu_send(s, s->out, s->out_len);
     }
     s->out_len = 0;
 }
@@ -108,9 +163,7 @@ static void xz_mcu_period(XzMcuState *s)
     if (n != s->last_in_len || memcmp(s->in, s->last_in, n)) {
         memcpy(s->last_in, s->in, n);
         s->last_in_len = n;
-        if (qemu_chr_fe_backend_connected(&s->chr)) {
-            qemu_chr_fe_write_all(&s->chr, s->in, n);
-        }
+        xz_mcu_send(s, s->in, n);
     }
     if (s->power_controller && n > XZ_POWER_LAST_MARK_AT &&
         s->in[XZ_POWER_LAST_MARK_AT] == XZ_POWER_LAST_MARK && s->in[XZ_POWER_LAST_ONE_AT] == 1) {
@@ -228,6 +281,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         return;
     }
     fifo8_create(&s->miso, XZ_MCU_FIFO);
+    fifo8_create(&s->outbox, XZ_MCU_OUTBOX);
+    object_property_add_uint32_ptr(OBJECT(dev), "dropped", &s->dropped, OBJ_PROP_FLAG_READ);
     /* for a test: select periods seen, and last frames among them */
     object_property_add_uint32_ptr(OBJECT(dev), "periods", &s->periods, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(OBJECT(dev), "last-frames", &s->last_frames, OBJ_PROP_FLAG_READ);
