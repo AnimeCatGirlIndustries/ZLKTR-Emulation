@@ -58,8 +58,6 @@ def record(run, machine, inputs, port, uart=None):
     note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
             "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
             "ssh_port": port, "uart": str(uart) if uart else None,
-            # whether the machine has the virtio display among its stand-ins
-            "virtio_display": bool(machine and machine.deck_devices and machine.virtio_display),
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
                        for name, p in inputs.items() if p is not None},
@@ -101,7 +99,6 @@ def main(argv=None):
             s.add_argument("--ssh-port", type=int, help="the host port for the guest's SSH (default: a free one)")
             s.add_argument("--gpu-logs", action="store_true", help="the graphics cores' operations to gpu2d.log and gpu3d.log")
             s.add_argument("--gui", action="store_true")
-            s.add_argument("--no-virtio-display", action="store_true", help="without the virtio display, for a kernel that draws through the SoC's own display unit (one display card, not two)")
         else:
             s.add_argument("--rom", type=Path, required=True, help="the SoC's boot ROM, read off a unit")
             s.add_argument("--tftp", type=Path, help="a tree to serve by TFTP on the board's Ethernet, as `xs export-tftp DIR` writes it (its manifest.json is recorded)")
@@ -110,8 +107,7 @@ def main(argv=None):
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
             s.add_argument("--uart", action="store_true", help="the serial port as the socket DIR/uart, to type at the prompts; console.log still has all of it")
-            s.add_argument("--deck", action="store_true", help="the display and input stand-ins and the microcontroller sockets in DIR, as direct gives")
-            s.add_argument("--no-virtio-display", action="store_true", help="with --deck: without the virtio display, for a kernel that draws through the SoC's own display unit (one display card, not two)")
+            s.add_argument("--deck", action="store_true", help="the input stand-ins and the microcontroller sockets in DIR, as direct gives")
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
     a = p.parse_args(argv)
@@ -157,17 +153,13 @@ def main(argv=None):
         return 0
     if a.verb == "direct":
         port = a.ssh_port or launch.free_port()
-        machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault,
-                                virtio_display=not a.no_virtio_display)
+        machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
-        if a.no_virtio_display and not a.deck:
-            p.error("--no-virtio-display is for a start with --deck")
-        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck,
-                                  virtio_display=not a.no_virtio_display)
+        machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
         machine.nand_fault = a.fault
         uart = a.run / "uart" if a.uart else None
         if uart:

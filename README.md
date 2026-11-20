@@ -21,8 +21,8 @@ starts it. Projects use it by its command and its files only, never by importing
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
-| `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, the display and input stand-ins, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--no-virtio-display` (as for `boot`), `--fault SPEC`, `--wait SECONDS` |
-| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the display and input stand-ins and the microcontroller sockets, as `direct` gives), `--no-virtio-display` (with `--deck`: without the virtio display, for a kernel that draws through the SoC's own display unit; the machine then has one display card), `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, the input stand-ins, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
@@ -47,7 +47,7 @@ under a short path. A start writes:
 
 | File | What it is |
 |---|---|
-| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, whether it has the virtio display (`virtio_display`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |

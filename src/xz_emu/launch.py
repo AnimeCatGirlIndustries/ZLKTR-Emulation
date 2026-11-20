@@ -42,9 +42,6 @@ class Launch:
     tftp: Path | None = None
     bootfile: str | None = None
     deck_devices: bool = False
-    # among the deck's stand-ins, the virtio display: left out for a kernel that draws through
-    # the SoC's own display unit, so that the machine has one display card and not two
-    virtio_display: bool = True
     mcu_dir: Path | None = None
     nand_image: Path | None = None
     nand_fault: str | None = None
@@ -76,8 +73,7 @@ class Launch:
             # machine then stops, as a unit that is off, until it is reset and continued
             a += ["-no-shutdown"]
         if self.deck_devices:
-            if self.virtio_display:
-                a += ["-device", "virtio-gpu-device,xres=800,yres=480"]
+            # input and entropy stand-ins; the display is the SoC's own unit's (machine/ipu.c)
             a += ["-device", "virtio-tablet-device",
                   "-device", "virtio-keyboard-device", "-device", "virtio-rng-device"]
         if self.tftp is not None:
@@ -120,22 +116,21 @@ def require(*paths):
         sys.exit(f"missing {', '.join(missing)}")
 
 
-def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None, virtio_display=True):
+def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None):
     """A kernel, its tree and its root placed by QEMU, on the deck's machine: four CPUs as on a
-    deck, the display and input stand-ins, SSH on `port`, QMP, a socket per microcontroller and
+    deck, the input stand-ins, SSH on `port`, QMP, a socket per microcontroller and
     the NAND chip's cells (`nand`), all in `run`. No -append: the kernel starts on the tree's
     own /chosen/bootargs, as on the unit."""
     run = Path(run)
     require(QEMU, kernel, dtb, initrd, nand)
     return Launch(kernel=Path(kernel).resolve(), dtb=Path(dtb).resolve(), initrd=Path(initrd).resolve(),
-                  deck_devices=True, virtio_display=virtio_display, ssh_port=port, qmp=run / "qmp", mcu_dir=run, nand_image=Path(nand).resolve(),
+                  deck_devices=True, ssh_port=port, qmp=run / "qmp", mcu_dir=run, nand_image=Path(nand).resolve(),
                   nand_fault=fault, gpu_logs=run if gpu_logs else None,
                   display="cocoa" if gui else "none",
                   serial="mon:stdio" if gui else f"file:{run / 'console.log'}")
 
 
-def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None, deck=False,
-             virtio_display=True):
+def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=None, port=None, deck=False):
     """The machine started as a deck is: from the boot ROM's image (read off a unit, kept
     outside the tree) at the reset vector, with nothing else placed in memory and the NAND
     chip's cells in `nand_image`. Every address the ROM touches that no model answers is
@@ -143,9 +138,9 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=N
     run = Path(run)
     require(QEMU, rom, nand_image)
     # no entry is given: a processor out of reset starts at the reset vector, which is the ROM
-    # four CPUs, as on a deck; with `deck`, the display and input stand-ins and the
+    # four CPUs, as on a deck; with `deck`, the input stand-ins and the
     # microcontroller sockets, as `direct` gives
-    return Launch(deck_devices=deck, virtio_display=virtio_display, mcu_dir=run if deck else None,
+    return Launch(deck_devices=deck, mcu_dir=run if deck else None,
                   loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
                   halted=halted, nand_image=Path(nand_image).resolve(), void_log=run / "void.log",
                   tftp=Path(tftp).resolve() if tftp else None, bootfile=bootfile, ssh_port=port,
