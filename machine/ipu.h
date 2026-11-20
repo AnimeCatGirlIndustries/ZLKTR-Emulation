@@ -131,8 +131,10 @@ void ipu_write(Ipu *s, uint32_t offset, uint32_t value);
 /* Whether a display is scanning out: an interface enabled and a display channel enabled,
  * which is what the kernel's hand-over looks at. */
 bool ipu_scanning(const Ipu *s);
-/* A frame of the display has ended. */
+/* A frame of the display has ended; or n of them since the caller last said, of which only
+ * the last can still be seen: n ends of frame counted, one buffer taken, the status set. */
 void ipu_frame(Ipu *s);
+void ipu_frames(Ipu *s, uint32_t n);
 /* The unit's two lines: its synchronous interrupts (registers 1 to 4 and 11 to 15) and
  * its errors (5 to 10): any status bit whose control bit is set. */
 bool ipu_sync_line(const Ipu *s);

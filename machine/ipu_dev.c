@@ -40,19 +40,48 @@ struct XzIpuState {
     qemu_irq error;
     QEMUTimer *frame;
     uint64_t frame_ns;
+    /* while a display scans out: when its frame under way ends, in the guest's time */
+    bool counting;
+    int64_t frame_ends;
     uint32_t *words;
     Ipu unit;
 };
 
+/*
+ * Frames end by the guest's time, not by this device's timer having run: the timer is
+ * QEMU's main loop's, which a guest that polls registers without pause (a boot loader at its
+ * prompt) keeps from running for seconds, and the frames that ended meanwhile are counted
+ * here, at the next look at the unit: a register access, a property read, or the timer.
+ */
+static void xz_ipu_frames_ended(XzIpuState *s)
+{
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
+    if (!ipu_scanning(&s->unit)) {
+        s->counting = false;
+        return;
+    }
+    if (!s->counting) {
+        s->counting = true;
+        s->frame_ends = now + s->frame_ns;
+        return;
+    }
+    if (now >= s->frame_ends) {
+        uint64_t ended = 1 + (now - s->frame_ends) / s->frame_ns;
+
+        ipu_frames(&s->unit, MIN(ended, UINT32_MAX));
+        s->frame_ends += ended * s->frame_ns;
+    }
+}
+
 static void xz_ipu_update(XzIpuState *s)
 {
+    xz_ipu_frames_ended(s);
     qemu_set_irq(s->sync, ipu_sync_line(&s->unit));
     qemu_set_irq(s->error, ipu_error_line(&s->unit));
-    /* frames end only while a display scans out */
-    if (ipu_scanning(&s->unit)) {
-        if (!timer_pending(s->frame)) {
-            timer_mod(s->frame, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + s->frame_ns);
-        }
+    /* the timer brings the frame's end to a guest that waits for its interrupt */
+    if (s->counting) {
+        timer_mod(s->frame, s->frame_ends);
     } else {
         timer_del(s->frame);
     }
@@ -60,16 +89,14 @@ static void xz_ipu_update(XzIpuState *s)
 
 static void xz_ipu_frame(void *opaque)
 {
-    XzIpuState *s = opaque;
-
-    ipu_frame(&s->unit);
-    xz_ipu_update(s);
+    xz_ipu_update(opaque);
 }
 
 static uint64_t xz_ipu_read(void *opaque, hwaddr offset, unsigned size)
 {
     XzIpuState *s = opaque;
 
+    xz_ipu_update(s);
     return ipu_read(&s->unit, offset);
 }
 
@@ -77,6 +104,7 @@ static void xz_ipu_write(void *opaque, hwaddr offset, uint64_t value, unsigned s
 {
     XzIpuState *s = opaque;
 
+    xz_ipu_frames_ended(s);
     ipu_write(&s->unit, offset, value);
     xz_ipu_update(s);
 }
@@ -96,6 +124,7 @@ static void xz_ipu_reset(DeviceState *dev)
     XzIpuState *s = XZ_IPU(dev);
 
     ipu_reset(&s->unit);
+    s->counting = false;
     xz_ipu_update(s);
 }
 
@@ -114,6 +143,17 @@ static void xz_ipu_get_scanning(Object *obj, Visitor *v, const char *name, void 
     bool scanning = ipu_scanning(&s->unit);
 
     visit_type_bool(v, name, &scanning, errp);
+}
+
+/* a count, read after the frames that have ended are counted */
+static void xz_ipu_get_count(Object *obj, Visitor *v, const char *name, void *opaque,
+                             Error **errp)
+{
+    XzIpuState *s = XZ_IPU(obj);
+    uint32_t *count = opaque;
+
+    xz_ipu_update(s);
+    visit_type_uint32(v, name, count, errp);
 }
 
 static void xz_ipu_realize(DeviceState *dev, Error **errp)
@@ -135,7 +175,7 @@ static void xz_ipu_realize(DeviceState *dev, Error **errp)
     for (int i = 0; i < IPU_COUNT_KINDS; i++) {
         g_autofree char *name = g_strdup_printf("count-%s", ipu_count_name[i]);
 
-        object_property_add_uint32_ptr(obj, name, &s->unit.count[i], OBJ_PROP_FLAG_READ);
+        object_property_add(obj, name, "uint32", xz_ipu_get_count, NULL, NULL, &s->unit.count[i]);
     }
 }
 

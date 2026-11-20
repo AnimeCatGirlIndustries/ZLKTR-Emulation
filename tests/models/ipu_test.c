@@ -123,6 +123,16 @@ static void a_frames_end_is_the_displays_interrupt(void)
     CHECK(!ipu_sync_line(&u));
     ipu_frame(&u);
     CHECK(ipu_sync_line(&u));
+    /* frames that ended unseen are counted, and leave one status bit and one buffer taken */
+    ipu_write(&u, IPU_INT_STAT, 1u << 23);
+    ipu_write(&u, IPU_CHA_DB_MODE_SEL, 1u << 23);
+    ipu_write(&u, IPU_CHA_BUF1_RDY, 1u << 23);
+    ipu_frames(&u, 100);
+    CHECK(u.count[IPU_COUNT_FRAMES] == 102 && u.count[IPU_COUNT_FLIPS] == 1 && ipu_sync_line(&u));
+    CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == (1u << 23));
+    ipu_frames(&u, 0);
+    CHECK(u.count[IPU_COUNT_FRAMES] == 102);
+    u.count[IPU_COUNT_FRAMES] = 2;
     /* the channel off (the display's other channels are not its frame): no more frames */
     ipu_write(&u, IPU_INT_STAT, 1u << 23);
     ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 28);

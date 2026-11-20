@@ -160,11 +160,16 @@ bool ipu_scanning(const Ipu *s)
 
 void ipu_frame(Ipu *s)
 {
-    if (!(s->words[IPU_CONF / 4] & (IPU_CONF_DI0_EN | IPU_CONF_DI1_EN)) ||
+    ipu_frames(s, 1);
+}
+
+void ipu_frames(Ipu *s, uint32_t n)
+{
+    if (!n || !(s->words[IPU_CONF / 4] & (IPU_CONF_DI0_EN | IPU_CONF_DI1_EN)) ||
         !(s->words[IPU_IDMAC_CHA_EN / 4] & (1u << IPU_CHANNEL_BG))) {
         return;
     }
-    s->count[IPU_COUNT_FRAMES]++;
+    s->count[IPU_COUNT_FRAMES] += n;
     ipu_take_buffer(s, IPU_CHANNEL_BG);
     ipu_take_buffer(s, IPU_CHANNEL_FG);
     /* end of frame of channel 23: bit 23 of the first status register */
