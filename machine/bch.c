@@ -593,7 +593,7 @@ bool bch_encode(Bch *b, unsigned chip_select, uint32_t handle, uint8_t *stream,
     *stream_bytes = bch_stream_bytes(&layout);
     /* the page is as long as the layout's PAGE_SIZE says when that is longer than the
      * blocks and their parity: the unit's pages, written with 2112 there, end in two
-     * zero bytes (docs/components/emulator/reference/nand/unit.md, "Against the unit's raw
+     * zero bytes (docs/reference/nand/unit.md, "Against the unit's raw
      * pages") */
     if (layout.page_size > *stream_bytes && layout.page_size <= BCH_STREAM_MAX) {
         *stream_bytes = layout.page_size;

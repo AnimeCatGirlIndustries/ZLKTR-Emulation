@@ -29,7 +29,7 @@ struct XzTempmonState {
 /*
  * The die at 45 C: the count the reference manual's formula gives for that with the
  * machine's calibration word (ocotp_dev.c). The three clients report 43 to 47.5 C for it:
- * docs/components/emulator/reference/fuses-and-power-domains.md, section 4.3.
+ * docs/reference/fuses-and-power-domains.md, section 4.3.
  */
 #define XZ_TEMPMON_DIE_COUNT 1464
 

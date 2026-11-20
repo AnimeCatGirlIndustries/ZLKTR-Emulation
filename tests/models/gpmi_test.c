@@ -1,7 +1,7 @@
 /*
  * Host test of the NAND controller model (../gpmi.c) with the DMA engine in front of it
  * and the chip behind it: the three clients' own chains, as their drivers build them
- * (docs/components/emulator/reference/nand/linux-clients.md and uboot-client.md), end to
+ * (docs/reference/nand/linux-clients.md and uboot-client.md), end to
  * end from a register write to the chip's cells.
  *
  * Copyright (c) the xzii authors

@@ -12,11 +12,11 @@
  * The code is binary BCH over GF(2^13) with the primitive polynomial 0x201b, each byte
  * taken least significant bit first: the convention of the tools that write boot control
  * blocks for this hardware, checked against the Linux kernel's lib/bch.c and against raw
- * pages read off a unit (docs/components/emulator/reference/nand/unit.md, "Against the unit's
+ * pages read off a unit (docs/reference/nand/unit.md, "Against the unit's
  * raw pages").
  *
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 17, and the three drivers,
- * as digested in docs/components/emulator/reference/nand/.
+ * as digested in docs/reference/nand/.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

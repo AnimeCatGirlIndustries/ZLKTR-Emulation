@@ -10,7 +10,7 @@
  * model does not implement is refused and counted: see TempmonCount.
  *
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 62, and the three clients, as
- * digested in docs/components/emulator/reference/fuses-and-power-domains.md, section 4.
+ * digested in docs/reference/fuses-and-power-domains.md, section 4.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

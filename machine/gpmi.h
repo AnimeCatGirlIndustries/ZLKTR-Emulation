@@ -13,7 +13,7 @@
  * reference manual leaves undefined, is refused and counted: see GpmiCount.
  *
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 29, and the three drivers,
- * as digested in docs/components/emulator/reference/nand/.
+ * as digested in docs/reference/nand/.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

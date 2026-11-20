@@ -1,6 +1,6 @@
 /*
  * Host tests of the temperature sensor core (emulator/machine/tempmon.c): the measurement
- * sequence of each client. docs/components/emulator/reference/fuses-and-power-domains.md,
+ * sequence of each client. docs/reference/fuses-and-power-domains.md,
  * section 4.4.
  *
  * Copyright (c) the xzii authors

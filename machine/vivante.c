@@ -65,7 +65,7 @@
  * which read zero, and the 2D core's limit registers, which read zero here and do not on the
  * unit. The blend's arithmetic is fitted to what the unit's core leaves for the probe's cases
  * (white at alpha 128 over 0x1e88e5 is 0x8ec3f1); other values are not measured
- * (emulator.gpu2d-values). docs/components/emulator/spec/parity.md has the row. The 2D state
+ * (emulator.gpu2d-values). docs/spec/parity.md has the row. The 2D state
  * layout is the etnaviv project's state_2d.xml.h, the one deck/gfx/viv2d.zig encodes from;
  * the rest is the kernel driver's
  * headers.

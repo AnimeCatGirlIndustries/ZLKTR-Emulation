@@ -176,7 +176,7 @@ static bool execute(Apbh *a, unsigned n)
          * is false, to the one the buffer address points at if it is true. The reference
          * manual states the direction both ways; this is the one its examples and the
          * controller's own description of the line agree on
-         * (docs/components/emulator/reference/nand/soc-registers.md, DMA_SENSE). */
+         * (docs/reference/nand/soc-registers.md, DMA_SENSE). */
         if (c->device->sense(c->device_opaque)) {
             count(a, APBH_COUNT_SENSE);
             c->nxtcmdar = c->bar;

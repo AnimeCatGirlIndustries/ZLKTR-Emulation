@@ -12,7 +12,7 @@
  * does nothing wrong unless a test arms a fault: see NandFault.
  *
  * Sources: Macronix PM2129 rev. 1.4 and ONFI 1.0, as digested in
- * docs/components/emulator/reference/nand/chip.md.
+ * docs/reference/nand/chip.md.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

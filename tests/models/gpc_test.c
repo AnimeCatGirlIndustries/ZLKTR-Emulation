@@ -1,7 +1,7 @@
 /*
  * Host tests of the power controller core (emulator/machine/gpc.c): each client's way of
  * switching the graphics and video supply, the interrupt masks, and what is refused.
- * docs/components/emulator/reference/fuses-and-power-domains.md, section 5.
+ * docs/reference/fuses-and-power-domains.md, section 5.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

@@ -1,7 +1,7 @@
 /*
  * Host test of the APBH DMA engine model (../apbh.c): a fake memory, a stub peripheral
  * behind channel 0, and the chains the three NAND clients build
- * (docs/components/emulator/reference/nand/linux-clients.md and uboot-client.md).
+ * (docs/reference/nand/linux-clients.md and uboot-client.md).
  *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I emulator/machine \
  *      emulator/machine/apbh.c tests/unit/emulator_models/apbh_test.c -o apbh_test && ./apbh_test
  *

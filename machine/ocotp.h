@@ -10,7 +10,7 @@
  * OcotpCount.
  *
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 46, and the three clients, as
- * digested in docs/components/emulator/reference/fuses-and-power-domains.md, sections 2
+ * digested in docs/reference/fuses-and-power-domains.md, sections 2
  * and 3.
  *
  * Copyright (c) the xzii authors

@@ -8,7 +8,7 @@ The i.MX6's BCH block works on each byte least significant bit first, where lib/
 most significant bit first, so data goes in and parity comes out with the bits of every byte
 reversed: the same convention the boot-control-block writers use for this hardware. The
 field is GF(2^13) with the primitive polynomial 0x201b. Raw pages read off a unit agree
-(docs/components/emulator/reference/nand/unit.md, "Against the unit's raw pages")."""
+(docs/reference/nand/unit.md, "Against the unit's raw pages")."""
 import bchlib
 
 # (data bytes, strength): the deck's two block shapes, and other strengths the field allows.

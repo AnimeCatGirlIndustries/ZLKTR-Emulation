@@ -13,7 +13,7 @@
  * is refused and counted: see ApbhCount.
  *
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 14, and the three drivers
- * that use the block, as digested in docs/components/emulator/reference/nand/.
+ * that use the block, as digested in docs/reference/nand/.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

@@ -1,0 +1,363 @@
+# emulator: tasks and their state. docs/status/ is generated from this file by
+# tools/docs/build.py; the fields are described in docs/README.md, Status.
+owner = "xzii - Firmware/Emulator"
+summary = "QEMU machines and the end-to-end harness."
+
+[[task]]
+id = "emulator.pmic-idle"
+title = "Wire inactive PMIC INT_B to GPIO7_IO13; check the idle level and boot progress with stock and replacement kernels"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.split"]
+
+[[task]]
+id = "emulator.stock-boot"
+title = "Boot captured U-Boot and stock Linux through NAND and FEC, with boot-selection failure injection"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.nand-fixtures", "emulator.nand-faults", "emulator.fec", "emulator.pmic-values", "emulator.stock-gpu-init"]
+estimate = 3
+
+[[task]]
+id = "emulator.stock-gpu-init"
+title = "Resolve the captured stock kernel's unfinished Galcore gpu_init and model its required initialization behaviour"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.pmic-idle", "emulator.stock-gpu-stall"]
+estimate = 3
+
+[[task]]
+id = "emulator.check"
+title = "The whole stack checked on the XZ machine: start-up, display, audio, buses, devices that stop answering"
+state = "done"
+phase = "before-unit"
+estimate = 4
+needs = ["emulator.xz-machine"]
+
+[[task]]
+id = "emulator.xz-machine"
+title = "QEMU model of the XZ board with the five panel buses"
+state = "done"
+phase = "before-unit"
+estimate = 4
+
+[[task]]
+id = "emulator.gpu2d"
+title = "A stand-in for the 2D graphics core that the kernel's driver binds to and that executes the program's streams"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.xz-machine"]
+estimate = 2
+
+[[task]]
+id = "emulator.gpu2d-values"
+title = "The 2D core stand-in's blend rounding as a deck's core has it: a ramp of alphas and colours run on the unit and matched (its identity, feature words and limits are the unit's already)"
+state = "todo"
+phase = "bring-up"
+needs = ["emulator.gpu2d"]
+estimate = 1
+
+[[task]]
+id = "emulator.mcu-models"
+title = "Microcontroller models that replay what the real ones said"
+state = "blocked"
+phase = "bring-up"
+needs = ["bench.bus-captures"]
+blocked_by = "bus captures from the unit"
+estimate = 4
+
+[[task]]
+id = "emulator.nand"
+title = "The deck's storage on the machine: gpmi enabled in the emulator's tree, the virtio disk gone, the release pair's storage plan runs"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.bch", "emulator.nand-faults"]
+estimate = 1
+
+[[task]]
+id = "emulator.nand-sources"
+title = "NAND sources: the stock U-Boot and Linux 3.0 GPMI and DMA drivers read against mainline, the SoC reference manual and the chip's datasheet fetched, one table of what each client uses"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
+
+[[task]]
+id = "emulator.nand-chip"
+title = "NAND chip model: the MX30LF2G18AC's commands, identity and status over a raw image of pages with their out-of-band bytes"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.nand-sources"]
+estimate = 2
+
+[[task]]
+id = "emulator.apbh"
+title = "APBH DMA model: descriptor chains from guest memory, PIO words, semaphore, completion and error interrupts, a bounded chain"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.nand-sources"]
+estimate = 2
+
+[[task]]
+id = "emulator.gpmi"
+title = "GPMI model: mainline, stock Linux and stock U-Boot each identify the chip and read raw pages with no call replaced"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.nand-chip", "emulator.apbh"]
+estimate = 2
+
+[[task]]
+id = "emulator.bch"
+title = "BCH model: the real code over bit-packed pages, corrected and uncorrectable outcomes, the block-mark swap; UBI attaches"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.gpmi"]
+estimate = 3
+
+[[task]]
+id = "emulator.nand-fixtures"
+title = "The unit's raw pages as the image: the environment and kernel slot read through the model have the captures' hashes; stock U-Boot loads the stock kernel"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.bch"]
+estimate = 1
+
+[[task]]
+id = "emulator.nand-faults"
+title = "NAND faults on the model: bad blocks, uncorrectable pages, a chip that stays busy, power cut at a chosen program or erase"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.bch"]
+estimate = 2
+
+[[task]]
+id = "emulator.audio"
+title = "SSI, audio mux and SDMA models: the deck's sound card binds and what it plays is captured"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 10
+
+[[task]]
+id = "emulator.pmic-values"
+title = "The unit's own rail registers in the board model's PMIC"
+state = "todo"
+phase = "before-unit"
+needs = ["bench.pmic-registers", "emulator.split"]
+
+[[task]]
+id = "emulator.stick"
+title = "A USB stick in the XZ machine: exFAT, attached and pulled while the program runs"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.xz-machine", "emulator.check-table"]
+estimate = 2
+
+[[task]]
+id = "emulator.split"
+title = "The machine as one source file per device model, built from a directory"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.xz-machine"]
+estimate = 1
+
+[[task]]
+id = "emulator.check-table"
+title = "The check as a table of named cases, each runnable alone; the panel LEDs asserted"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.check"]
+estimate = 2
+
+[[task]]
+id = "emulator.mcu-scripted"
+title = "Scripted microcontroller peers: frames at the stock period, and each fault on demand (silent, line stuck, flooding)"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.check-table"]
+estimate = 3
+
+[[task]]
+id = "emulator.fec"
+title = "Network through the SoC's own Ethernet controller, not a stand-in"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
+
+[[task]]
+id = "emulator.watchdog"
+title = "A hung program resets the machine through the SoC's watchdog (the watchdog case: about 60 s after the last kick)"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.check-table"]
+estimate = 1
+
+
+[[task]]
+id = "emulator.power-switch"
+title = "The emulated power controller: a power switch a test can press, the reply's switch byte, and the machine powered off when the last frame arrives (and not before)"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.xz-machine"]
+estimate = 3
+
+[[task]]
+id = "emulator.fuses"
+title = "Fuses as the unit has them, and the temperature sensor, so the thermal driver binds"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.split", "bench.secure-boot"]
+estimate = 1
+
+[[task]]
+id = "emulator.power-domains"
+title = "The SoC's power domains, so the 2D core's supply is switched as on the deck"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 2
+
+[[task]]
+id = "emulator.backlight"
+title = "PWM1 and the enable line: the backlight driver binds and its level can be read"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
+
+[[task]]
+id = "emulator.touch"
+title = "The touch controller on I2C, driven from the host's pointer"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 2
+
+[[task]]
+id = "emulator.display"
+title = "IPU, LVDS bridge and panel models: the deck's display driver binds, vblank at the panel's rate"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 10
+
+[[task]]
+id = "emulator.usb-device"
+title = "A USB device controller model, so the gadget functions run against a host"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 5
+
+[[task]]
+id = "emulator.power-controller"
+title = "The rest of the power microcontroller in the machine: its reset of the SoC when the switch goes on again, the common reset of the other four, a power-up order (the switch and the last frame are modelled: emulator.power-switch)"
+state = "todo"
+phase = "bring-up"
+# also waits on the kernel project's mculink.power-controller (xz-linux, xz/docs)
+estimate = 3
+
+[[task]]
+id = "emulator.release-pair"
+title = "The release kernel, the deck's tree and the release root image boot on the machine; no stand-in is left"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.display", "emulator.audio", "emulator.nand", "emulator.fec", "emulator.touch", "emulator.backlight", "emulator.fuses", "emulator.power-domains"]
+estimate = 2
+
+[[task]]
+id = "emulator.bound-devices"
+title = "Every device the tree enables has a driver: a check case on the machine, and the release configuration compared with the deck's tree without booting"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.check-table"]
+estimate = 2
+
+[[task]]
+id = "emulator.usb-port"
+title = "The USB host port as on the deck: high speed, the stick behind the board's hub (0451:8027)"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.stick", "bench.usb-b"]
+estimate = 2
+
+[[task]]
+id = "emulator.gpu3d"
+title = "A stand-in for the 3D graphics core that the kernel's driver binds to and that executes the program's streams: textured quads through its shaders"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 10
+
+[[task]]
+id = "emulator.parity-check"
+title = "Parity as data: each part's level in the board description, and a check that every node of the deck's tree and every stand-in has a row (spec/parity.md)"
+state = "todo"
+phase = "before-unit"
+needs = ["build.board-data"]
+estimate = 1
+
+[[task]]
+id = "emulator.boot-sources"
+title = "Boot ROM, fuse and power-domain sources: the reference manual, the three clients and the unit's boot partition digested (reference/boot-rom.md, reference/fuses-and-power-domains.md)"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.nand-fixtures"]
+estimate = 1
+
+[[task]]
+id = "emulator.stock-gpu-stall"
+title = "Name the stock kernel's stall in the graphics driver's start by measurement: processor positions and the accesses to the 3D and vector cores' addresses"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.boot-sources"]
+estimate = 1
+
+[[task]]
+id = "emulator.reset-controller"
+title = "The reset controller as the ROM leaves it: boot-mode registers with the unit's values, self-clearing bits, the persistent bit for the second firmware copy"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.boot-sources"]
+estimate = 1
+
+[[task]]
+id = "emulator.boot-rom"
+title = "The machine started from the unit's own boot ROM image: it finds the control blocks, the bad-block table and U-Boot on the chip, with nothing placed by QEMU"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.reset-controller", "emulator.fuses"]
+estimate = 3
+
+[[task]]
+id = "emulator.boot-plugin"
+title = "U-Boot's own DDR plugin runs on the machine: the memory controller as far as it drives it, and the ROM function it calls"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.boot-rom"]
+estimate = 3
+
+[[task]]
+id = "emulator.chain-boot"
+title = "Our kernel started by the stock U-Boot from a NAND kernel bank on the emulator, and the check passing on a machine started that way"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.nand-fixtures"]
+estimate = 2
+
+[[task]]
+id = "emulator.gpmi-busy-timeout"
+title = "The NAND controller's own busy time-out (TIMING1): a wait on a chip that stays busy ends as on the deck, so a driver's abandoned DMA chain cannot finish later into freed memory"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.nand-faults"]
+estimate = 2
+
+[[task]]
+id = "emulator.gpu-power-order"
+title = "The power check's one failure explained: the kernel's graphics driver touching the 2D core after its supply went off (two accesses, once in a whole run), placed against the switch, and whether a deck would fault there"
+state = "done"
+phase = "before-unit"
+needs = ["emulator.power-domains", "emulator.gpu2d"]
+estimate = 1
