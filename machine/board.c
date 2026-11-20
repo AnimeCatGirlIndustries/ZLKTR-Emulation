@@ -38,6 +38,7 @@
 #include "qemu/error-report.h"
 #include "qemu/units.h"
 #include "system/qtest.h"
+#include "system/reset.h"
 #include "xdj-xz.h"
 
 /*
@@ -170,6 +171,17 @@ static const MemoryRegionOps xz_src_ops = {
     .valid.max_access_size = 4,
 };
 
+/* How many times the machine has been reset: 1 once QEMU has started it, and one more for
+ * every reset after, whatever asked for it (the watchdog, the reset controller, the power
+ * controller's switch, the monitor). The machine's property "resets", for a check that must
+ * tell a reset of the machine from a restart of a program on it. */
+static uint32_t xz_resets;
+
+static void xz_count_reset(void *opaque)
+{
+    xz_resets++;
+}
+
 static void xz_init(MachineState *machine)
 {
     FslIMX6State *s;
@@ -182,11 +194,26 @@ static void xz_init(MachineState *machine)
         exit(1);
     }
 
+    qemu_register_reset(xz_count_reset, NULL);
+    object_property_add_uint32_ptr(OBJECT(machine), "resets", &xz_resets, OBJ_PROP_FLAG_READ);
+
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
-    /* the RTL8309 switch is not modelled; the tree uses a fixed link */
     object_property_set_int(OBJECT(s), "fec-phy-num", 0, &error_fatal);
     qdev_realize(DEVICE(s), NULL, &error_fatal);
+
+    /* the Ethernet switch on the controller's management port, where QEMU's controller has
+     * a PHY of its own: its registers only (rtl8309_dev.c); the trees use a fixed link. Its
+     * reset is GPIO4_IO31 */
+    {
+        DeviceState *hub = qdev_new(TYPE_XZ_RTL8309);
+
+        object_property_add_child(OBJECT(machine), "rtl8309", OBJECT(hub));
+        object_property_set_link(OBJECT(hub), "fec", OBJECT(&s->eth), &error_fatal);
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(hub), &error_fatal);
+        qdev_connect_gpio_out(DEVICE(&s->gpio[3]), 31,
+                              qdev_get_gpio_in_named(hub, "reset-n", 0));
+    }
 
     memory_region_add_subregion(get_system_memory(), FSL_IMX6_MMDC_ADDR, machine->ram);
 

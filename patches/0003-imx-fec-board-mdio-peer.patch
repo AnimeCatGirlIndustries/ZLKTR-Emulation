@@ -1,0 +1,47 @@
+Subject: [PATCH] hw/net/imx_fec: a board's MDIO peer in place of the built-in PHY
+
+The controller models one PHY at one address behind its management port. The
+XDJ-XZ has no PHY there: the port reaches an Ethernet switch that answers at
+nine addresses with paged registers. A board may give the controller a peer;
+with one, every management frame goes to it and the built-in PHY, which still
+carries the link state of QEMU's network backend, is not reachable by the
+guest. Without a peer nothing changes.
+
+--- a/hw/net/imx_fec.c
++++ b/hw/net/imx_fec.c
+@@ -239,6 +239,10 @@
+ static uint32_t imx_phy_read(IMXFECState *s, int reg)
+ {
+     uint32_t phy = reg / 32;
++
++    if (s->mdio_read) {
++        return s->mdio_read(s->mdio_opaque, phy, reg % 32);
++    }
+ 
+     if (!s->phy_connected) {
+         return 0xffff;
+@@ -262,6 +266,11 @@
+ {
+     uint32_t phy = reg / 32;
+ 
++    if (s->mdio_write) {
++        s->mdio_write(s->mdio_opaque, phy, reg % 32, val);
++        return;
++    }
++
+     if (!s->phy_connected) {
+         return;
+     }
+--- a/include/hw/net/imx_fec.h
++++ b/include/hw/net/imx_fec.h
+@@ -271,6 +271,10 @@
+     uint32_t phy_num;
+     bool phy_connected;
+     struct IMXFECState *phy_consumer;
++    /* A board's MDIO peer in place of the built-in PHY: it takes every management frame. */
++    uint16_t (*mdio_read)(void *opaque, unsigned phy, unsigned reg);
++    void (*mdio_write)(void *opaque, unsigned phy, unsigned reg, uint16_t value);
++    void *mdio_opaque;
+ 
+     bool is_fec;
+ 

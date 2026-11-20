@@ -42,7 +42,7 @@ a path counts as exercised only at **documents** or above, and whatever is below
 
 | Part | What our software uses | In the machine | Level | Difference | Task |
 |---|---|---|---|---|---|
-| Four Cortex-A9, GIC, timers, clock and reset controllers, SNVS | everything | QEMU | QEMU | no timing means anything; clock rates are not checked | |
+| Four Cortex-A9, GIC, timers, clock and reset controllers, SNVS | everything | QEMU | QEMU | no timing means anything; clock rates are not checked. SNVS is QEMU's (`hw/misc/imx7_snvs.c`): only the low-power control word and the real-time counter exist. The counter runs at the part's rate whether or not it is enabled (control bit 0), takes a write at any time, and starts about 15 hours after 1970, not at the host's date; the control word is cleared by every reset, where the unit kept bit 0 from one boot to the next; everything else reads zero | |
 | DDR3, 1 GB | memory | QEMU RAM | QEMU | no training, no timing | |
 | UART1, the console | the kernel's console | QEMU | QEMU | none seen. QEMU's model marks the 32nd character of a full receive FIFO as an overrun, as the SoC's UART does, and a driver drops that character: a line typed before the guest reads its console loses characters to it (seen with the stock kernel, 2026-11-16; the stock-boot probe types only after the prompt) | |
 | GPIO banks | chip selects, ready and request lines, the twelve key LEDs, resets | QEMU | QEMU | pad settings are not modelled, so a wrong pad is not caught here (xz-linux's `arch/arm/boot/dts/nxp/imx/pads.py` checks them without booting) | |
@@ -80,7 +80,7 @@ a path counts as exercised only at **documents** or above, and whatever is below
 | Mixer DSP, D810 | two I2S links on which it drives both clocks, 44.1 kHz | the loopback card | stand-in | no clock master, no sample rate of its own, no record input with content | `emulator.audio` |
 | The converters: AK4458, AK4384, two AK5386, two AK5358 | nothing: they are the DSP's | | beyond | | |
 | The mixer's flash (W25Q16), the DSP's SDRAM, the jog boards' SDRAM and flash | nothing | | beyond | | |
-| Ethernet switch, RTL8309M | RMII as a fixed 100 Mbit link; MDIO, over which the stock software writes two registers; a reset and an interrupt line | nothing: the network is virtio | absent | no MDIO peer, no ports, no link changes | `emulator.fec` |
+| Ethernet switch, RTL8309M | RMII as a fixed 100 Mbit link; MDIO, over which the loaders write two registers and wait for port 0's link; a reset and an interrupt line | its registers on the controller's MDIO port, paged as Realtek's accessors use them (`machine/rtl8309.c`); the reset line; each port's cable set over the monitor (`link-0` to `link-7` on `/machine/rtl8309`) | documents | no data sheet: the paging is Realtek's accessor source, and the reset values (all zero), the status register's bits beyond the link, that a reset of the machine resets the switch, and that any low level on its reset line resets it, however short (the stock loader's pulse, between making the pin an output and setting it high, is a few instructions long), are assumed; no frames pass through it and the controller's link does not depend on what is written; no interrupt line | `emulator.fec` |
 | USB-A hub, TUSB4020BI, and its two redrivers | the host port's first hub (`0451:8027`); reset lines; its release over I2C1 (0x44) | no hub: the stick is on the root port | absent | sticks do not arrive through a hub; the reset lines go nowhere; the hub's node is disabled in the emulator's tree, so the driver that releases it is built and never bound | `emulator.usb-port` |
 | USB-B hub, TUSB4041 | the SoC is one of three devices behind it | | beyond | a computer sees the hub; the SoC does not | |
 | USB Ethernet adapter, RTL8152B | nothing: it is the computer's, behind the USB-B hub | | beyond | | |
@@ -110,10 +110,10 @@ Counted over the rows above that our software uses (those not **beyond** or **un
 | Level | Rows | Which |
 |---|---|---|
 | unit | 5 | the NAND controller path, the NAND chip, the 2D core, the boot ROM, the power controller's switch and last frame |
-| documents | 7 | the PMIC, the five microcontrollers' wire, fuses and thermal, power domains, the memory controller, the 3D core, the vector core |
+| documents | 8 | the PMIC, the five microcontrollers' wire, fuses and thermal, power domains, the memory controller, the 3D core, the vector core, the Ethernet switch's registers |
 | QEMU | 10 | the CPU and its companions, memory, the console, GPIO, the SPI and I2C controllers, the USB host controller, the watchdog, the over-current lines, the reset controller |
 | stand-in | 6 | display (IPU and LVDS; the receiver and panel), touch, audio (the SSI path; the DSP), Ethernet |
-| absent | 7 | the backlight (PWM; its driver), the USB device port, the Ethernet switch, the USB-A hub, the controls, the lights, the jog displays |
+| absent | 6 | the backlight (PWM; its driver), the USB device port, the USB-A hub, the controls, the lights, the jog displays |
 
 ## Gaps
 

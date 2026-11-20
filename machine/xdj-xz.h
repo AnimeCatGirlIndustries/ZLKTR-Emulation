@@ -42,6 +42,10 @@
 /* the SoC's general power controller (gpc_dev.c around gpc.c). Output line "pu-power":
  * whether the graphics and video domain has power; the cores in it take it as "powered" */
 #define TYPE_XZ_GPC "xdj-xz-gpc"
+/* the deck's Ethernet switch, its management side: the peer of the Ethernet controller's
+ * MDIO port (rtl8309_dev.c around rtl8309.c). Property "fec": the controller; input line
+ * "reset-n"; properties "link-0" to "link-7": each port's cable */
+#define TYPE_XZ_RTL8309 "xdj-xz-rtl8309"
 /* what no model answers: a region under all the others that counts and lists the
  * addresses touched (void.c). Property "chardev": where the list goes */
 #define TYPE_XZ_VOID "xdj-xz-void"

@@ -151,7 +151,10 @@ machine is compiled; the QEMU build stamp includes them. MAC traffic uses the
 FEC MAC interrupt and timestamp events use its separate timer interrupt. The
 upstream compatibility broadcast onto both lines caused an interrupt storm in
 modern Linux's dedicated PPS handler. Older kernels requiring the ERR006687 GPIO
-route still need an IOMUX model; timestamp/PPS timing is not qualified here.
+route still need an IOMUX model; timestamp/PPS timing is not qualified here. The
+FEC's management port takes a board's peer in place of its built-in PHY: the
+machine's is the Ethernet switch's registers (`machine/rtl8309.c`), which answer
+at MDIO addresses 0 to 8; no frames pass through the switch.
 
 The i.MX watchdog patch backports the reviewed WCR lock corrections linked in
 its header. Locked fields retain WCR's own bits, and WDE/WDT preserve only

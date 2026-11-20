@@ -52,6 +52,25 @@ under a short path. A start writes:
 | `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
 | `void.log` | with `boot`: every address the ROM touched that no model answers |
 
+## Over the monitor
+
+The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
+
+| What | Where |
+|---|---|
+| a machine started `--halted` runs on `cont` | QMP |
+| the NAND controller's counters (`bch-stat-*`, `fault-fired-*`, `chip-last-refused`), read; its `fault` property, read and set while the machine runs | `qom-get`, `qom-set` on `/machine/gpmi` |
+| the Ethernet switch: each port's cable (`link-0` to `link-7`), read and set while the machine runs, none connected at start; the two registers the loaders write (`ext0-mode`, `ext0-ability`), `select`, `released` and its counters, read | `qom-get`, `qom-set` on `/machine/rtl8309` |
+| each model's counters (`/machine/apbh`, `gpc`, `ocotp`, `tempmon`, `void`, the graphics cores, the microcontrollers) | `qom-get` |
+| guest memory and registers, read | `human-monitor-command` with `xp` |
+| how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
+| SRC's GPR10 keeps its value over a guest reset | the machine |
+
+## The build's files
+
+`build/qemu/qemu-system-arm` and `build/qemu/build.json` (`commit`, `modified`, `qemu_sha256`,
+`sources`) are read by other projects where they lie; they are part of the interface.
+
 ## Building QEMU
 
 `build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/`, and gives
