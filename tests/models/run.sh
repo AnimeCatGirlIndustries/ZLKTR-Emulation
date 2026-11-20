@@ -33,3 +33,4 @@ run gpc gpc
 run mmdc mmdc
 run gc3d gc3d
 run rtl8309 rtl8309
+run mcu_frames mcu_frames
