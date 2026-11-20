@@ -1,6 +1,6 @@
 # emulator: tasks and their state. docs/status/ is generated from this file by
 # tools/docs/build.py; the fields are described in docs/README.md, Status.
-owner = "xzii - Firmware/Emulator"
+owner = "emu"
 summary = "QEMU machines and the end-to-end harness."
 
 [[task]]
