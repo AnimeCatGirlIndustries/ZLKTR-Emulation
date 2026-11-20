@@ -67,6 +67,8 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | each model's counters (`/machine/apbh`, `gpc`, `ocotp`, `tempmon`, `void`, the graphics cores, the microcontrollers) | `qom-get` |
 | guest memory and registers, read | `human-monitor-command` with `xp` |
 | the image processing unit: whether a display scans out (`scanning`), `conf`, `cha-en` and its counters, read | `qom-get` on `/machine/ipu1` |
+| the backlight: `enabled` and `duty-permille` (its level in thousandths), read | `qom-get` on `/machine/pwm1` |
+| the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
 | SRC's GPR10 keeps its value over a guest reset | the machine |
 

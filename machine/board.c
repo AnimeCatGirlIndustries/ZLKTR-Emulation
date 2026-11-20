@@ -426,6 +426,15 @@ static void xz_init(MachineState *machine)
         qemu_register_reset(xz_gpr_reset, NULL);
     }
 
+    /* the first pulse-width modulator: the panel's backlight */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_PWM);
+
+        object_property_add_child(OBJECT(machine), "pwm1", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, FSL_IMX6_PWM1_ADDR);
+    }
+
     /* the secure memory of the crypto block is memory: QEMU's model of the SoC makes it
      * read-only, and the boot ROM keeps its own records there (it writes one, then walks
      * them; with the write dropped the walk never ends) */

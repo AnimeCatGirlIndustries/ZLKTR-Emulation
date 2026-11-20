@@ -50,6 +50,9 @@
  * leaves and a kernel's hand-over reads (ipu_dev.c around ipu.c). Input line "reset": the
  * reset controller's; two interrupt lines, sync and error */
 #define TYPE_XZ_IPU "xdj-xz-ipu"
+/* the SoC's first pulse-width modulator, PWM1: the panel's backlight (pwm_dev.c around
+ * pwm.c) */
+#define TYPE_XZ_PWM "xdj-xz-pwm"
 /* the SoC's general-purpose registers in the pad controller (IOMUXC GPR0 to GPR13): held
  * as written. GPR2 has the LVDS bridge's channel modes, which a kernel reads to tell a
  * display a loader left running */
