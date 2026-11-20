@@ -101,6 +101,7 @@ def main(argv=None):
             s.add_argument("--ssh-port", type=int, help="the host port for the guest's SSH (default: a free one)")
             s.add_argument("--gpu-logs", action="store_true", help="the graphics cores' operations to gpu2d.log and gpu3d.log")
             s.add_argument("--gui", action="store_true")
+            s.add_argument("--no-virtio-display", action="store_true", help="without the virtio display, for a kernel that draws through the SoC's own display unit (one display card, not two)")
         else:
             s.add_argument("--rom", type=Path, required=True, help="the SoC's boot ROM, read off a unit")
             s.add_argument("--tftp", type=Path, help="a tree to serve by TFTP on the board's Ethernet, as `xs export-tftp DIR` writes it (its manifest.json is recorded)")
@@ -156,7 +157,8 @@ def main(argv=None):
         return 0
     if a.verb == "direct":
         port = a.ssh_port or launch.free_port()
-        machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
+        machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault,
+                                virtio_display=not a.no_virtio_display)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None

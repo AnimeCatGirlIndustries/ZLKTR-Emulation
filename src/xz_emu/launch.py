@@ -118,7 +118,7 @@ def require(*paths):
         sys.exit(f"missing {', '.join(missing)}")
 
 
-def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None):
+def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None, virtio_display=True):
     """A kernel, its tree and its root placed by QEMU, on the deck's machine: four CPUs as on a
     deck, the display and input stand-ins, SSH on `port`, QMP, a socket per microcontroller and
     the NAND chip's cells (`nand`), all in `run`. No -append: the kernel starts on the tree's
@@ -126,7 +126,7 @@ def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, faul
     run = Path(run)
     require(QEMU, kernel, dtb, initrd, nand)
     return Launch(kernel=Path(kernel).resolve(), dtb=Path(dtb).resolve(), initrd=Path(initrd).resolve(),
-                  deck_devices=True, ssh_port=port, qmp=run / "qmp", mcu_dir=run, nand_image=Path(nand).resolve(),
+                  deck_devices=True, virtio_display=virtio_display, ssh_port=port, qmp=run / "qmp", mcu_dir=run, nand_image=Path(nand).resolve(),
                   nand_fault=fault, gpu_logs=run if gpu_logs else None,
                   display="cocoa" if gui else "none",
                   serial="mon:stdio" if gui else f"file:{run / 'console.log'}")

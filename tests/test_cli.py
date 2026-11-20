@@ -109,3 +109,20 @@ def test_boot_with_the_deck_and_no_virtio_display_keeps_the_rest(tmp_path, monke
     # the option alone, without the deck's devices, is refused
     with pytest.raises(SystemExit):
         cli.main(["boot", "--run", str(run), "--rom", str(rom), "--nand", str(nand), "--no-virtio-display"])
+
+
+def test_direct_without_the_virtio_display_keeps_the_rest(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    files = [tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio.gz", "nand.img")]
+    for f in files:
+        f.write_bytes(b"x")
+    run = tmp_path / "run"
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    with_it = launch.direct(run, 2222, *files).argv()
+    without = launch.direct(run, 2222, *files, virtio_display=False).argv()
+    assert "virtio-gpu-device,xres=800,yres=480" in with_it
+    assert not any(part.startswith("virtio-gpu-device") for part in without)
+    assert "virtio-tablet-device" in without and "virtio-net-device,netdev=n0" in without
+    assert f"socket,id=mcu-mixer,path={run / 'mixer'},server=on,wait=off" in without
