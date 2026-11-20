@@ -46,7 +46,7 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     rom, nand, tree = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
     rom.write_bytes(b"r"); nand.write_bytes(b"n"); tree.mkdir(); (tree / "manifest.json").write_text("{}")
     machine = launch.boot_rom(tmp_path / "run", rom, nand, tftp=tree, bootfile="xdj/boot.img", port=2200)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
     a = machine.argv()
     nic = a[a.index("-nic") + 1]
     assert nic == f"user,id=n0,restrict=on,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
@@ -69,7 +69,7 @@ def test_an_interactive_serial_is_a_socket_teed_to_the_console_log(tmp_path, mon
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.interactive_serial(launch.boot_rom(run, rom, nand), run / "uart", run / "console.log")
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
     a = machine.argv()
     assert a[a.index("-serial") + 1] == "chardev:uart"
     assert f"socket,id=uart,path={run / 'uart'},server=on,wait=off,logfile={run / 'console.log'}" in a
@@ -83,7 +83,7 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.boot_rom(run, rom, nand, deck=True)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
     a = machine.argv()
     assert "virtio-gpu-device,xres=800,yres=480" in a
     assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a

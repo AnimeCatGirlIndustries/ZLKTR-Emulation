@@ -15,7 +15,7 @@ def services(tmp_path, monkeypatch, status=None):
     """A services checkout whose `xs` prints `status` for `lease status`."""
     xs = tmp_path / "services" / ".venv" / "bin" / "xs"
     xs.parent.mkdir(parents=True)
-    xs.write_text(f"#!{sys.executable}\nimport sys\nprint({json.dumps(json.dumps({'emulator': status}))})\n")
+    xs.write_text(f"#!{sys.executable}\nimport sys\nprint({json.dumps(json.dumps({'emulator': status or {'holders': [], 'waiting': []}}))})\n")
     xs.chmod(xs.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path / "services"))
     return xs
@@ -52,21 +52,23 @@ def test_a_machines_command_line_begins_with_the_lease_and_its_run_directory(tmp
     assert "--note" not in launch.Launch().argv()
 
 
-def test_the_holder_is_what_the_command_reports_and_none_when_free(tmp_path, monkeypatch):
+def test_no_holders_when_the_emulator_is_free(tmp_path, monkeypatch):
     services(tmp_path, monkeypatch)
-    assert lease.holder() is None
-    assert lease.wait(0) is None
+    assert lease.status() == ([], [])
 
 
-def test_a_holder_reads_as_one_line_and_waiting_gives_up_at_its_limit(tmp_path, monkeypatch):
+def test_the_holders_are_what_the_command_reports_and_each_reads_as_one_line(tmp_path, monkeypatch):
     who = {"resource": "emulator", "holder": "xzii - Example", "purpose": "check.py --only wire", "pid": 4242,
-           "checkout": "/somewhere", "started": 1.0, "starter": "python check.py", "notes": {"run": "/tmp/xz.abcd"}}
-    services(tmp_path, monkeypatch, who)
-    assert lease.holder() == who
+           "checkout": "/somewhere", "started": 1.0, "starter": "python check.py", "notes": {"run": "/tmp/xz.abcd"},
+           "slot": 2}
+    other = {"resource": "emulator", "pid": 4243, "slot": 1}
+    waiter = {"resource": "emulator", "pid": 4244, "ticket": 7, "sole": True, "purpose": "timing"}
+    services(tmp_path, monkeypatch, {"holders": [other, who], "waiting": [waiter]})
+    assert lease.status() == ([other, who], [waiter])
+    assert lease.describe(waiter).startswith("the host to itself, pid 4244, for timing")
     line = lease.describe(who)
+    assert line.startswith("slot 2: ") and lease.describe(other).startswith("slot 1: pid 4243")
     assert "xzii - Example" in line and "pid 4242" in line and "check.py --only wire" in line and "/somewhere" in line
-    said = []
-    assert lease.wait(0, said.append) == who and said == []
 
 
 def test_a_wait_is_passed_to_the_lease_so_a_machine_queues_for_its_turn(tmp_path, monkeypatch):
@@ -77,6 +79,8 @@ def test_a_wait_is_passed_to_the_lease_so_a_machine_queues_for_its_turn(tmp_path
     assert "--wait" not in launch.Launch().argv()
 
 
-def test_held_by_compares_the_holders_process(tmp_path, monkeypatch):
-    services(tmp_path, monkeypatch, {"pid": 4242})
-    assert lease.held_by(4242) and not lease.held_by(4243)
+def test_sole_asks_the_lease_for_both_places(tmp_path, monkeypatch):
+    services(tmp_path, monkeypatch)
+    a = launch.Launch(lease_sole=True, lease_wait=5).argv()
+    assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
+    assert "--sole" not in launch.Launch().argv()

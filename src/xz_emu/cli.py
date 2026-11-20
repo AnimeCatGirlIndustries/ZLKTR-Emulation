@@ -2,7 +2,7 @@
 """xz-emu: the XDJ-XZ's emulated machine, as one command.
 
     xz-emu build                              QEMU with the machine, into build/qemu/
-    xz-emu status                             the build, and who holds the emulator
+    xz-emu status                             the build, who holds the emulator's two places and who waits
     xz-emu direct --run DIR --kernel K --dtb D --initrd I --nand N [--ssh-port P] [...]
                                               a kernel, tree and root placed by QEMU
     xz-emu boot --run DIR --rom R --nand N [...]
@@ -13,8 +13,8 @@
                                               images placed raw, started at an address
     xz-emu stop --run DIR                     the machine of a run directory
 
-A start takes the host's one emulator through xzii-services' lease (refused with the holder's
-line, or waiting --wait SECONDS) and becomes QEMU with the same process id, so the machine holds
+A start takes one of the host's two places for a machine through xzii-services' lease, or with
+--sole both (refused with the holders' line, or waiting --wait SECONDS), and becomes QEMU with the same process id, so the machine holds
 the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
 QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
 is the caller's: what goes in it is in README.md, "The run directory".
@@ -69,12 +69,19 @@ def record(run, machine, inputs, port, uart=None):
     (run / "machine.json").write_text(json.dumps(note, indent=2, sort_keys=True) + "\n")
 
 
-def start(run, machine, inputs, port, wait, uart=None):
-    machine.lease_wait = wait
+def start(run, machine, inputs, port, a, uart=None):
+    machine.lease_wait = a.wait
+    machine.lease_sole = a.sole
     if run is not None:
         record(Path(run), machine, inputs, port, uart)
     argv = machine.argv()
     os.execv(argv[0], argv)
+
+
+def leased(parser):
+    """What every start takes for the emulator's lease."""
+    parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait this long for the emulator's lease")
+    parser.add_argument("--sole", action="store_true", help="the host to itself: both of the lease's places, or none")
 
 
 def address(text):
@@ -94,7 +101,7 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--run", type=Path, required=True, help="the run directory (its path under 80 bytes: socket paths are limited)")
         s.add_argument("--nand", type=Path, required=True, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs")
-        s.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait this long for the emulator's lease")
+        leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
         if name == "direct":
             s.add_argument("--kernel", type=Path, required=True)
@@ -122,7 +129,7 @@ def main(argv=None):
     u.add_argument("--gdb", type=Path)
     u.add_argument("--halted", action="store_true")
     u.add_argument("--uart", type=Path, metavar="SOCKET", help="the serial port as this socket, to type at the prompts; --console still has all of it")
-    u.add_argument("--wait", type=int, default=0, metavar="SECONDS")
+    leased(u)
     pl = sub.add_parser("place")
     pl.add_argument("--load", type=address, action="append", required=True, metavar="FILE@ADDRESS", help="an image placed raw at an address")
     pl.add_argument("--entry", type=lambda t: int(t, 0), required=True, help="where the processor starts")
@@ -134,7 +141,7 @@ def main(argv=None):
     pl.add_argument("--halted", action="store_true", help="stopped before the first instruction (the monitor's `cont` starts it)")
     pl.add_argument("--no-reboot", action="store_true", help="a reset ends QEMU instead of restarting the machine")
     pl.add_argument("--monitor-stdio", action="store_true", help="the monitor on standard input and output")
-    pl.add_argument("--wait", type=int, default=0, metavar="SECONDS")
+    leased(pl)
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
     a = p.parse_args(argv)
@@ -150,8 +157,13 @@ def main(argv=None):
             print(f"build: {launch.QEMU} {sha256(launch.QEMU)[:12]}")
         else:
             print("build: none (xz-emu build)")
-        who = lease.holder()
-        print("emulator: " + ("free" if who is None else lease.describe(who)))
+        held, waiting = lease.status()
+        for who in held:
+            print("emulator: " + lease.describe(who))
+        if not held:
+            print("emulator: free")
+        for who in waiting:
+            print("waiting: " + lease.describe(who))
         return 0
     if a.verb == "stop":
         note = a.run / "machine.json"
@@ -176,7 +188,7 @@ def main(argv=None):
     if a.verb == "direct":
         port = a.ssh_port or launch.free_port()
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
-        start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a.wait)
+        start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
         if a.tftp and not (a.tftp / "manifest.json").is_file():
@@ -187,13 +199,13 @@ def main(argv=None):
         if uart:
             launch.interactive_serial(machine, uart, a.run / "console.log")
         inputs = {"rom": a.rom, "nand": a.nand} | ({"tftp_manifest": a.tftp / "manifest.json"} if a.tftp else {})
-        start(a.run, machine, inputs, port, a.wait, uart)
+        start(a.run, machine, inputs, port, a, uart)
     if a.verb == "uboot":
         machine = launch.stock_uboot(a.uboot, a.console, payloads=a.load, halted=a.halted, gdb=a.gdb, qmp=a.qmp,
                                      nand_image=a.nand, nand_fault=a.fault)
         if a.uart:
             launch.interactive_serial(machine, a.uart, a.console.resolve())
-        start(None, machine, {}, None, a.wait)
+        start(None, machine, {}, None, a)
     if a.verb == "place":
         machine = launch.Launch(loads=[(Path(f).resolve(), at) for f, at in a.load], entry=a.entry, halted=a.halted,
                                 no_reboot=a.no_reboot, gdb=a.gdb, qmp=a.qmp,
@@ -204,7 +216,7 @@ def main(argv=None):
         if a.uart:
             machine.chardevs = [f"socket,id=uart,path={a.uart},server=on,wait=off" + (f",logfile={a.console.resolve()}" if a.console else "")]
             machine.serial = "chardev:uart"
-        start(None, machine, {}, None, a.wait)
+        start(None, machine, {}, None, a)
     return 2
 
 

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""The emulator's lease: one emulated machine at a time on this host.
-README.md, "One machine at a time".
+"""The emulator's lease: two emulated machines at a time on this host.
+README.md, "Two machines at a time".
 
-The lease is xzii-services' (`xs lease`): a lock on one file a resource in its store, taken by
-a command that notes who it is and then becomes the command it was given, so the holder is
-the machine itself for exactly as long as it lives. This file only finds `xs` and words the
+The lease is xzii-services' (`xs lease`): a lock in its store, taken by a command that notes
+who it is and then becomes the command it was given, so the holder is the machine itself for
+exactly as long as it lives. The emulator's has two slots: two machines at a time on this
+host, or one that asked for the host to itself. This file only finds `xs` and words the
 request; it holds no lock and names no lock file."""
 import json
 import os
@@ -46,11 +47,16 @@ def purpose():
     return " ".join([Path(sys.argv[0]).name] + sys.argv[1:])[:200] or "python"
 
 
-def run(notes=(), wait=0):
-    """What goes in front of the machine's command line: take the lease, then become it. With
-    `wait`, `xs` queues for the lease that long instead of refusing at once, so a machine that
-    another took the lease ahead of between a look and the start still starts in its turn."""
+def run(notes=(), wait=0, sole=False):
+    """What goes in front of the machine's command line: take the lease, then become it. The
+    lease has two slots and gives whichever is free; `sole` asks for both, for a machine that
+    must have the host to itself. With `wait`, `xs` queues for the lease that long instead of
+    refusing at once, so a machine that another took the lease ahead of between a look and the
+    start still starts in its turn: waiting is first come, first served, and a start that
+    does not wait is refused while another waits."""
     a = [str(xs()), "lease", "run", RESOURCE, "--for", purpose()]
+    if sole:
+        a += ["--sole"]
     if wait:
         a += ["--wait", str(wait)]
     for key, value in notes:
@@ -58,34 +64,17 @@ def run(notes=(), wait=0):
     return a + ["--"]
 
 
-def held_by(pid):
-    """Whether the process `pid` holds the emulator's lease now."""
-    who = holder()
-    return who is not None and who.get("pid") == pid
-
-
-def holder():
-    """The holder's note, or None when the emulator is free."""
+def status():
+    """The emulator's lease now: the holders' notes, one for each slot held, and the notes of
+    those waiting, in the order they will be served. Both empty when the emulator is free."""
     out = subprocess.run([str(xs()), "lease", "status", RESOURCE, "--json"], capture_output=True, text=True, check=True).stdout
-    return json.loads(out).get(RESOURCE)
+    now = json.loads(out)[RESOURCE]
+    return now["holders"], now["waiting"]
 
 
 def describe(who):
     since = time.strftime("%H:%M:%S", time.localtime(who["started"])) if "started" in who else "?"
     name = f"{who['holder']}, " if who.get("holder") else ""
-    return f"{name}pid {who.get('pid', '?')}, for {who.get('purpose', '?')}, from {who.get('checkout', '?')}, since {since}"
-
-
-def wait(seconds, say=print):
-    """Wait until the emulator is free, or `seconds` have passed. Returns the holder still
-    there (None: it is free)."""
-    deadline = time.time() + seconds
-    told = False
-    while True:
-        who = holder()
-        if who is None or time.time() >= deadline:
-            return who
-        if not told:
-            say(f"waiting for the emulator: {describe(who)}")
-            told = True
-        time.sleep(2)
+    slot = f"slot {who['slot']}: " if "slot" in who else ""
+    sole = "the host to itself, " if who.get("sole") else ""
+    return f"{slot}{sole}{name}pid {who.get('pid', '?')}, for {who.get('purpose', '?')}, from {who.get('checkout', '?')}, since {since}"

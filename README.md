@@ -20,7 +20,7 @@ starts it. Projects use it by its command and its files only, never by importing
 | Verb | Does | Takes |
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
-| `status` | the build's path and hash, and who holds the emulator | |
+| `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
 | `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, the display and input stand-ins, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--wait SECONDS` |
 | `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the display and input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `uboot` | the captured stock U-Boot, entered after its DDR plug-in, with images placed raw | `--uboot U --console FILE`, `--load FILE@ADDRESS`..., `--uart SOCKET`, `--nand N`, `--fault`, `--qmp`, `--gdb`, `--halted`, `--wait SECONDS` |
@@ -30,12 +30,17 @@ starts it. Projects use it by its command and its files only, never by importing
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
 starts on its tree's.
 
-## One machine at a time
+## Two machines at a time
 
 A start runs under `xs lease run emulator` (xzii-services, beside this checkout, or
-`XZII_SERVICES`): refused at once with the holder's line, or after `--wait SECONDS`. The start
-becomes QEMU with the same process id, so the machine holds the lease exactly as long as it
-lives, and a lease is never left behind by a machine that died.
+`XZII_SERVICES`). The lease has two places and gives whichever is free: refused at once with
+the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
+first served, and a start that does not wait is refused while another is waiting. With `--sole` a start takes
+both places or none: for a machine whose timing is what is tested, since two machines share
+the host's processors. The start becomes QEMU with the same process id, so the machine holds
+its place exactly as long as it lives, and a lease is never left behind by a machine that
+died. Two machines share nothing: each caller brings its own run directory and its own NAND
+image.
 
 ## The run directory
 

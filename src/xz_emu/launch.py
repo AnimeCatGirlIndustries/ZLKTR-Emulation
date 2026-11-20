@@ -29,7 +29,7 @@ def free_port():
 @dataclass
 class Launch:
     """One QEMU invocation, as parts. `argv()` is the command line: the lease's, which takes
-    the host's one place for an emulated machine and becomes QEMU with the same process id."""
+    one of the host's two places for an emulated machine and becomes QEMU with the same process id."""
     qemu: Path = QEMU
     smp: int = 1
     kernel: Path | None = None
@@ -56,16 +56,18 @@ class Launch:
     nand_fault: str | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
     lease_wait: int = 0
+    # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
+    lease_sole: bool = False
     # a directory for the graphics cores' operation logs, gpu2d.log and gpu3d.log
     gpu_logs: Path | None = None
     void_log: Path | None = None
     chardevs: list[str] = field(default_factory=list)
 
     def argv(self):
-        # started under the emulator's lease: one emulated machine at a time on this host
+        # started under the emulator's lease: two emulated machines at a time on this host
         # (emulator/lease.py); the run directory is noted for whoever looks at the holder
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
-        a = lease.run([("run", where)] if where is not None else [], self.lease_wait)
+        a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole)
         a += [str(self.qemu), "-M", "xdj-xz", "-m", "1G", "-smp", str(self.smp), "-display", self.display,
              "-serial", self.serial, "-monitor", self.monitor]
         for flag, path in (("-kernel", self.kernel), ("-dtb", self.dtb), ("-initrd", self.initrd)):
