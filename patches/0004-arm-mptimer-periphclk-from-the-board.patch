@@ -1,0 +1,80 @@
+Subject: [PATCH] hw/timer/arm_mptimer: PERIPHCLK from the board
+
+The Cortex-A9's private timers count at PERIPHCLK over their prescaler. The
+model counts at a fixed 100 MHz. A guest that takes the timer's rate from the
+SoC's clock tree (Linux: the "twd" clock, half the ARM clock, followed through
+every frequency change) loads counts for the rate the board really has: on the
+i.MX6 at 996 MHz that is 498 MHz, and every timer event came 4.98 times later
+than asked. A board may say what PERIPHCLK is now; the rate is taken afresh at
+each write that starts or changes a count. Without it nothing changes.
+
+--- a/hw/timer/arm_mptimer.c
++++ b/hw/timer/arm_mptimer.c
+@@ -58,10 +58,16 @@
+     qemu_set_irq(tb->irq, tb->status && (tb->control & 4));
+ }
+ 
+-/* Return conversion factor from mpcore timer ticks to qemu timer ticks.  */
+-static inline uint32_t timerblock_scale(uint32_t control)
++/*
++ * The rate the counter decrements at: PERIPHCLK over the prescaler. PERIPHCLK
++ * is 100 MHz unless the board says what it is now.
++ */
++static inline uint32_t timerblock_freq(TimerBlock *tb, uint32_t control)
+ {
+-    return (((control >> 8) & 0xff) + 1) * 10;
++    uint32_t periphclk = tb->periphclk ? tb->periphclk(tb->periphclk_opaque)
++                                       : 100000000;
++
++    return MAX(periphclk / (((control >> 8) & 0xff) + 1), 1);
+ }
+ 
+ /* Must be called within a ptimer transaction block */
+@@ -132,6 +138,7 @@
+         if ((control & 1) && (control & 0xff00) == 0 && value == 0) {
+             ptimer_stop(tb->timer);
+         }
++        ptimer_set_freq(tb->timer, timerblock_freq(tb, control));
+         ptimer_set_limit(tb->timer, value, 1);
+         timerblock_run(tb->timer, control, value);
+         ptimer_transaction_commit(tb->timer);
+@@ -145,6 +152,7 @@
+                 (!(control & 2) || ptimer_get_limit(tb->timer) == 0)) {
+             ptimer_stop(tb->timer);
+         }
++        ptimer_set_freq(tb->timer, timerblock_freq(tb, control));
+         timerblock_set_count(tb->timer, control, &value);
+         timerblock_run(tb->timer, control, value);
+         ptimer_transaction_commit(tb->timer);
+@@ -154,9 +162,7 @@
+         if ((control & 3) != (value & 3)) {
+             ptimer_stop(tb->timer);
+         }
+-        if ((control & 0xff00) != (value & 0xff00)) {
+-            ptimer_set_period(tb->timer, timerblock_scale(value));
+-        }
++        ptimer_set_freq(tb->timer, timerblock_freq(tb, value));
+         if (value & 1) {
+             uint64_t count = ptimer_get_count(tb->timer);
+             /* Re-load periodic timer counter if needed.  */
+@@ -222,7 +228,7 @@
+         ptimer_transaction_begin(tb->timer);
+         ptimer_stop(tb->timer);
+         ptimer_set_limit(tb->timer, 0, 1);
+-        ptimer_set_period(tb->timer, timerblock_scale(0));
++        ptimer_set_freq(tb->timer, timerblock_freq(tb, 0));
+         ptimer_transaction_commit(tb->timer);
+     }
+ }
+--- a/include/hw/timer/arm_mptimer.h
++++ b/include/hw/timer/arm_mptimer.h
+@@ -33,6 +33,9 @@
+     struct ptimer_state *timer;
+     qemu_irq irq;
+     MemoryRegion iomem;
++    /* PERIPHCLK in Hz as it is now, from a board that knows; else 100 MHz */
++    uint32_t (*periphclk)(void *opaque);
++    void *periphclk_opaque;
+ } TimerBlock;
+ 
+ #define TYPE_ARM_MPTIMER "arm_mptimer"

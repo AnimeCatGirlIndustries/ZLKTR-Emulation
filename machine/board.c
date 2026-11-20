@@ -171,6 +171,34 @@ static const MemoryRegionOps xz_src_ops = {
     .valid.max_access_size = 4,
 };
 
+/*
+ * PERIPHCLK, the clock of the Cortex-A9's private timers: half the ARM clock, which the
+ * clock controller's registers give as the kernel's clock driver reads them (PLL1 at
+ * 24 MHz times its divider over two; or, while PLL1 is being changed, the step clock: the
+ * oscillator or PLL2's third divided output; then the ARM divider). QEMU's timers count at
+ * a fixed 100 MHz otherwise (patches/0004), and a kernel that loads counts for the 498 MHz
+ * the part has at 996 MHz got every timer event 4.98 times late.
+ */
+static uint32_t xz_periphclk(void *opaque)
+{
+    FslIMX6State *s = opaque;
+    uint32_t ccsr = s->ccm.ccm[CCM_CCSR];
+    uint64_t arm;
+
+    if (!extract32(ccsr, 2, 1)) {
+        arm = 24000000ull * extract32(s->ccm.analog[CCM_ANALOG_PLL_ARM], 0, 7) / 2;
+    } else if (!extract32(ccsr, 8, 1)) {
+        arm = 24000000;
+    } else {
+        uint64_t pll2 = 24000000ull * (extract32(s->ccm.analog[CCM_ANALOG_PLL_SYS], 0, 1) ? 22 : 20);
+        uint32_t frac = extract32(s->ccm.analog[CCM_ANALOG_PFD_528], 16, 6);
+
+        arm = frac ? pll2 * 18 / frac : pll2;
+    }
+    arm /= extract32(s->ccm.ccm[CCM_CACRR], 0, 3) + 1;
+    return arm / 2;
+}
+
 /* How many times the machine has been reset: 1 once QEMU has started it, and one more for
  * every reset after, whatever asked for it (the watchdog, the reset controller, the power
  * controller's switch, the monitor). The machine's property "resets", for a check that must
@@ -201,6 +229,10 @@ static void xz_init(MachineState *machine)
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
     object_property_set_int(OBJECT(s), "fec-phy-num", 0, &error_fatal);
     qdev_realize(DEVICE(s), NULL, &error_fatal);
+    for (i = 0; i < ARM_MPTIMER_MAX_CPUS; i++) {
+        s->a9mpcore.mptimer.timerblock[i].periphclk = xz_periphclk;
+        s->a9mpcore.mptimer.timerblock[i].periphclk_opaque = s;
+    }
 
     /* the Ethernet switch on the controller's management port, where QEMU's controller has
      * a PHY of its own: its registers only (rtl8309_dev.c); the trees use a fixed link. Its

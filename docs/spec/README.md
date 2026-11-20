@@ -148,7 +148,13 @@ modern Linux's dedicated PPS handler. Older kernels requiring the ERR006687 GPIO
 route still need an IOMUX model; timestamp/PPS timing is not qualified here. The
 FEC's management port takes a board's peer in place of its built-in PHY: the
 machine's is the Ethernet switch's registers (`machine/rtl8309.c`), which answer
-at MDIO addresses 0 to 8; no frames pass through the switch.
+at MDIO addresses 0 to 8; no frames pass through the switch. The
+Cortex-A9's private timers take their clock, PERIPHCLK, from the board, which
+reads it from the clock controller's registers as the kernel's clock driver does:
+half the ARM clock, 498 MHz at 996 MHz. QEMU's count at a fixed 100 MHz, so a
+kernel that loads counts for the real rate got every timer event 4.98 times
+later than it asked: measured as sleeps of 23 ms taking 47 ms on an idle
+processor, with wakes seconds late.
 
 The i.MX watchdog patch backports the reviewed WCR lock corrections linked in
 its header. Locked fields retain WCR's own bits, and WDE/WDT preserve only
