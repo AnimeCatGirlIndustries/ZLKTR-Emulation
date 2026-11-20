@@ -27,6 +27,13 @@ static const unsigned rx_event[SOUND_LINKS] = { SDMA_EVENT_SSI1_RX, SDMA_EVENT_S
 
 static void sound_serve(Sound *s);
 
+static void sound_heard(Sound *s, unsigned kind, unsigned link, uint32_t left, uint32_t right, unsigned flags)
+{
+    if (s->memory.heard) {
+        s->memory.heard(s->memory.opaque, kind, link, s->clock, left, right, flags);
+    }
+}
+
 /* ---- guest memory ---- */
 
 static bool mem_read32(Sound *s, uint32_t address, uint32_t *value)
@@ -153,9 +160,21 @@ void sound_ssi_write(Sound *s, unsigned n, uint32_t offset, uint32_t value)
     case SSI_SRX0:
     case SSI_SISR:
         break;
-    case SSI_SCR:
+    case SSI_SCR: {
+        bool tx = (ssi->scr & SSI_SCR_SSIEN) && (ssi->scr & SSI_SCR_TE);
+        bool rx = (ssi->scr & SSI_SCR_SSIEN) && (ssi->scr & SSI_SCR_RE);
+        bool tx_now = (value & SSI_SCR_SSIEN) && (value & SSI_SCR_TE);
+        bool rx_now = (value & SSI_SCR_SSIEN) && (value & SSI_SCR_RE);
+
         ssi->scr = value;
+        if (tx != tx_now) {
+            sound_heard(s, tx_now ? SOUND_HEARD_TX_ON : SOUND_HEARD_TX_OFF, n, 0, 0, 0);
+        }
+        if (rx != rx_now) {
+            sound_heard(s, rx_now ? SOUND_HEARD_RX_ON : SOUND_HEARD_RX_OFF, n, 0, 0, 0);
+        }
         break;
+    }
     case SSI_SIER:
         ssi->sier = value;
         break;
@@ -492,19 +511,23 @@ static void sound_frame(Sound *s, unsigned n)
         return;
     }
     if (ssi->scr & SSI_SCR_TE) {
+        unsigned missing = 0;
+
         for (unsigned i = 0; i < 2; i++) {
             if (ssi->tx_count) {
                 ssi->sent[i] = ssi_pop(ssi->tx, &ssi->tx_count) & 0xffffff;
             } else {
                 ssi->sent[i] = 0;
+                missing |= 1u << i;
                 s->count[SOUND_COUNT_UNDERRUNS]++;
             }
         }
-        if (s->memory.sent) {
-            s->memory.sent(s->memory.opaque, n, ssi->sent[0], ssi->sent[1]);
-        }
+        sound_heard(s, SOUND_HEARD_SENT, n, ssi->sent[0], ssi->sent[1], missing);
     }
     if (ssi->scr & SSI_SCR_RE) {
+        uint32_t words[2];
+        unsigned missing = 0;
+
         for (unsigned i = 0; i < 2; i++) {
             /* the record link: the DSP's mix of what the decks play, here each deck's last
              * frame at half so that the sum cannot overflow, 24 bits with the top byte zero
@@ -513,21 +536,31 @@ static void sound_frame(Sound *s, unsigned n)
                                            : (uint32_t)(sample24(s->ssi[0].sent[i]) / 2 +
                                                         sample24(s->ssi[1].sent[i]) / 2) & 0xffffff;
 
+            words[i] = word;
             if (ssi->rx_count < SSI_FIFO_DEPTH) {
                 ssi->rx[ssi->rx_count++] = word;
             } else {
+                missing |= 1u << i;
                 s->count[SOUND_COUNT_OVERRUNS]++;
             }
         }
+        sound_heard(s, SOUND_HEARD_RECORD, n, words[0], words[1], missing);
     }
 }
 
 void sound_frames(Sound *s, uint32_t frames)
 {
     for (uint32_t f = 0; f < frames; f++) {
+        s->clock++;
         for (unsigned n = 0; n < SOUND_LINKS; n++) {
             /* a held clock, or a port pointed away: nothing moves (F4) */
-            if (!s->held[n] && sound_routed(s, n)) {
+            bool clocked = !s->held[n] && sound_routed(s, n);
+
+            if (clocked != s->clocked[n]) {
+                s->clocked[n] = clocked;
+                sound_heard(s, clocked ? SOUND_HEARD_CLOCK_ON : SOUND_HEARD_CLOCK_OFF, n, 0, 0, 0);
+            }
+            if (clocked) {
                 sound_frame(s, n);
             }
         }

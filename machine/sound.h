@@ -123,10 +123,32 @@ extern const char *const sound_count_name[SOUND_COUNT_KINDS];
 typedef struct SoundMemory {
     bool (*read)(void *opaque, uint32_t address, void *data, uint32_t length);
     bool (*write)(void *opaque, uint32_t address, const void *data, uint32_t length);
-    /* a frame the SoC sent on a link, for whoever listens: may be NULL */
-    void (*sent)(void *opaque, unsigned link, uint32_t left, uint32_t right);
+    /* what happened at the far end, for whoever listens (may be NULL): `kind` on `link` at
+     * frame `frame` of the far end's one clock, with two words and flags as the kind says */
+    void (*heard)(void *opaque, unsigned kind, unsigned link, uint64_t frame, uint32_t left, uint32_t right,
+                  unsigned flags);
     void *opaque;
 } SoundMemory;
+
+/* What the far end tells a listener. Both links' frames are numbered by the one clock, so a
+ * listener can say how far apart two streams are. */
+enum {
+    /* a frame the SoC sent: its two words; a flag for a word the FIFO did not have */
+    SOUND_HEARD_SENT = 1,
+    /* a frame the far end sent the SoC on its record input: its two words; a flag for a
+     * word the SoC's FIFO had no room for */
+    SOUND_HEARD_RECORD = 2,
+    /* the SSI's transmitter enabled, and disabled; its receiver the same */
+    SOUND_HEARD_TX_ON = 3,
+    SOUND_HEARD_TX_OFF = 4,
+    SOUND_HEARD_RX_ON = 5,
+    SOUND_HEARD_RX_OFF = 6,
+    /* the link's clock stopped reaching the SSI (held, or its port pointed away), and came back */
+    SOUND_HEARD_CLOCK_OFF = 7,
+    SOUND_HEARD_CLOCK_ON = 8,
+};
+#define SOUND_FLAG_LEFT_MISSING (1u << 0)
+#define SOUND_FLAG_RIGHT_MISSING (1u << 1)
 
 typedef struct Ssi {
     uint32_t scr, sier, stcr, srcr, stccr, srccr, str, stmsk, srmsk, sor;
@@ -156,7 +178,9 @@ typedef struct Sound {
     SdmaChannel channel[SDMA_CHANNELS];
     /* the far end: a link's clock held by a test; what it sends back on the record link */
     bool held[SOUND_LINKS];
+    uint64_t clock;                     /* frames of the far end's one clock */
     uint32_t frames[SOUND_LINKS];       /* frames clocked on each link */
+    bool clocked[SOUND_LINKS];          /* whether the clock reached the SSI at the last frame */
     bool record_ramp;                   /* a count in place of the two links' sum */
     uint32_t count[SOUND_COUNT_KINDS];
 } Sound;

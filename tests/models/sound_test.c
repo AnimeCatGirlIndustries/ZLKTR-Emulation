@@ -46,13 +46,29 @@ static bool ram_write(void *unused, uint32_t address, const void *data, uint32_t
     return true;
 }
 
-static void heard(void *unused, unsigned link, uint32_t left, uint32_t right)
+/* what the far end told its listener, in order: every kind */
+static struct Heard {
+    unsigned kind, link, flags;
+    uint64_t frame;
+} heard_all[64];
+static unsigned heard_count;
+static uint64_t sent_frame[SOUND_LINKS][8192];
+static uint32_t sent_missing[SOUND_LINKS];
+
+static void heard(void *unused, unsigned kind, unsigned link, uint64_t frame, uint32_t left, uint32_t right,
+                  unsigned flags)
 {
     (void)unused;
-    if (sent_count[link] < 8192) {
-        sent[link][sent_count[link]][0] = left;
-        sent[link][sent_count[link]][1] = right;
-        sent_count[link]++;
+    if (kind == SOUND_HEARD_SENT) {
+        if (sent_count[link] < 8192) {
+            sent[link][sent_count[link]][0] = left;
+            sent[link][sent_count[link]][1] = right;
+            sent_frame[link][sent_count[link]] = frame;
+            sent_count[link]++;
+        }
+        sent_missing[link] += flags != 0;
+    } else if (kind != SOUND_HEARD_RECORD && heard_count < 64) {
+        heard_all[heard_count++] = (struct Heard){ kind, link, flags, frame };
     }
 }
 
@@ -75,6 +91,8 @@ static void power_on(void)
 
     memset(ram, 0, sizeof(ram));
     memset(sent_count, 0, sizeof(sent_count));
+    memset(sent_missing, 0, sizeof(sent_missing));
+    heard_count = 0;
     sound_init(&s, &memory);
 }
 
@@ -296,6 +314,15 @@ static void playback_runs_as_on_the_unit(void)
         CHECK(sent[1][f][0] == ((3u << 16 | i) & 0xffffff));
     }
     CHECK(s.frames[0] == 128 * 40 && s.frames[1] == s.frames[0]);
+    /* both links by the one clock: every frame numbered, in step, none missing; and each
+     * stream's start told: the clock reaching the SSIs at the first frame, deck 1's
+     * transmitter on before deck 2's, both before the first frame */
+    CHECK(s.clock == 128 * 40 && sent_missing[0] == 0 && sent_missing[1] == 0);
+    CHECK(sent_frame[0][0] == 1 && sent_frame[1][0] == 1 && sent_frame[0][5119] == 5120 && sent_frame[1][777] == 778);
+    CHECK(heard_count == 4);
+    CHECK(heard_all[0].kind == SOUND_HEARD_TX_ON && heard_all[0].link == 0 && heard_all[0].frame == 0);
+    CHECK(heard_all[1].kind == SOUND_HEARD_TX_ON && heard_all[1].link == 1 && heard_all[1].frame == 0);
+    CHECK(heard_all[2].kind == SOUND_HEARD_CLOCK_ON && heard_all[3].kind == SOUND_HEARD_CLOCK_ON);
 }
 
 /* A guest that is late: with two periods a buffer and no handler, the channel meets a
@@ -314,6 +341,9 @@ static void a_late_guest_stalls_the_channel_and_restarts_it(void)
     CHECK(s.count[SOUND_COUNT_PERIODS] == 2 && s.count[SOUND_COUNT_STALLS] == 1);
     CHECK(!(sound_sdma_read(&s, SDMA_H_STATSTOP) & 2) && sound_sdma_line(&s));
     CHECK(s.count[SOUND_COUNT_UNDERRUNS] > 0);
+    /* the frames the FIFO had nothing for are marked, not filled: the listener knows a gap
+     * from silence */
+    CHECK(sent_missing[0] > 0 && sent_missing[0] * 2 >= s.count[SOUND_COUNT_UNDERRUNS]);
     /* the handler takes both periods in one interrupt, sees the channel stopped, starts it */
     CHECK(sdma_handler(1, 2, &running) == 2 && !running);
     sound_sdma_write(&s, SDMA_H_START, 2);
@@ -350,6 +380,11 @@ static void a_held_clock_moves_nothing(void)
     s.held[0] = false;
     sound_frames(&s, 10);
     CHECK(sent_count[0] == heard_before + 10);
+    /* the one clock went on while the link stood: its next frame's number says how long,
+     * and the hold and the release are told with their frames */
+    CHECK(s.clock == 5110 && sent_frame[0][heard_before] == 5101 && sent_frame[0][heard_before - 1] == 100);
+    CHECK(heard_all[heard_count - 2].kind == SOUND_HEARD_CLOCK_OFF && heard_all[heard_count - 2].frame == 101);
+    CHECK(heard_all[heard_count - 1].kind == SOUND_HEARD_CLOCK_ON && heard_all[heard_count - 1].frame == 5101);
     /* the audio mux's port pointed away from the link: the same to the driver */
     sound_audmux_write(&s, 0, 0x00000800);
     CHECK(!sound_routed(&s, 0) && sound_routed(&s, 1));
