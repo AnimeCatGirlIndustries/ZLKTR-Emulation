@@ -50,6 +50,10 @@
  * leaves and a kernel's hand-over reads (ipu_dev.c around ipu.c). Input line "reset": the
  * reset controller's; two interrupt lines, sync and error */
 #define TYPE_XZ_IPU "xdj-xz-ipu"
+/* the deck's sound path in the SoC: SSI1, SSI2, the audio mux and SDMA's channels for them,
+ * with the mixer DSP's two links as the far end that clocks them (sound_dev.c around
+ * sound.c). Property "chardev": where a capture of the far end goes */
+#define TYPE_XZ_SOUND "xdj-xz-sound"
 /* the SoC's first pulse-width modulator, PWM1: the panel's backlight (pwm_dev.c around
  * pwm.c) */
 #define TYPE_XZ_PWM "xdj-xz-pwm"

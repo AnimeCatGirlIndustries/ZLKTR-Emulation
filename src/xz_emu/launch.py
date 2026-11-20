@@ -98,6 +98,8 @@ class Launch:
         if self.mcu_dir is not None:
             for mcu in MCUS:
                 a += ["-chardev", f"socket,id=mcu-{mcu},path={self.mcu_dir / mcu},server=on,wait=off"]
+            # the sound path's far end: what the mixer DSP's two links saw, for a test that asks
+            a += ["-chardev", f"socket,id=sound,path={self.mcu_dir / 'sound'},server=on,wait=off"]
         if self.nand_image is not None:
             a += ["-global", f"xdj-xz-gpmi.image={self.nand_image}"]
         if self.nand_fault is not None:

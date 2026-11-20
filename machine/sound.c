@@ -555,8 +555,27 @@ static void sound_frame(Sound *s, unsigned n)
     }
 }
 
+/* Whether a frame of the far end's clock would move anything at SSI n. */
+static bool sound_moves(const Sound *s, unsigned n)
+{
+    return !s->held[n] && sound_routed(s, n) && (s->ssi[n].scr & SSI_SCR_SSIEN) &&
+           (s->ssi[n].scr & (SSI_SCR_TE | SSI_SCR_RE));
+}
+
 void sound_frames(Sound *s, uint32_t frames)
 {
+    /* with no SSI enabled the frames only count: an idle machine's hours cost nothing */
+    if (frames > 1 && !sound_moves(s, 0) && !sound_moves(s, 1)) {
+        sound_frames(s, 1);
+        frames--;
+        s->clock += frames;
+        for (unsigned n = 0; n < SOUND_LINKS; n++) {
+            if (s->clocked[n]) {
+                s->frames[n] += frames;
+            }
+        }
+        return;
+    }
     for (uint32_t f = 0; f < frames; f++) {
         s->clock++;
         for (unsigned n = 0; n < SOUND_LINKS; n++) {

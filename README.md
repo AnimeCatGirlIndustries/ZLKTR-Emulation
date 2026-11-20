@@ -52,6 +52,7 @@ under a short path. A start writes:
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |
 | `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there, and bytes written there go out on MISO |
+| `sound` | a socket for the sound path's far end, the mixer DSP's two links: once `capture` of `/machine/sound` is set, records of 20 bytes of what the links saw (docs/spec/README.md, the sound path) |
 | `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
 | `void.log` | with `boot`: every address the ROM touched that no model answers |
 
@@ -70,6 +71,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the picture the image processing unit scans out, as a PPM: a machine has this display from the first time its guest starts one | `screendump` with `device` `ipu1` |
 | the backlight: `enabled` and `duty-permille` (its level in thousandths), read | `qom-get` on `/machine/pwm1` |
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
+| the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
 | SRC's GPR10 keeps its value over a guest reset | the machine |
 

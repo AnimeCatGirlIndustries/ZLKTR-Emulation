@@ -252,6 +252,10 @@ static void probe_leaves_the_units_values(void)
     CHECK(sound_ssi_read(&s, 0, SSI_SCR) == 0x1058 && sound_ssi_read(&s, 0, SSI_STCCR) == 0x00056100);
     sound_frames(&s, 1000);
     CHECK(s.count[SOUND_COUNT_BURSTS] == 0 && s.count[SOUND_COUNT_UNDERRUNS] == 0 && sent_count[0] == 0);
+    /* an idle machine's frames only count, on the one clock and on each link that is routed */
+    sound_frames(&s, 100000000);
+    CHECK(s.clock == 100001000 && s.frames[0] == 100001000 && s.frames[1] == 100001000);
+    CHECK(heard_count == 2 && heard_all[0].kind == SOUND_HEARD_CLOCK_ON && heard_all[0].frame == 1);
 }
 
 /* Playback on both SSIs, as the deck runs it: the first burst lands before the driver's

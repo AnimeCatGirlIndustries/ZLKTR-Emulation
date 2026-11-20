@@ -87,6 +87,7 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     a = machine.argv()
     assert "virtio-gpu-device,xres=800,yres=480" in a
     assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
+    assert f"socket,id=sound,path={run / 'sound'},server=on,wait=off" in a
 
 
 def test_boot_with_the_deck_and_no_virtio_display_keeps_the_rest(tmp_path, monkeypatch):

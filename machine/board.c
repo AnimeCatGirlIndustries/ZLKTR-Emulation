@@ -40,6 +40,7 @@
 #include "system/qtest.h"
 #include "system/reset.h"
 #include "xdj-xz.h"
+#include "sound.h"
 
 /*
  * Each panel bus: the ECSPI (1-based, as the SoC names them), the GPIO its ready or
@@ -426,6 +427,24 @@ static void xz_init(MachineState *machine)
                               XZ_IOMUXC_GPR_WORDS * 4);
         memory_region_add_subregion_overlap(get_system_memory(), XZ_IOMUXC_GPR_ADDR, gpr, 1);
         qemu_register_reset(xz_gpr_reset, NULL);
+    }
+
+    /* the sound path: the two SSIs, the audio mux and SDMA where the SoC has them, and the
+     * far end that clocks them; a capture of the far end goes to the chardev "sound" */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_SOUND);
+        Chardev *chr = qemu_chr_find("sound");
+
+        if (chr) {
+            qdev_prop_set_chr(dev, "chardev", chr);
+        }
+        object_property_add_child(OBJECT(machine), "sound", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, SOUND_SSI1_ADDR);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 1, SOUND_SSI2_ADDR);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 2, FSL_IMX6_AUDMUX_ADDR);
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 3, FSL_IMX6_SDMA_ADDR);
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, FSL_IMX6_SDMA_IRQ));
     }
 
     /* the first pulse-width modulator: the panel's backlight */
