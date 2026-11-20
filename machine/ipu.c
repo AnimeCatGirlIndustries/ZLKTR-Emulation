@@ -15,6 +15,7 @@ const char *const ipu_count_name[IPU_COUNT_KINDS] = {
     [IPU_COUNT_RESETS] = "resets",
     [IPU_COUNT_FRAMES] = "frames",
     [IPU_COUNT_FLIPS] = "flips",
+    [IPU_COUNT_NO_PICTURE] = "no-picture",
 };
 
 /* The unit's blocks: where each begins and how long it is. */
@@ -195,4 +196,67 @@ bool ipu_sync_line(const Ipu *s)
 bool ipu_error_line(const Ipu *s)
 {
     return ipu_line(s, 4, 9);
+}
+
+/* A field of a channel's parameter memory: `size` bits from bit `offset` of its word
+ * (0 or 1), each word five registers of 32 bits, at 0x20 apart. */
+static uint32_t ipu_cpmem_field(const Ipu *s, unsigned channel, unsigned word, unsigned offset,
+                                unsigned size)
+{
+    const uint32_t *data = &s->words[(IPU_CPMEM + channel * 0x40 + word * 0x20) / 4];
+    unsigned i = offset / 32, shift = offset % 32;
+    uint64_t value = data[i];
+
+    if (shift + size > 32 && i + 1 < 5) {
+        value |= (uint64_t)data[i + 1] << 32;
+    }
+    return (uint32_t)((value >> shift) & ((1ull << size) - 1));
+}
+
+bool ipu_picture(Ipu *s, IpuPicture *picture)
+{
+    /* bits a pixel by the BPP field's code */
+    static const uint8_t bits[8] = { 32, 24, 18, 16, 12, 8, 4, 0 };
+    const unsigned ch = IPU_CHANNEL_BG;
+    bool second;
+
+    if (!(s->words[IPU_CONF / 4] & (IPU_CONF_DI0_EN | IPU_CONF_DI1_EN)) ||
+        !(s->words[IPU_IDMAC_CHA_EN / 4] & (1u << ch))) {
+        return false;
+    }
+    second = s->words[IPU_CHA_CUR_BUF / 4] & (1u << ch);
+    picture->address = ipu_cpmem_field(s, ch, 1, second ? 29 : 0, 29) << 3;
+    picture->width = ipu_cpmem_field(s, ch, 0, 125, 13) + 1;
+    picture->height = ipu_cpmem_field(s, ch, 0, 138, 12) + 1;
+    picture->stride = ipu_cpmem_field(s, ch, 1, 102, 14) + 1;
+    picture->bits = bits[ipu_cpmem_field(s, ch, 0, 107, 3)];
+    for (unsigned i = 0; i < 4; i++) {
+        picture->length[i] = ipu_cpmem_field(s, ch, 1, 116 + 3 * i, 3) + 1;
+        picture->offset[i] = ipu_cpmem_field(s, ch, 1, 128 + 5 * i, 5);
+    }
+    /* interleaved RGB is pixel format 7; a line must hold its pixels */
+    if (ipu_cpmem_field(s, ch, 1, 85, 4) != 7 ||
+        (picture->bits != 16 && picture->bits != 24 && picture->bits != 32) ||
+        picture->stride < picture->width * (picture->bits / 8)) {
+        s->count[IPU_COUNT_NO_PICTURE]++;
+        return false;
+    }
+    return true;
+}
+
+void ipu_pixel(const IpuPicture *picture, uint32_t pixel, uint8_t rgb[3])
+{
+    for (unsigned i = 0; i < 3; i++) {
+        unsigned length = picture->length[i];
+        unsigned below = picture->offset[i] + length;
+        uint32_t value = below <= picture->bits ? (pixel >> (picture->bits - below)) & ((1u << length) - 1) : 0;
+
+        if (length >= 8) {
+            rgb[i] = value >> (length - 8);
+        } else {
+            /* widen by repeating the top bits */
+            value <<= 8 - length;
+            rgb[i] = value | (value >> length) | (length < 4 ? value >> (2 * length) : 0);
+        }
+    }
 }

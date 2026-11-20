@@ -415,6 +415,8 @@ static void xz_init(MachineState *machine)
         MemoryRegion *gpr = g_new(MemoryRegion, 1);
 
         object_property_add_child(OBJECT(machine), "ipu1", OBJECT(dev));
+        /* named, so that a screen dump can ask for its display */
+        dev->id = g_strdup("ipu1");
         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
         sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, FSL_IMX6_IPU_1_ADDR);
         sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, FSL_IMX6_IPU1_SYNC_IRQ));

@@ -213,6 +213,101 @@ static void a_ready_buffer_is_taken_at_the_frames_end(void)
     CHECK(ipu_read(&u, IPU_IDMAC + 0x100) == 0);
 }
 
+/* A field of a channel's parameter memory written as the kernel's driver writes one. */
+static void cpmem_set(unsigned channel, unsigned word, unsigned offset, unsigned size, uint32_t value)
+{
+    for (unsigned bit = 0; bit < size; bit++) {
+        uint32_t at = IPU_CPMEM + channel * 0x40 + word * 0x20 + 4 * ((offset + bit) / 32);
+        uint32_t old = ipu_read(&u, at), mask = 1u << ((offset + bit) % 32);
+
+        ipu_write(&u, at, value >> bit & 1 ? old | mask : old & ~mask);
+    }
+}
+
+/* The loader's picture, from the words it writes for its mode (xz-uboot's write-up of its
+ * sequence): 800 by 480, RGB565, 1,600 bytes a line, at 0x4f800000. */
+static void the_loaders_picture_is_read_from_its_words(void)
+{
+    const uint32_t base = IPU_CPMEM + 23 * 0x40;
+    IpuPicture pic;
+    uint8_t rgb[3];
+
+    power_on();
+    CHECK(!ipu_picture(&u, &pic));
+    ipu_write(&u, base + 0x0c, 0xe0001800);
+    ipu_write(&u, base + 0x10, 0x00077c63);
+    ipu_write(&u, base + 0x20, 0x4f800000 >> 3);
+    ipu_write(&u, base + 0x28, 0x20e3c000);
+    ipu_write(&u, base + 0x2c, 0xf2c18fc0);
+    ipu_write(&u, base + 0x30, 0x00082ca0);
+    /* the words alone are no picture: the display must run */
+    CHECK(!ipu_picture(&u, &pic) && u.count[IPU_COUNT_NO_PICTURE] == 0);
+    ipu_write(&u, IPU_CONF, 0x660);
+    ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 23);
+    CHECK(ipu_picture(&u, &pic));
+    CHECK(pic.address == 0x4f800000 && pic.width == 800 && pic.height == 480 && pic.stride == 1600 && pic.bits == 16);
+    CHECK(pic.length[0] == 5 && pic.length[1] == 6 && pic.length[2] == 5);
+    CHECK(pic.offset[0] == 0 && pic.offset[1] == 5 && pic.offset[2] == 11);
+    /* the loader's fill, 0xf81f: magenta; and the ends of each colour's range */
+    ipu_pixel(&pic, 0xf81f, rgb);
+    CHECK(rgb[0] == 0xff && rgb[1] == 0x00 && rgb[2] == 0xff);
+    ipu_pixel(&pic, 0x07e0, rgb);
+    CHECK(rgb[0] == 0x00 && rgb[1] == 0xff && rgb[2] == 0x00);
+    ipu_pixel(&pic, 0x8410, rgb);
+    CHECK(rgb[0] == 0x84 && rgb[1] == 0x82 && rgb[2] == 0x84);
+    ipu_pixel(&pic, 0x0000, rgb);
+    CHECK(rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 0);
+}
+
+/* The kernel's picture: XRGB8888, written field by field, on two buffers; each colour's
+ * byte comes out unchanged, and the buffer scanned out follows the page flip. */
+static void the_kernels_picture_follows_its_flips(void)
+{
+    IpuPicture pic;
+    uint8_t rgb[3];
+
+    power_on();
+    ipu_write(&u, IPU_CONF, 0x660);
+    ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 23);
+    ipu_write(&u, IPU_CHA_DB_MODE_SEL, 1u << 23);
+    cpmem_set(23, 0, 125, 13, 800 - 1);
+    cpmem_set(23, 0, 138, 12, 480 - 1);
+    cpmem_set(23, 0, 107, 3, 0);
+    cpmem_set(23, 1, 85, 4, 7);
+    cpmem_set(23, 1, 102, 14, 3200 - 1);
+    /* red, green, blue, the unused byte: eight bits each, at 8, 16, 24 and 0 below the top */
+    for (unsigned i = 0; i < 4; i++) {
+        cpmem_set(23, 1, 116 + 3 * i, 3, 7);
+    }
+    cpmem_set(23, 1, 128, 5, 8);
+    cpmem_set(23, 1, 133, 5, 16);
+    cpmem_set(23, 1, 138, 5, 24);
+    cpmem_set(23, 1, 143, 5, 0);
+    cpmem_set(23, 1, 0, 29, 0x18000000 >> 3);
+    cpmem_set(23, 1, 29, 29, 0x18200000 >> 3);
+    CHECK(ipu_picture(&u, &pic));
+    CHECK(pic.address == 0x18000000 && pic.width == 800 && pic.height == 480 && pic.stride == 3200 && pic.bits == 32);
+    ipu_pixel(&pic, 0xff1e88e5, rgb);
+    CHECK(rgb[0] == 0x1e && rgb[1] == 0x88 && rgb[2] == 0xe5);
+    ipu_pixel(&pic, 0x00101010, rgb);
+    CHECK(rgb[0] == 0x10 && rgb[1] == 0x10 && rgb[2] == 0x10);
+    /* a flip: the other buffer ready, taken at the frame's end */
+    ipu_write(&u, IPU_CHA_BUF1_RDY, 1u << 23);
+    CHECK(ipu_picture(&u, &pic) && pic.address == 0x18000000);
+    ipu_frame(&u);
+    CHECK(ipu_picture(&u, &pic) && pic.address == 0x18200000);
+    /* a format this model does not draw is no picture, and counted: 18 bits, then planar */
+    cpmem_set(23, 0, 107, 3, 2);
+    CHECK(!ipu_picture(&u, &pic) && u.count[IPU_COUNT_NO_PICTURE] == 1);
+    cpmem_set(23, 0, 107, 3, 0);
+    cpmem_set(23, 1, 85, 4, 2);
+    CHECK(!ipu_picture(&u, &pic) && u.count[IPU_COUNT_NO_PICTURE] == 2);
+    cpmem_set(23, 1, 85, 4, 7);
+    /* a line too short for its pixels */
+    cpmem_set(23, 1, 102, 14, 3199 - 1);
+    CHECK(!ipu_picture(&u, &pic) && u.count[IPU_COUNT_NO_PICTURE] == 3);
+}
+
 static void what_is_no_register_reads_zero_and_is_counted(void)
 {
     power_on();
@@ -242,6 +337,8 @@ int main(void)
     RUN(status_bits_are_cleared_by_writing_one);
     RUN(a_frames_end_is_the_displays_interrupt);
     RUN(a_ready_buffer_is_taken_at_the_frames_end);
+    RUN(the_loaders_picture_is_read_from_its_words);
+    RUN(the_kernels_picture_follows_its_flips);
     RUN(what_is_no_register_reads_zero_and_is_counted);
     return check_report("ipu");
 }

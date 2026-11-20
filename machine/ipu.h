@@ -112,6 +112,8 @@ typedef enum {
     IPU_COUNT_FRAMES,
     /* buffers taken at a frame's end: page flips */
     IPU_COUNT_FLIPS,
+    /* a picture asked for in a format this model does not draw */
+    IPU_COUNT_NO_PICTURE,
     IPU_COUNT_KINDS,
 } IpuCount;
 
@@ -139,5 +141,29 @@ void ipu_frames(Ipu *s, uint32_t n);
  * its errors (5 to 10): any status bit whose control bit is set. */
 bool ipu_sync_line(const Ipu *s);
 bool ipu_error_line(const Ipu *s);
+
+/*
+ * The picture: what channel 23 scans out, from its parameter memory (CPMEM, two words of
+ * 160 bits a channel; the fields' places are the kernel driver's, ipu-cpmem.c). A pixel is
+ * `bits` wide in memory, little-endian; each colour is `length` bits wide and begins
+ * `offset` bits below the pixel's top bit: red, green, blue, then the unused or alpha part.
+ */
+typedef struct IpuPicture {
+    uint32_t address;       /* of the buffer being scanned out: one of the channel's two */
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;        /* bytes a line */
+    uint32_t bits;          /* a pixel: 16, 24 or 32 */
+    uint8_t length[4];
+    uint8_t offset[4];
+} IpuPicture;
+
+/* What is scanned out now. False when no display runs on channel 23, or when its format is
+ * one this model does not draw (not interleaved RGB of 16, 24 or 32 bits), which is
+ * counted. */
+bool ipu_picture(Ipu *s, IpuPicture *picture);
+/* A pixel of that picture, as it lies in memory, to eight bits a colour: a colour of
+ * eight bits is unchanged; a narrower one is widened by repeating its top bits. */
+void ipu_pixel(const IpuPicture *picture, uint32_t pixel, uint8_t rgb[3]);
 
 #endif

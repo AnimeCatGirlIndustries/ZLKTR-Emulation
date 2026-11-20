@@ -6,8 +6,13 @@
  * The frame's time is the property "frame-ns": 16,240,000 by default, the deck's panel as
  * both the loader and the kernel set it (800 by 480 in totals of 928 by 525 at 30 MHz,
  * 61.58 Hz). It is not yet read from the display interface's own counters, which hold it.
- * No picture is scanned out yet: the registers are what a loader's display set-up and a
- * kernel's hand-over are checked against.
+ *
+ * The picture: what channel 23 scans out is a QEMU display of this device, read from the
+ * guest's memory when a display is looked at (a screen dump over the monitor: `screendump`
+ * with device "ipu1"). The display exists from the first time a display scans out, so a
+ * machine whose guest never starts the unit has no display of it and its other displays
+ * keep their numbers. A colour of eight bits is shown unchanged, a narrower one widened.
+ * With nothing scanning out the display is black.
  *
  * Input line "reset": the unit's reset from the SoC's reset controller (a pulse). A reset
  * of the machine resets it too.
@@ -28,6 +33,8 @@
 #include "hw/qdev-properties.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
+#include "system/address-spaces.h"
+#include "ui/console.h"
 #include "xdj-xz.h"
 #include "ipu.h"
 
@@ -40,6 +47,8 @@ struct XzIpuState {
     qemu_irq error;
     QEMUTimer *frame;
     uint64_t frame_ns;
+    /* the picture's display, made when a display first scans out */
+    QemuConsole *console;
     /* while a display scans out: when its frame under way ends, in the guest's time */
     bool counting;
     int64_t frame_ends;
@@ -74,6 +83,53 @@ static void xz_ipu_frames_ended(XzIpuState *s)
     }
 }
 
+/* The picture, read from the guest's memory into the display: when someone looks. */
+static void xz_ipu_show(void *opaque)
+{
+    XzIpuState *s = opaque;
+    IpuPicture pic;
+    DisplaySurface *surface;
+    g_autofree uint8_t *line = NULL;
+    uint32_t bytes;
+
+    xz_ipu_frames_ended(s);
+    if (!ipu_picture(&s->unit, &pic)) {
+        surface = qemu_console_surface(s->console);
+        memset(surface_data(surface), 0, (size_t)surface_stride(surface) * surface_height(surface));
+        dpy_gfx_update_full(s->console);
+        return;
+    }
+    surface = qemu_console_surface(s->console);
+    if (surface_width(surface) != pic.width || surface_height(surface) != pic.height) {
+        qemu_console_resize(s->console, pic.width, pic.height);
+        surface = qemu_console_surface(s->console);
+    }
+    bytes = pic.bits / 8;
+    line = g_malloc(pic.width * bytes);
+    for (uint32_t y = 0; y < pic.height; y++) {
+        uint32_t *out = (uint32_t *)((uint8_t *)surface_data(surface) + (size_t)y * surface_stride(surface));
+
+        if (address_space_read(&address_space_memory, (hwaddr)pic.address + (hwaddr)y * pic.stride,
+                               MEMTXATTRS_UNSPECIFIED, line, pic.width * bytes) != MEMTX_OK) {
+            /* a buffer that is not memory: black */
+            memset(line, 0, pic.width * bytes);
+        }
+        for (uint32_t x = 0; x < pic.width; x++) {
+            const uint8_t *p = line + x * bytes;
+            uint32_t pixel = p[0] | p[1] << 8 | (bytes > 2 ? p[2] << 16 : 0) | (bytes > 3 ? (uint32_t)p[3] << 24 : 0);
+            uint8_t rgb[3];
+
+            ipu_pixel(&pic, pixel, rgb);
+            out[x] = (uint32_t)rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+        }
+    }
+    dpy_gfx_update_full(s->console);
+}
+
+static const GraphicHwOps xz_ipu_display = {
+    .gfx_update = xz_ipu_show,
+};
+
 static void xz_ipu_update(XzIpuState *s)
 {
     xz_ipu_frames_ended(s);
@@ -89,7 +145,15 @@ static void xz_ipu_update(XzIpuState *s)
 
 static void xz_ipu_frame(void *opaque)
 {
-    xz_ipu_update(opaque);
+    XzIpuState *s = opaque;
+
+    xz_ipu_update(s);
+    /* the picture's display is made here, in QEMU's main loop, where displays are made: not
+     * in the register write that starts the display, which a processor's thread makes */
+    if (s->counting && !s->console) {
+        s->console = graphic_console_init(DEVICE(s), 0, &xz_ipu_display, s);
+        qemu_console_resize(s->console, 800, 480);
+    }
 }
 
 static uint64_t xz_ipu_read(void *opaque, hwaddr offset, unsigned size)
