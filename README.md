@@ -82,6 +82,10 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 `build/qemu/qemu-system-arm` and `build/qemu/build.json` (`commit`, `modified`, `qemu_sha256`,
 `sources`) are read by other projects where they lie; they are part of the interface.
 
+So is the BCH code as source: xz-uboot's suites compile their host NAND codec from
+`machine/bch.c` with `machine/` on the include path (`bch.h`, `apbh.h`). A change to those
+three files is told to xz-uboot first, and not made while a campaign of its runs.
+
 ## Building QEMU
 
 `build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/`, and gives
