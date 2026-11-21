@@ -89,3 +89,21 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     assert "virtio-tablet-device" in a and not any(part.startswith("virtio-gpu-device") for part in a)
     assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
     assert f"socket,id=sound,path={run / 'sound'},server=on,wait=off" in a
+
+
+def test_the_sound_paths_rate_is_given_to_the_machine_and_recorded(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    rom, nand = tmp_path / "rom.bin", tmp_path / "nand.img"
+    rom.write_bytes(b"r"); nand.write_bytes(b"n")
+    run = tmp_path / "run"
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    machine = launch.boot_rom(run, rom, nand)
+    assert not any("rate-millihertz" in part for part in machine.argv())
+    cli.record(run, machine, {"rom": rom, "nand": nand}, None)
+    assert json.loads((run / "machine.json").read_text())["sound_rate_millihertz"] == 44100400
+    machine.sound_rate = 44104810
+    assert "xdj-xz-sound.rate-millihertz=44104810" in machine.argv()
+    cli.record(run, machine, {"rom": rom, "nand": nand}, None)
+    assert json.loads((run / "machine.json").read_text())["sound_rate_millihertz"] == 44104810

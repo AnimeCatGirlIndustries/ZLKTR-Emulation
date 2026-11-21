@@ -368,3 +368,20 @@ state = "todo"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 2
+
+[[task]]
+id = "emulator.two-deck-wire"
+title = "Two machines on one wire: each machine's Ethernet controller joined to the other's over a socket in the run directories, for a check of two decks that find each other (xzii's timing plan, Link between peers)"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.one-start"]
+estimate = 1
+
+[[task]]
+id = "emulator.usb-midi"
+title = "A class-compliant USB MIDI device on the USB-A port, its two endpoints joined to a socket in the run directory (xzii's timing plan, MIDI clock in)"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 2
+

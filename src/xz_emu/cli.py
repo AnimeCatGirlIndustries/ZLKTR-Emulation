@@ -58,6 +58,7 @@ def record(run, machine, inputs, port, uart=None):
     note = {"pid": os.getpid(), "qemu": str(launch.QEMU), "qemu_sha256": sha256(launch.QEMU),
             "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
             "ssh_port": port, "uart": str(uart) if uart else None,
+            "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
                        for name, p in inputs.items() if p is not None},
@@ -92,6 +93,7 @@ def main(argv=None):
         s.add_argument("--nand", type=Path, required=True, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs")
         leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
+        s.add_argument("--sound-rate", type=int, metavar="MILLIHERTZ", help="the frame clock of the sound path's far end, the mixer DSP's (default: the unit's, 44100400): for a machine whose audio clock is to drift against its own time or another machine's")
         if name == "direct":
             s.add_argument("--kernel", type=Path, required=True)
             s.add_argument("--dtb", type=Path, required=True)
@@ -154,6 +156,7 @@ def main(argv=None):
     if a.verb == "direct":
         port = a.ssh_port or launch.free_port()
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
+        machine.sound_rate = a.sound_rate
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
@@ -161,6 +164,7 @@ def main(argv=None):
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
         machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
         machine.nand_fault = a.fault
+        machine.sound_rate = a.sound_rate
         uart = a.run / "uart" if a.uart else None
         if uart:
             launch.interactive_serial(machine, uart, a.run / "console.log")

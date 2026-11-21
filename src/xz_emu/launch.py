@@ -45,6 +45,8 @@ class Launch:
     mcu_dir: Path | None = None
     nand_image: Path | None = None
     nand_fault: str | None = None
+    # the sound path's far end's rate, in millihertz: the unit's 44,100,400 when not given
+    sound_rate: int | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
     lease_wait: int = 0
     # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
@@ -100,6 +102,8 @@ class Launch:
             a += ["-global", f"xdj-xz-gpmi.image={self.nand_image}"]
         if self.nand_fault is not None:
             a += ["-global", f"xdj-xz-gpmi.fault={self.nand_fault}"]
+        if self.sound_rate is not None:
+            a += ["-global", f"xdj-xz-sound.rate-millihertz={self.sound_rate}"]
         if self.gpu_logs is not None:
             for core in ("gpu2d", "gpu3d"):
                 a += ["-chardev", f"file,id={core},path={self.gpu_logs / (core + '.log')}"]
