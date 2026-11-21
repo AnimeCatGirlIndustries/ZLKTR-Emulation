@@ -4,6 +4,9 @@
  * board and is made here, not taken from a product: its descriptors are those of the USB
  * Device Class Definition for MIDI Devices 1.0, appendix B (one MIDI in and one MIDI out,
  * two bulk endpoints), which a kernel's class driver binds with no knowledge of the device.
+ * It is a high-speed device, where most such devices are full speed: the machine's host
+ * port has no hub behind it as the deck's has (docs/spec/parity.md), and QEMU's port takes
+ * a high-speed device alone.
  *
  * The caller plugs it into the host port while the machine runs, as it does a stick
  * (device_add xdj-xz-usb-midi, bus usb-bus.1, chardev a socket of its own). The socket is
@@ -40,7 +43,8 @@ enum {
     /* events waiting for the host, in bytes; bytes waiting for the peer */
     XZ_USB_MIDI_INBOX = 4096,
     XZ_USB_MIDI_OUTBOX = 65536,
-    XZ_USB_MIDI_PACKET = 64,
+    /* the bulk endpoints' packet at high speed */
+    XZ_USB_MIDI_PACKET = 512,
 };
 
 struct XzUsbMidiState {
@@ -124,7 +128,7 @@ static const USBDescIface xz_usb_midi_ifaces[] = {
 
 static const USBDescDevice xz_usb_midi_device = {
     .bcdUSB = 0x0200,
-    .bMaxPacketSize0 = 8,
+    .bMaxPacketSize0 = 64,
     .bNumConfigurations = 1,
     .confs = (USBDescConfig[]) {
         {
@@ -149,7 +153,7 @@ static const USBDesc xz_usb_midi_desc = {
         .iProduct = STR_PRODUCT,
         .iSerialNumber = STR_SERIAL,
     },
-    .full = &xz_usb_midi_device,
+    .high = &xz_usb_midi_device,
     .str = xz_usb_midi_strings,
 };
 
