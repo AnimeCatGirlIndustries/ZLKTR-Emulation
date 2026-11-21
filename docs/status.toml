@@ -371,7 +371,7 @@ estimate = 2
 
 [[task]]
 id = "emulator.two-deck-wire"
-title = "Two machines on one wire: each machine's Ethernet controller joined to the other's over a socket in the run directories, for a check of two decks that find each other (xzii's timing plan, Link between peers)"
+title = "Two machines on one wire: each machine's Ethernet controller on one segment over a socket both name, with one user network on it, the first machine's, which gives both their addresses by DHCP and forwards SSH to each; each deck's Ethernet address is its NAND image's, the caller's (xzii's timing plan, Link between peers; wanted for its step 8)"
 state = "todo"
 phase = "before-unit"
 needs = ["emulator.one-start"]
