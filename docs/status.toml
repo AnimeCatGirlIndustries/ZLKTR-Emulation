@@ -388,8 +388,8 @@ estimate = 2
 
 [[task]]
 id = "emulator.i2c-idle"
-title = "The three I2C buses' lines high at rest, as the board's pull-ups hold them: the stock loader reads each bus's SDA as a GPIO, finds it low on the machine and prints a failed recovery for I2C1, I2C2 and I2C3 (uboot's console); needs the six GPIO lines from the loader's pad table"
-state = "todo"
+title = "The three I2C buses' lines high at rest, as the board's pull-ups hold them: the stock loader reads each bus's SDA as a GPIO, finds it low on the machine and prints a failed recovery for I2C1, I2C2 and I2C3 (uboot's console). The three data lines are held high; the clock lines the loader only drives"
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1

@@ -61,6 +61,10 @@
  * (tsc2007_dev.c around tsc2007.c). Output line "penirq": low while touched. Property
  * "touch": the touch, set by a test */
 #define TYPE_XZ_TSC2007 "xdj-xz-tsc2007"
+/* the board's pull-up resistors on lines nothing on the machine drives (pullup.c). Output
+ * lines "line": each high from the end of every reset */
+#define TYPE_XZ_PULLUP "xdj-xz-pullup"
+#define XZ_PULLUP_LINES 3
 /* a class-compliant USB MIDI device for the USB-A port, no part of the board: plugged over
  * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
  * MIDI wire */

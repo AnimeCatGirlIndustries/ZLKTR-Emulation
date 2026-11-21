@@ -8,6 +8,7 @@
  * uses):
  *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
  *   - the touch controller on I2C3 at 0x48 (tsc2007_dev.c);
+ *   - the board's pull-ups on the I2C buses' data lines (pullup.c);
  *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
  *     line on the SoC's GPIO (mcu.c);
  *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
@@ -302,6 +303,21 @@ static void xz_init(MachineState *machine)
         object_property_add_child(OBJECT(machine), "tsc2007", OBJECT(touch));
         qdev_connect_gpio_out_named(DEVICE(touch), "penirq", 0,
             qdev_get_gpio_in(DEVICE(&s->gpio[3]), 14));
+    }
+
+    /* the three I2C buses' data lines, which the board's pull-ups hold high at rest. The
+     * stock loader reads each as a GPIO to tell a stuck bus (its board file's
+     * mx6q_i2c_gpio_check_sda: I2C1's on GPIO5_IO26, I2C2's on GPIO4_IO13, I2C3's on
+     * GPIO1_IO06) and, finding one low, clocks the bus and reports a failed recovery. The
+     * clock lines it only drives. */
+    {
+        DeviceState *pullups = qdev_new(TYPE_XZ_PULLUP);
+
+        object_property_add_child(OBJECT(machine), "pullups", OBJECT(pullups));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(pullups), &error_fatal);
+        qdev_connect_gpio_out_named(pullups, "line", 0, qdev_get_gpio_in(DEVICE(&s->gpio[4]), 26));
+        qdev_connect_gpio_out_named(pullups, "line", 1, qdev_get_gpio_in(DEVICE(&s->gpio[3]), 13));
+        qdev_connect_gpio_out_named(pullups, "line", 2, qdev_get_gpio_in(DEVICE(&s->gpio[0]), 6));
     }
 
     /* the panel microcontrollers */
