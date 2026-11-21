@@ -25,9 +25,14 @@
  * buffer and the SSI's FIFO; at a descriptor's end its word written with DONE cleared, then
  * the channel's interrupt bit; a channel that meets a descriptor it does not own stops.
  *
+ * Measured on the unit (300 reads of each SSI's SFCSR with a stream playing): the transmit
+ * count runs 8 to 15 evenly and shows 7 seldom, never less: the request stands while there
+ * is room for eight words, as here; on the unit the burst takes a moment to land, so 7 can
+ * be seen, where this model refills inside the frame and shows 8.
+ *
  * Assumed, where the contract says not known: a request is asked again while its condition
- * holds, each moving one burst; the watermark's comparison is "room for eight" and "eight
- * held"; SSIEN going to zero leaves the FIFOs as they are; a transmit FIFO found empty at a
+ * holds, each moving one burst; the receive side's comparison is "eight held"; SSIEN going
+ * to zero leaves the FIFOs as they are; a transmit FIFO found empty at a
  * frame sends zero and is counted, a receive FIFO found full drops the word and is counted.
  *
  * Copyright (c) the xzii authors
