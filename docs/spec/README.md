@@ -161,6 +161,17 @@ kernel that loads counts for the real rate got every timer event 4.98 times
 later than it asked: measured as sleeps of 23 ms taking 47 ms on an idle
 processor, with wakes seconds late.
 
+On macOS QEMU's timed waits are critical kqueue timers (`patches/0006`). The system puts an
+ordinary timed wait off, by 25 to 40 ms for a process started as a build host's sessions are
+(measured: a 5 ms `select` woke a median 25 to 37 ms late with processors idle; a kqueue
+timer with `NOTE_CRITICAL`, 0.05 ms), and QEMU ran every one of its timers from such a wait:
+each guest timer interrupt and each model's own. An idle guest's 23 ms sleeps took 27.3 ms
+before the patch and 23.3 after; xzii's frames case, whose flips had been landing a frame
+late three times in ten, went from 40 a second back to the panel's 61.6. A screen dump that
+names a device no longer aborts QEMU when a text console stands before the device's own
+(`patches/0005`); the Cortex-A9's private timers take their clock from the board
+(`patches/0004`).
+
 The i.MX watchdog patch backports the reviewed WCR lock corrections linked in
 its header. Locked fields retain WCR's own bits, and WDE/WDT preserve only
 their respective sticky bits. This is necessary for Linux to restart after
