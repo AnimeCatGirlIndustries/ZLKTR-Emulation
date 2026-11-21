@@ -666,6 +666,64 @@ uint32_t sound_frames_until_request(const Sound *s)
     return soonest;
 }
 
+/* The channel serving `event`, if it runs with a context: its number, else 0. */
+static unsigned sdma_channel_of(const Sound *s, unsigned event)
+{
+    for (unsigned n = 1; n < SDMA_CHANNELS; n++) {
+        if ((s->chnenbl[event] & 1u << n) && (s->statstop & 1u << n) && s->channel[n].loaded) {
+            return n;
+        }
+    }
+    return 0;
+}
+
+/* Frames until the channel serving `event` finishes its current descriptor, given that its
+ * next burst comes in `first` frames and one every four frames after (eight words a burst,
+ * two a frame). Zero when it has no descriptor it owns. */
+static uint32_t sdma_frames_to_period(Sound *s, unsigned event, uint32_t first)
+{
+    unsigned n = sdma_channel_of(s, event);
+    uint32_t bd, word0, left, bursts;
+
+    if (!n || s->channel[n].burst == 0 || !mem_read32(s, s->c0ptr + 16 * n, &bd) || !mem_read32(s, bd, &word0) ||
+        !(word0 & SDMA_BD_DONE)) {
+        return 0;
+    }
+    left = (word0 & 0xffff) - s->channel[n].moved;
+    bursts = (left + s->channel[n].burst - 1) / s->channel[n].burst;
+    return bursts ? first + (bursts - 1) * (SSI_BURST_WORDS / 2) : 0;
+}
+
+uint32_t sound_frames_until_period(Sound *s)
+{
+    uint32_t soonest = 0;
+
+    for (unsigned n = 0; n < SOUND_LINKS; n++) {
+        const Ssi *ssi = &s->ssi[n];
+        uint32_t frames;
+
+        if (s->held[n] || !sound_routed(s, n) || !(ssi->scr & SSI_SCR_SSIEN)) {
+            continue;
+        }
+        if ((ssi->scr & SSI_SCR_TE) && (ssi->sier & SSI_SIER_TDMAE) && (ssi->stcr & SSI_XCR_FIFO0)) {
+            frames = ssi->tx_count + SSI_BURST_WORDS <= SSI_FIFO_DEPTH ? 1
+                     : (ssi->tx_count + SSI_BURST_WORDS - SSI_FIFO_DEPTH + 1) / 2;
+            frames = sdma_frames_to_period(s, tx_event[n], frames);
+            if (frames && (!soonest || frames < soonest)) {
+                soonest = frames;
+            }
+        }
+        if ((ssi->scr & SSI_SCR_RE) && (ssi->sier & SSI_SIER_RDMAE) && (ssi->srcr & SSI_XCR_FIFO0)) {
+            frames = ssi->rx_count >= SSI_BURST_WORDS ? 1 : (SSI_BURST_WORDS - ssi->rx_count + 1) / 2;
+            frames = sdma_frames_to_period(s, rx_event[n], frames);
+            if (frames && (!soonest || frames < soonest)) {
+                soonest = frames;
+            }
+        }
+    }
+    return soonest;
+}
+
 void sound_reset(Sound *s)
 {
     for (unsigned n = 0; n < SOUND_LINKS; n++) {

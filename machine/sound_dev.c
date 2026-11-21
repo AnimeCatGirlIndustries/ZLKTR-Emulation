@@ -6,9 +6,12 @@
  * The clock: frames of the far end's clock are counted from the guest's clock at the rate of
  * the property "rate-millihertz" (44,100,400: the unit's, by the SoC's clock), at every look
  * at the path (a register access, a property read) and by a timer. The timer is set to the
- * guest time of the frame at which an SSI next asks SDMA for a burst, not to a period of its
- * own, so a period's interrupt bit is set at its own frame; with nothing running there is
- * no timer and the frames are counted at the next look.
+ * guest time of the frame at which a channel next finishes a descriptor, the one thing a
+ * guest is told of without looking, so a period's interrupt bit is set at its own frame;
+ * the bursts between are counted then or at the next look, not one timer each: a timer a
+ * burst, ten thousand a second and more with two links playing, kept QEMU's main loop from
+ * the machine's other work and cost a third of the display's frames. With nothing running
+ * there is no timer.
  *
  * The far end, for a test, over the monitor (/machine/sound): "clock-1" and "clock-2", true
  * while the link's clock runs, false to hold it; "record-ramp", a count on the record input
@@ -172,7 +175,7 @@ static void xz_sound_update(XzSoundState *s)
     }
     qemu_set_irq(s->irq, sound_sdma_line(&s->sound));
     xz_sound_flush(s);
-    wait = sound_frames_until_request(&s->sound);
+    wait = sound_frames_until_period(&s->sound);
     if (wait) {
         timer_mod(s->timer, xz_sound_time_of(s, s->counted + wait));
     } else {

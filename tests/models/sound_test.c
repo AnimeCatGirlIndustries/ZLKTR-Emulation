@@ -340,6 +340,22 @@ static void playback_runs_as_on_the_unit(void)
             sdma_handler(3, 2, &running);
         }
     }
+    /* and when a period next ends: waiting exactly that long, the interrupt bit is set at
+     * that frame and not before, over twenty periods */
+    for (int i = 0; i < 20; i++) {
+        uint32_t wait = sound_frames_until_period(&s);
+        bool running;
+
+        CHECK(wait >= 1 && wait <= 128);
+        if (wait > 1) {
+            sound_frames(&s, wait - 1);
+            CHECK(!sound_sdma_line(&s));
+        }
+        sound_frames(&s, 1);
+        CHECK(sound_sdma_line(&s));
+        sdma_handler(1, 2, &running);
+        sdma_handler(3, 2, &running);
+    }
     s.clock = 128 * 40;
     CHECK(s.clock == 128 * 40 && sent_missing[0] == 0 && sent_missing[1] == 0);
     CHECK(sent_frame[0][0] == 1 && sent_frame[1][0] == 1 && sent_frame[0][5119] == 5120 && sent_frame[1][777] == 778);

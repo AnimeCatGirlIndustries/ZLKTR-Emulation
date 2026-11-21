@@ -208,10 +208,14 @@ void sound_frames(Sound *s, uint32_t frames);
  * transmitter and its receiver if enabled, and its clock if it does not reach the SSI, each
  * with the frame it has been so since. */
 void sound_tell_state(Sound *s);
-/* How many frames of the far end's clock until an SSI next asks SDMA for a burst (and so
- * until a period can end and its interrupt rise): what a caller's timer waits for. Zero
- * when nothing is running that would ask. */
+/* How many frames of the far end's clock until an SSI next asks SDMA for a burst. Zero when
+ * nothing is running that would ask. */
 uint32_t sound_frames_until_request(const Sound *s);
+/* How many frames until a running channel next finishes a descriptor and its interrupt bit
+ * is set: the one thing the path does that a guest is told of without looking, and so what
+ * a caller's timer waits for (the bursts between are counted at the next look, whenever it
+ * is). Zero when no channel will finish one. */
+uint32_t sound_frames_until_period(Sound *s);
 /* Whether the audio mux routes SSI n to its link, so that the link's clock reaches it. */
 bool sound_routed(const Sound *s, unsigned n);
 /* SDMA's interrupt line. The SSIs' never rise (S7). */
