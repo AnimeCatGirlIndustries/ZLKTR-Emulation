@@ -132,7 +132,7 @@ estimate = 2
 [[task]]
 id = "emulator.audio"
 title = "SSI, audio mux and SDMA models: the deck's sound card binds and what it plays is captured"
-state = "todo"
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 10
@@ -220,7 +220,7 @@ estimate = 2
 [[task]]
 id = "emulator.backlight"
 title = "PWM1 and the enable line: the backlight driver binds and its level can be read"
-state = "todo"
+state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
@@ -236,7 +236,7 @@ estimate = 2
 [[task]]
 id = "emulator.display"
 title = "IPU, LVDS bridge and panel models: the deck's display driver binds, vblank at the panel's rate"
-state = "todo"
+state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 10

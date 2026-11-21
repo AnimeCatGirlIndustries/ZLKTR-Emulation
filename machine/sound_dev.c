@@ -22,7 +22,9 @@
  * (64 bits) on the far end's one clock; the kind and the link (a byte each); flags (16
  * bits); two words. The kinds are sound.h's SOUND_HEARD_*, and 9: records were dropped, their
  * count in the first word, because the reader fell behind. When capture goes true the first
- * records say what stands (sound_tell_state). Nothing waits for the reader.
+ * records say what stands (sound_tell_state). Nothing waits for the reader: and nothing is
+ * kept for one that is not there, so a reader connects once, for the machine's life, before
+ * it sets capture; a connection made an instant before may not have been accepted yet.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: GPL-2.0-or-later

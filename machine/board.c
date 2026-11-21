@@ -11,8 +11,8 @@
  *     line on the SoC's GPIO (mcu.c);
  *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
  *     (vivante.c);
- *   - eight virtio-mmio transports in a hole of the SoC's map, for the display, input
- *     and network stand-ins the SoC model has no device for. They are not on the
+ *   - eight virtio-mmio transports in a hole of the SoC's map, for the input and network
+ *     stand-ins of blocks that have no model yet. They are not on the
  *     deck; the emulator's variant of the device tree declares them.
  *
  * Wiring is from the stock board file's XZ branch; see the device tree for each line.
@@ -498,7 +498,7 @@ static void xz_init(MachineState *machine)
     for (i = 0; i < ARRAY_SIZE(xz_virtio_irqs); i++) {
         DeviceState *dev = qdev_new("virtio-mmio");
 
-        /* the modern transport: virtio-gpu and virtio-input do not exist as legacy devices */
+        /* the modern transport: virtio-input does not exist as a legacy device */
         qdev_prop_set_bit(dev, "force-legacy", false);
         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
         sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, XZ_VIRTIO_BASE + XZ_VIRTIO_STEP * i);
