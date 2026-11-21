@@ -134,6 +134,18 @@ machine runs. The guest reaches it through the kernel's own ChipIdea, USB storag
 disk drivers; nothing is mounted for it by the machine. Reads are slowed through QEMU's block
 throttle. A pull is seen by the kernel as a USB disconnect.
 
+### A USB MIDI device
+
+A class-compliant USB MIDI device (`xdj-xz-usb-midi`) is plugged into the same port the same
+way, over the monitor, with a socket the caller makes as its MIDI wire: the bytes a peer
+writes to the socket reach the guest as the device's MIDI input, and what the guest sends
+comes out of the socket, raw MIDI both ways. It is no part of the deck and stands for no
+product: its descriptors are the class definition's own example (one input, one output, two
+bulk endpoints), so the kernel's class driver binds it knowing nothing of it. The device is
+plugged whether or not a peer is connected. A peer is never waited for: what the guest sends
+queues for it, and past the queue is dropped and counted; what a peer sends waits for the
+guest to take it.
+
 ### Building QEMU
 
 ```
@@ -258,8 +270,9 @@ sanitizer:
 | `tests/models/gc3d_test.c` (12 tests) | the 3D core's pipeline on the streams the deck's program emits |
 | `tests/models/ipu_test.c` (9 tests) | a loader's display read back as the kernel's probe reads it; the memory reset and the unit's reset; status bits cleared by ones; channel 23's end of frame and the two lines; a page flip's buffer taken at the frame's end; the loader's picture from the words it writes (800 by 480, RGB565, at its address) and the kernel's XRGB8888 following its flips, pixel for pixel; formats that are no picture; what is no register |
 | `tests/models/mcu_frames_test.c` (8 tests) | a microcontroller's frames as the SoC's bus sees them: the unit's two failure ratios with the reply's length clocked, a reply taking effect at a frame's end, held away and let go, a selected one's frames, the capture |
-| `tests/models/sound_test.c` (6 tests) | the sound path against its contract (xz-linux's `ssi-model.md`): the three drivers' probes leaving the unit's values; playback on both links with the first burst landed before the driver's look, the unit's register readings at every frame, the words out in order and a period's descriptor written before its interrupt bit; a late guest stalling a channel and restarting it; a held clock and a port pointed away moving nothing; capture beside playback; stop; what is refused. The core only: not on the machine yet |
+| `tests/models/sound_test.c` (6 tests) | the sound path against its contract (xz-linux's `ssi-model.md`): the three drivers' probes leaving the unit's values; playback on both links with the first burst landed before the driver's look, the unit's register readings at every frame, the words out in order and a period's descriptor written before its interrupt bit; a late guest stalling a channel and restarting it; a held clock and a port pointed away moving nothing; capture beside playback; stop; what is refused |
 | `tests/models/pwm_test.c` (5 tests) | the loader's backlight read back by the kernel, the kernel's own level, the software reset, the FIFO and the counter as the kernel looks at them, what is no register |
+| `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
 | `tests/models/rtl8309_test.c` (6 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board |
 
 Each test was also run against the model with one deliberate fault at a time (79 faults

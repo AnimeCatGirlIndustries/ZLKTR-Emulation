@@ -37,3 +37,4 @@ run mcu_frames mcu_frames
 run ipu ipu
 run pwm pwm
 run sound sound
+run usb_midi usb_midi

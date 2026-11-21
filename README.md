@@ -73,6 +73,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
+| a USB MIDI device in the USB-A port: plugged and pulled while the machine runs, its MIDI wire a socket the caller names (raw MIDI bytes both ways); its counters (`count-to-host`, `count-from-host`, `count-stray`, `count-undefined`, `count-broken`, `count-reserved`, `count-no-cable`, `dropped`), read | `chardev-add` (a socket), then `device_add` with `driver` `xdj-xz-usb-midi`, `bus` `usb-bus.1`, `chardev` and an `id`; `device_del`; `qom-get` on `/machine/peripheral/ID` |
 | SRC's GPR10 keeps its value over a guest reset | the machine |
 
 ## The build's files

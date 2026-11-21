@@ -57,6 +57,10 @@
 /* the SoC's first pulse-width modulator, PWM1: the panel's backlight (pwm_dev.c around
  * pwm.c) */
 #define TYPE_XZ_PWM "xdj-xz-pwm"
+/* a class-compliant USB MIDI device for the USB-A port, no part of the board: plugged over
+ * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
+ * MIDI wire */
+#define TYPE_XZ_USB_MIDI "xdj-xz-usb-midi"
 /* the SoC's general-purpose registers in the pad controller (IOMUXC GPR0 to GPR13): held
  * as written. GPR2 has the LVDS bridge's channel modes, which a kernel reads to tell a
  * display a loader left running */

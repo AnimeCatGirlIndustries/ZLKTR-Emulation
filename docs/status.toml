@@ -379,8 +379,8 @@ estimate = 1
 
 [[task]]
 id = "emulator.usb-midi"
-title = "A class-compliant USB MIDI device on the USB-A port, its two endpoints joined to a socket in the run directory (xzii's timing plan, MIDI clock in)"
-state = "todo"
+title = "A class-compliant USB MIDI device on the USB-A port, its two endpoints joined to a socket the caller names (xzii's timing plan, MIDI clock in)"
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 2
