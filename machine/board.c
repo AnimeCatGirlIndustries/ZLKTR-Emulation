@@ -298,9 +298,10 @@ static void xz_init(MachineState *machine)
 
     /* the touch controller on I2C3; its pen line is GPIO4_IO14, low while touched */
     {
-        I2CSlave *touch = i2c_slave_create_simple(s->i2c[2].bus, TYPE_XZ_TSC2007, 0x48);
+        I2CSlave *touch = i2c_slave_new(TYPE_XZ_TSC2007, 0x48);
 
         object_property_add_child(OBJECT(machine), "tsc2007", OBJECT(touch));
+        i2c_slave_realize_and_unref(touch, s->i2c[2].bus, &error_fatal);
         qdev_connect_gpio_out_named(DEVICE(touch), "penirq", 0,
             qdev_get_gpio_in(DEVICE(&s->gpio[3]), 14));
     }
