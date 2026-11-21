@@ -534,9 +534,14 @@ static void stop_and_what_is_refused(void)
     sound_sdma_write(&s, SDMA_H_START, 1);
     CHECK(s.count[SOUND_COUNT_REFUSED] == 2 && s.count[SOUND_COUNT_CONTEXTS] == 1);
     /* what is no register */
-    CHECK(sound_ssi_read(&s, 0, 0x50) == 0 && sound_sdma_read(&s, 0x040) == 0 && sound_audmux_read(&s, 7 * 8) == 0);
-    sound_ssi_write(&s, 0, 0x50, 1);
+    CHECK(sound_ssi_read(&s, 0, 0x60) == 0 && sound_sdma_read(&s, 0x040) == 0 && sound_audmux_read(&s, 7 * 8) == 0);
+    sound_ssi_write(&s, 0, 0x60, 1);
     CHECK(s.count[SOUND_COUNT_NO_REGISTER] == 4);
+    /* the SSI's registers no driver uses (the second FIFO's, the AC97 ones) are registers
+     * all the same: the kernel's debug view reads them; zero, and not counted */
+    CHECK(sound_ssi_read(&s, 0, 0x04) == 0 && sound_ssi_read(&s, 1, 0x38) == 0 && sound_ssi_read(&s, 1, 0x50) == 0);
+    sound_ssi_write(&s, 0, 0x04, 5);
+    CHECK(sound_ssi_read(&s, 0, 0x04) == 0 && s.count[SOUND_COUNT_NO_REGISTER] == 4);
     /* a reset of the machine: the probe-time values again */
     sound_reset(&s);
     CHECK(sound_ssi_read(&s, 0, SSI_SIER) == 0x3003 && sound_sdma_read(&s, SDMA_H_DSPOVR) == 0xffffffff);

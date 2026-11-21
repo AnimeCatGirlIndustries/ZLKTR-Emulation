@@ -101,6 +101,27 @@ static uint32_t ssi_pop(uint32_t *fifo, uint32_t *count)
     return word;
 }
 
+/* The SSI's registers the driver never touches: the second FIFO's and the AC97 ones. They
+ * are registers of the part, so a reader of the whole block (the kernel's debug view of it)
+ * is no stray access: they read zero and take nothing. */
+static bool ssi_is_unused_register(uint32_t offset)
+{
+    switch (offset & ~3u) {
+    case 0x04: /* STX1 */
+    case 0x0c: /* SRX1 */
+    case 0x38: /* SACNT */
+    case 0x3c: /* SACADD */
+    case 0x40: /* SACDAT */
+    case 0x44: /* SATAG */
+    case 0x50: /* SACCST */
+    case 0x54: /* SACCEN */
+    case 0x58: /* SACCDIS */
+        return true;
+    default:
+        return false;
+    }
+}
+
 uint32_t sound_ssi_read(Sound *s, unsigned n, uint32_t offset)
 {
     Ssi *ssi = &s->ssi[n];
@@ -145,7 +166,9 @@ uint32_t sound_ssi_read(Sound *s, unsigned n, uint32_t offset)
     case SSI_SRMSK:
         return ssi->srmsk;
     default:
-        s->count[SOUND_COUNT_NO_REGISTER]++;
+        if (!ssi_is_unused_register(offset)) {
+            s->count[SOUND_COUNT_NO_REGISTER]++;
+        }
         return 0;
     }
 }
@@ -217,7 +240,9 @@ void sound_ssi_write(Sound *s, unsigned n, uint32_t offset, uint32_t value)
         ssi->srmsk = value;
         break;
     default:
-        s->count[SOUND_COUNT_NO_REGISTER]++;
+        if (!ssi_is_unused_register(offset)) {
+            s->count[SOUND_COUNT_NO_REGISTER]++;
+        }
         return;
     }
     /* S2, S3: a request that the write makes is served before the next read */
