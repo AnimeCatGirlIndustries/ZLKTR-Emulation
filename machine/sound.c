@@ -195,6 +195,11 @@ void sound_ssi_write(Sound *s, unsigned n, uint32_t offset, uint32_t value)
         ssi->scr = value;
         if (tx != tx_now) {
             ssi->tx_since = s->clock;
+            if (!tx_now) {
+                /* a transmitter that is off sends nothing: the link idles at zero, and that
+                 * is what the far end mixes into the record input, not its last frame */
+                ssi->sent[0] = ssi->sent[1] = 0;
+            }
             sound_heard(s, tx_now ? SOUND_HEARD_TX_ON : SOUND_HEARD_TX_OFF, n, 0, 0, 0);
         }
         if (rx != rx_now) {
@@ -610,6 +615,10 @@ void sound_frames(Sound *s, uint32_t frames)
             if (clocked != s->clocked[n]) {
                 s->clocked[n] = clocked;
                 s->ssi[n].clock_since = s->clock;
+                if (!clocked) {
+                    /* a link whose clock stands carries nothing */
+                    s->ssi[n].sent[0] = s->ssi[n].sent[1] = 0;
+                }
                 sound_heard(s, clocked ? SOUND_HEARD_CLOCK_ON : SOUND_HEARD_CLOCK_OFF, n, 0, 0, 0);
             }
             if (clocked) {

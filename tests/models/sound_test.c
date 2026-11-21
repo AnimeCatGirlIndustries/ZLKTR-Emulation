@@ -483,31 +483,35 @@ static void capture_beside_playback(void)
     CHECK(peek(AUDIO + 0x10000 * 4 + PERIOD - 4) == 51 * 2 + PERIOD / 4 - 1);
     CHECK((peek(BDS + 0x100 * 4) & (SDMA_BD_DONE | 0xffff)) == PERIOD);
     CHECK(s.count[SOUND_COUNT_OVERRUNS] > 0);   /* nobody took its second lap: it stalled */
-    /* the record link's own words: each deck's last frame at half, summed, 24 bits */
+    /* the record link's own words: each deck's frame at half, summed, 24 bits. The two
+     * transmitters are stopped behind the driver's back here so that the frames set by hand
+     * are the ones on the links when the record input's next frame is made */
     s.record_ramp = false;
+    s.ssi[0].scr = 0x1059;
+    s.ssi[1].scr &= ~SSI_SCR_TE;
     s.ssi[0].sent[0] = 0x400000;        /* a half of full scale, positive */
     s.ssi[1].sent[0] = 0xc00000;        /* the same, negative */
     s.ssi[0].sent[1] = 0xfffffe;        /* minus two */
     s.ssi[1].sent[1] = 0xfffffc;        /* minus four */
     sound_ssi_write(&s, 1, SSI_SOR, SSI_SOR_RX_CLR);
-    s.held[0] = true;                   /* deck 1's link stands, so its last frame stays */
-    {
-        uint32_t deck2_left, deck2_right;
-
-        sound_frames(&s, 1);
-        deck2_left = s.ssi[1].sent[0];
-        deck2_right = s.ssi[1].sent[1];
-        sound_ssi_write(&s, 1, SSI_SOR, SSI_SOR_RX_CLR);
-        s.ssi[1].sent[0] = 0xc00000;
-        s.ssi[1].sent[1] = 0xfffffc;
-        (void)deck2_left;
-        (void)deck2_right;
-    }
-    s.ssi[1].scr &= ~SSI_SCR_TE;        /* deck 2 sends nothing new either */
     sound_frames(&s, 1);
     CHECK(s.ssi[1].rx_count == 2 && s.ssi[1].rx[0] == 0 && s.ssi[1].rx[1] == 0xfffffd);
     s.ssi[1].scr |= SSI_SCR_TE;
+    /* a link whose transmitter is switched off, or whose clock stands, gives the record
+     * input nothing: not its last frame standing as a level */
+    s.ssi[0].sent[0] = 0x400000;
+    s.ssi[0].sent[1] = 0x200000;
+    s.ssi[0].scr = 0x105b;
+    sound_ssi_write(&s, 0, SSI_SCR, 0x1059);
+    CHECK(s.ssi[0].sent[0] == 0 && s.ssi[0].sent[1] == 0);
+    sound_frames(&s, 1);                /* deck 1's clock reaches it again */
+    s.ssi[0].sent[0] = 0x400000;
+    s.held[0] = true;
+    sound_frames(&s, 1);
+    CHECK(s.ssi[0].sent[0] == 0);
     s.held[0] = false;
+    sound_frames(&s, 1);
+    sound_ssi_write(&s, 1, SSI_SOR, SSI_SOR_RX_CLR);
     /* stop of one direction beside the other: the playback goes on */
     sound_ssi_write(&s, 1, SSI_SCR, 0x105b);
     sound_ssi_write(&s, 1, SSI_SRCR, 0x20d);
