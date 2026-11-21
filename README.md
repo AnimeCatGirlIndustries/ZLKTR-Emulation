@@ -69,6 +69,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | guest memory and registers, read | `human-monitor-command` with `xp` |
 | the image processing unit: whether a display scans out (`scanning`), `conf`, `cha-en` and its counters, read | `qom-get` on `/machine/ipu1` |
 | the picture the image processing unit scans out, as a PPM: a machine has this display from the first time its guest starts one | `screendump` with `device` `ipu1` |
+| the touch on the panel: `touch`, read and set: `"X Y OHMS"` presses or moves (the controller's raw values, 0 to 4095 each, X high at the left; the touch's resistance, lower is harder), `"up"` releases; its counters, read | `qom-get`, `qom-set` on `/machine/tsc2007` |
 | the backlight: `enabled` and `duty-permille` (its level in thousandths), read | `qom-get` on `/machine/pwm1` |
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |

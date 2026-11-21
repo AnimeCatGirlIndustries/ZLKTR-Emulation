@@ -38,3 +38,4 @@ run ipu ipu
 run pwm pwm
 run sound sound
 run usb_midi usb_midi
+run tsc2007 tsc2007

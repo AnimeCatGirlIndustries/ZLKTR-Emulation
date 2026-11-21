@@ -74,7 +74,7 @@ a path counts as exercised only at **documents** or above, and whatever is below
 | NAND, Macronix MX30LF2G18AC | the GPMI bus | ours: the chip's bus behaviour over a file of raw pages, with faults on demand | unit | the ONFI parameter page is the datasheet's, not read from the unit; busy times are the datasheet's or zero; the block-protection pin's level is assumed | `kernel.schematic-sheets` for the pin |
 | PMIC, PF0100 | I2C2, and an interrupt line | ours: a register file that identifies itself, the interrupt idle | documents | rails read as zero and switch nothing; no interrupt events. The unit's whole register map is saved | `emulator.pmic-values` |
 | Authentication IC, H337S3959 | I2C2 and a reset line | nothing at its address | unused | our software has no use for it; its address is unread | |
-| Touch controller, TSC2007 | I2C3 at 0x48, an interrupt line | a virtio tablet | stand-in | another driver: no pressure, no pen-down interrupt, no resistive behaviour | `emulator.touch` |
+| Touch controller, TSC2007 | I2C3 at 0x48, the pen line on GPIO4_IO14 | ours: the chip's command byte, conversions and pen line, and the panel as two resistive plates touched at a point a test gives (`machine/tsc2007.c`) | documents | the Y plate's resistance, what X and Y read untouched, and the pen line's level while a command has it disabled are assumed; no noise, no settling, no chatter at a light touch; temperature and the auxiliary input convert to zero. What resistance a finger gives is not known from the unit. Until xz-linux turns the node on in the emulator's tree, a kernel there still has the virtio tablet beside it | `emulator.touch` |
 | LVDS receiver BU90R104 and the 800x480 panel | the LVDS pairs; the panel's timing is in the tree | nothing: the picture is taken at the image processing unit | absent | the bridge's and the panel's own behaviour (a wrong lane mapping or timing would still show a picture here) | `emulator.display` |
 | Backlight driver and its enable line | PWM1, one GPIO | off | absent | | `emulator.backlight` |
 | Mixer DSP, D810 | two I2S links on which it drives both clocks, 44.1 kHz | the loopback card | stand-in | no clock master, no sample rate of its own, no record input with content | `emulator.audio` |
@@ -110,9 +110,9 @@ Counted over the rows above that our software uses (those not **beyond** or **un
 | Level | Rows | Which |
 |---|---|---|
 | unit | 5 | the NAND controller path, the NAND chip, the 2D core, the boot ROM, the power controller's switch and last frame |
-| documents | 11 | the PMIC, the five microcontrollers' wire, fuses and thermal, power domains, the memory controller, the 3D core, the vector core, the Ethernet switch's registers, the backlight's PWM, the sound path, the image processing unit |
+| documents | 12 | the PMIC, the five microcontrollers' wire, fuses and thermal, power domains, the memory controller, the 3D core, the vector core, the Ethernet switch's registers, the backlight's PWM, the sound path, the image processing unit, the touch controller |
 | QEMU | 11 | the CPU and its companions, memory, the console, GPIO, the SPI and I2C controllers, the Ethernet controller, the USB host controller, the watchdog, the over-current lines, the reset controller |
-| stand-in | 2 | touch, the DSP |
+| stand-in | 1 | the DSP |
 | absent | 7 | the LVDS receiver and panel, the backlight's driver chip, the USB device port, the USB-A hub, the controls, the lights, the jog displays |
 
 ## Gaps

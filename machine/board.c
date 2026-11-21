@@ -7,6 +7,7 @@
  * puts it on its bus, and connects its lines. On top of the SoC (the same one `sabrelite`
  * uses):
  *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
+ *   - the touch controller on I2C3 at 0x48 (tsc2007_dev.c);
  *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
  *     line on the SoC's GPIO (mcu.c);
  *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
@@ -292,6 +293,15 @@ static void xz_init(MachineState *machine)
 
         qdev_connect_gpio_out_named(DEVICE(pmic), "int-b", 0,
             qdev_get_gpio_in(DEVICE(&s->gpio[6]), 13));
+    }
+
+    /* the touch controller on I2C3; its pen line is GPIO4_IO14, low while touched */
+    {
+        I2CSlave *touch = i2c_slave_create_simple(s->i2c[2].bus, TYPE_XZ_TSC2007, 0x48);
+
+        object_property_add_child(OBJECT(machine), "tsc2007", OBJECT(touch));
+        qdev_connect_gpio_out_named(DEVICE(touch), "penirq", 0,
+            qdev_get_gpio_in(DEVICE(&s->gpio[3]), 14));
     }
 
     /* the panel microcontrollers */

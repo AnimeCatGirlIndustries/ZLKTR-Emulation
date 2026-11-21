@@ -57,6 +57,10 @@
 /* the SoC's first pulse-width modulator, PWM1: the panel's backlight (pwm_dev.c around
  * pwm.c) */
 #define TYPE_XZ_PWM "xdj-xz-pwm"
+/* the deck's touch controller, a TSC2007 on I2C3 at 0x48, with its resistive panel
+ * (tsc2007_dev.c around tsc2007.c). Output line "penirq": low while touched. Property
+ * "touch": the touch, set by a test */
+#define TYPE_XZ_TSC2007 "xdj-xz-tsc2007"
 /* a class-compliant USB MIDI device for the USB-A port, no part of the board: plugged over
  * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
  * MIDI wire */

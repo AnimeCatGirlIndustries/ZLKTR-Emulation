@@ -227,8 +227,8 @@ estimate = 1
 
 [[task]]
 id = "emulator.touch"
-title = "The touch controller on I2C, driven from the host's pointer"
-state = "todo"
+title = "The touch controller on I2C3 with its panel, a touch given over the monitor (point and resistance); the emulator's tree turning its node on is xz-linux's"
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 2
