@@ -4,9 +4,12 @@
  * board and is made here, not taken from a product: its descriptors are those of the USB
  * Device Class Definition for MIDI Devices 1.0, appendix B (one MIDI in and one MIDI out,
  * two bulk endpoints), which a kernel's class driver binds with no knowledge of the device.
- * It is a high-speed device, where most such devices are full speed: the machine's host
- * port has no hub behind it as the deck's has (docs/spec/parity.md), and QEMU's port takes
- * a high-speed device alone.
+ * To the guest it is a full-speed device, as most such devices are, with a full-speed
+ * device's 64-byte packets. To QEMU it calls itself a high-speed one (its descriptors are
+ * given as `.high`): the machine's host port has no hub behind it as the deck's has
+ * (docs/spec/parity.md), QEMU's port refuses a device that says full speed, and shows the
+ * guest whatever it takes as full speed (measured: the kernel's "new full-speed USB
+ * device", and its correction of a 512-byte packet to 64).
  *
  * The caller plugs it into the host port while the machine runs, as it does a stick
  * (device_add xdj-xz-usb-midi, bus usb-bus.1, chardev a socket of its own). The socket is
@@ -43,8 +46,8 @@ enum {
     /* events waiting for the host, in bytes; bytes waiting for the peer */
     XZ_USB_MIDI_INBOX = 4096,
     XZ_USB_MIDI_OUTBOX = 65536,
-    /* the bulk endpoints' packet at high speed */
-    XZ_USB_MIDI_PACKET = 512,
+    /* the bulk endpoints' packet at full speed */
+    XZ_USB_MIDI_PACKET = 64,
 };
 
 struct XzUsbMidiState {

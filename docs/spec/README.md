@@ -142,7 +142,8 @@ writes to the socket reach the guest as the device's MIDI input, and what the gu
 comes out of the socket, raw MIDI both ways. It is no part of the deck and stands for no
 product: its descriptors are the class definition's own example (one input, one output, two
 bulk endpoints), so the kernel's class driver binds it knowing nothing of it. The device is
-plugged whether or not a peer is connected. A peer is never waited for: what the guest sends
+plugged whether or not a peer is connected. The port takes one device: a stick or this, not
+both, until the board's hub is modelled. A peer is never waited for: what the guest sends
 queues for it, and past the queue is dropped and counted; what a peer sends waits for the
 guest to take it.
 
