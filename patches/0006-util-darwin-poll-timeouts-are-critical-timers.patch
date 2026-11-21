@@ -1,0 +1,73 @@
+Subject: [PATCH] util/qemu-timer: on macOS a poll's timeout is a critical kqueue timer
+
+macOS has no ppoll, so qemu_poll_ns() waits by g_poll() with the timeout
+rounded to milliseconds, and the system is free to put the wake-up off. For a
+process run at a lowered quality of service (a build host's background
+sessions) it does, by tens of milliseconds: measured, a 5 ms select() or plain
+kqueue timer woke a median of 25 to 37 ms late, 40 ms at worst, on a host with
+idle processors; a kqueue timer with NOTE_CRITICAL woke 0.05 ms late. Every
+QEMU timer is run from such a wait, so every guest timer interrupt and every
+device model's timer was late by as much whenever nothing else woke the loop.
+
+The timeout is now a one-shot NOTE_CRITICAL timer on a per-thread kqueue,
+polled together with the caller's descriptors.
+
+--- a/util/qemu-timer.c
++++ b/util/qemu-timer.c
+@@ -23,6 +23,9 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#ifdef CONFIG_DARWIN
++#include <sys/event.h>
++#endif
+ #include "qemu/main-loop.h"
+ #include "qemu/timer.h"
+ #include "qemu/lockable.h"
+@@ -341,6 +344,46 @@
+         ts.tv_nsec = timeout % 1000000000LL;
+         return ppoll((struct pollfd *)fds, nfds, &ts, NULL);
+     }
++#elif defined(CONFIG_DARWIN)
++    /*
++     * macOS puts a timed wait off, by tens of milliseconds for a process it
++     * runs at a lowered quality of service; a kqueue timer marked critical
++     * it does not. So the timeout is such a timer, on a kqueue polled with
++     * the caller's descriptors, to the nanosecond.
++     */
++    static __thread int kq = -1;
++    struct timespec now = { 0, 0 };
++    struct kevent ev;
++    GPollFD *all;
++    int ret;
++
++    if (timeout <= 0) {
++        return g_poll(fds, nfds, timeout < 0 ? -1 : 0);
++    }
++    if (kq < 0) {
++        kq = kqueue();
++    }
++    EV_SET(&ev, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS | NOTE_CRITICAL,
++           timeout, NULL);
++    if (kq < 0 || kevent(kq, &ev, 1, NULL, 0, &now) < 0) {
++        return g_poll(fds, nfds, qemu_timeout_ns_to_ms(timeout));
++    }
++    all = g_newa(GPollFD, nfds + 1);
++    memcpy(all, fds, nfds * sizeof(GPollFD));
++    all[nfds].fd = kq;
++    all[nfds].events = G_IO_IN;
++    all[nfds].revents = 0;
++    ret = g_poll(all, nfds + 1, -1);
++    memcpy(fds, all, nfds * sizeof(GPollFD));
++    if (ret > 0 && all[nfds].revents) {
++        /* the timer fired: taken off the queue, and not one of the caller's */
++        kevent(kq, NULL, 0, &ev, 1, &now);
++        ret--;
++    } else {
++        EV_SET(&ev, 1, EVFILT_TIMER, EV_DELETE, 0, 0, NULL);
++        kevent(kq, &ev, 1, NULL, 0, &now);
++    }
++    return ret;
+ #else
+     return g_poll(fds, nfds, qemu_timeout_ns_to_ms(timeout));
+ #endif
