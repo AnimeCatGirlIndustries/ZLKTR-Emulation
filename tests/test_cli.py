@@ -85,8 +85,9 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     machine = launch.boot_rom(run, rom, nand, deck=True)
     monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
     a = machine.argv()
-    # the stand-ins are the input devices: the display is the SoC's own unit's
-    assert "virtio-tablet-device" in a and not any(part.startswith("virtio-gpu-device") for part in a)
+    # no stand-in for touch or the display: both are the machine's own
+    assert "virtio-rng-device" in a
+    assert not any(part.startswith(("virtio-tablet", "virtio-keyboard", "virtio-gpu")) for part in a)
     assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
     assert f"socket,id=sound,path={run / 'sound'},server=on,wait=off" in a
 

@@ -23,10 +23,10 @@ processors, the board's Ethernet. Nothing is placed in memory for the guest.
 | `direct` | the ROM and the loader: QEMU places a kernel, a tree and a root and starts the kernel | xzii's check of the deck's program starts this way; it moves to `boot` through xz-uboot's `xzboot boot`, and `direct` goes then (`emulator.one-start`) |
 
 What a start attaches also differs, and is to become one thing: `boot` puts the network on
-the board's own Ethernet controller and gives the input stand-ins and the microcontroller
+the board's own Ethernet controller and gives the entropy stand-in and the microcontroller
 sockets only with `--deck`; `direct` always gives them and puts the network on a virtio card
-the board does not have. Neither has a display stand-in any more: the display is the SoC's
-own unit's.
+the board does not have. Neither has a stand-in for the display or for touch: the display is the SoC's own unit's
+and touch the board's own controller.
 
 ## Interfaces
 
@@ -70,7 +70,7 @@ It is QEMU's i.MX6 Quad SoC model with the XZ main board's wiring:
 | The touch controller, a TSC2007 on I2C3 at `0x48`, with its panel (`tsc2007.c`) | the chip's command byte: a measurement converts when written and is read as twelve bits in two bytes or eight in one; X and Y as the test gives them, Z1 and Z2 from the plates (the X plate 4005 ohms, the unit's) and the touch's resistance, so the kernel's driver computes that resistance back; the pen line, GPIO4_IO14, low while touched and the last command left it enabled. Property `touch` of `/machine/tsc2007`: `"X Y OHMS"` in the controller's raw values, or `"up"`; `count-<name>` | the Y plate's resistance, the readings with nothing touching and the pen line while disabled are assumed; no noise or settling; temperature and the auxiliary input convert to zero and are counted |
 | The sound path: SSI1 and SSI2 (`0x02028000`, `0x0202c000`), the audio mux (`0x021d8000`), SDMA (`0x020ec000`, interrupt 2) | as the kernel's three drivers use them, to their contract (xz-linux, `xz/docs/audio/notes/ssi-model.md`): the SSIs' control registers held from the unit's probe-time values, FIFO 0 of each direction fifteen deep with its counts live, the request to SDMA while enabled with room for (or holding) eight words; the audio mux's ports held, and routing each SSI to its link; SDMA's registers, a channel's context loaded through channel 0 inside the write, a burst of 32 bytes a request between the current descriptor's buffer and the FIFO, a descriptor's word written before its interrupt bit, a channel stopping on a descriptor it does not own. The far end, the mixer DSP's two links: one clock of 44,100.4 frames a second of guest time (`rate-millihertz`), counted at every look and by a timer set to the frame an SSI next asks at; the record input is the decks' mix, each at half. For a test, `/machine/sound`: `clock-1`, `clock-2` hold and release a link's clock, `capture` sends everything the far end sees to the run directory's `sound` socket in records of 20 bytes (the frame on the one clock, 64 bits; kind; link; flags, 16 bits; two words: a frame sent with a flag for a missing word, a frame of the record input, a transmitter or receiver starting or stopping, a clock stopping or returning, records dropped), `frames`, `count-<name>` | SDMA's processor and every script but the two; the SSI's interrupt line (it never rises, as on the unit) and its status flags beyond underrun and overrun; the second FIFOs; a rate of the SoC's own (the SSI is clocked from outside). The transmit watermark's comparison (room for eight words) is the unit's, measured; assumed: one request one burst, `SSIEN` off leaving the FIFOs |
 | The machine's resets | `resets` of `/machine`: 1 once started, one more for every reset after | |
-| Input, network, entropy | eight virtio-mmio transports at `0x02300000`, 0x200 apart, on shared peripheral interrupts 100 to 103, 110, 111, 115, 116 | the IPU and LVDS, the vector graphics core, the SSIs and the audio mux, SDMA |
+| Network, entropy | eight virtio-mmio transports at `0x02300000`, 0x200 apart, on shared peripheral interrupts 100 to 103, 110, 111, 115, 116 | the IPU and LVDS, the vector graphics core, the SSIs and the audio mux, SDMA |
 
 Each graphics core's stand-in counts what it does in read-only QOM properties of
 `/machine/gpu2d` and `/machine/gpu3d`: `draws` (`DRAW_2D` commands on the 2D core,
@@ -298,7 +298,7 @@ them to mean; that the real core means the same is settled on a deck.
 | One machine, the board's | the stack on the deck talks to the board's buses through the board's drivers; a generic virtual machine tests the program against stand-ins that the deck does not have |
 | The board model is a QEMU source file built from a release, not a patch to an installed QEMU | QEMU has no plug-in interface for boards or bus devices |
 | The gated bus devices are byte pipes, and the polled ones hold only a reply the test sets: none is a model of a microcontroller's firmware | the frame formats are mostly unknown; the far end of the socket can be a script today and a replay of captured traffic later, with no change to the model |
-| virtio transports for input and the directly started kernel's network | the emulator's device tree still gives a kernel a virtio tablet for touch until xz-linux turns the touch controller's node on (the machine has the controller, `tsc2007.c`), and a kernel placed by QEMU has no loader to bring the board's Ethernet up for SSH. They are declared only in the emulator's device tree. The display, NAND and sound each had a stand-in of this kind until the machine got its own model of the block; each went in the change that moved its callers |
+| virtio transports for entropy and the directly started kernel's network | a kernel placed by QEMU has no loader to bring the board's Ethernet up for SSH. They are declared only in the emulator's device tree. The display, NAND, sound and touch each had a stand-in of this kind until the machine got its own model of the block; each went in the change that moved its callers |
 | The 2D core is a stand-in in the machine, bound by the real driver, and it executes the streams | the program draws with the 2D core and nothing else, so without one it does not start; behind the real driver the submit path, the relocations and the MMU are exercised as on the deck; executing the streams makes the picture the evidence, and refusing what it does not know keeps a wrong stream from passing |
 
 ## Gaps
@@ -306,7 +306,7 @@ them to mean; that the real core means the same is settled on a deck.
 | Gap | Task |
 |---|---|
 | Two ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | `emulator.one-start` |
-| A kernel on the machine runs on the emulator's variant of the device tree: the deck's with the blocks that have no model yet turned off (the touch controller, the USB-A hub, the vector core, the VPU, the second image processing unit; the sound card until its key lands) and virtio stand-ins for input | `emulator.release-pair` |
+| A kernel on the machine runs on the emulator's variant of the device tree: the deck's with the blocks that have no model yet turned off (the USB-A hub, the vector core, the VPU, the second image processing unit; the sound card until its key lands) and virtio stand-ins for entropy and `direct`'s network | `emulator.release-pair` |
 | The sockets behind the buses are driven by fixed test frames; nothing behaves like a microcontroller. Real frames from the unit, both directions, all five links, are in xzii's capture archive and panel protocol reference: the scripted far end is to answer with those | `emulator.mcu-scripted`, `emulator.mcu-models` |
 | The stick's port is full speed with no hub, where the deck's is high speed behind the board's hub | `emulator.usb-port` |
 | Every other difference between the machine and the board | [parity with the board](parity.md) |

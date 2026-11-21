@@ -109,7 +109,7 @@ def main(argv=None):
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
             s.add_argument("--uart", action="store_true", help="the serial port as the socket DIR/uart, to type at the prompts; console.log still has all of it")
-            s.add_argument("--deck", action="store_true", help="the input stand-ins and the microcontroller sockets in DIR, as direct gives")
+            s.add_argument("--deck", action="store_true", help="the entropy stand-in and the microcontroller sockets in DIR, as direct gives")
     st = sub.add_parser("stop")
     st.add_argument("--run", type=Path, required=True)
     a = p.parse_args(argv)

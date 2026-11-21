@@ -75,9 +75,9 @@ class Launch:
             # machine then stops, as a unit that is off, until it is reset and continued
             a += ["-no-shutdown"]
         if self.deck_devices:
-            # input and entropy stand-ins; the display is the SoC's own unit's (machine/ipu.c)
-            a += ["-device", "virtio-tablet-device",
-                  "-device", "virtio-keyboard-device", "-device", "virtio-rng-device"]
+            # an entropy stand-in; touch is the board's own controller (machine/tsc2007.c)
+            # and the display the SoC's own unit's (machine/ipu.c)
+            a += ["-device", "virtio-rng-device"]
         if self.tftp is not None:
             forward = f",hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22" if self.ssh_port is not None else ""
             # isolated: the guest reaches nothing beyond the user-mode network; SSH still comes in
@@ -122,7 +122,7 @@ def require(*paths):
 
 def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None):
     """A kernel, its tree and its root placed by QEMU, on the deck's machine: four CPUs as on a
-    deck, the input stand-ins, SSH on `port`, QMP, a socket per microcontroller and
+    deck, an entropy stand-in, SSH on `port`, QMP, a socket per microcontroller and
     the NAND chip's cells (`nand`), all in `run`. No -append: the kernel starts on the tree's
     own /chosen/bootargs, as on the unit."""
     run = Path(run)
@@ -142,7 +142,7 @@ def boot_rom(run, rom, nand_image, gdb=None, halted=False, tftp=None, bootfile=N
     run = Path(run)
     require(QEMU, rom, nand_image)
     # no entry is given: a processor out of reset starts at the reset vector, which is the ROM
-    # four CPUs, as on a deck; with `deck`, the input stand-ins and the
+    # four CPUs, as on a deck; with `deck`, the entropy stand-in and the
     # microcontroller sockets, as `direct` gives
     return Launch(deck_devices=deck, mcu_dir=run if deck else None,
                   loads=[(Path(rom).resolve(), ROM_ADDRESS)], qmp=run / "qmp", gdb=gdb,
