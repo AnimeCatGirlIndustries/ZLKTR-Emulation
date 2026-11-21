@@ -21,8 +21,16 @@
  * raw Y from about 105 at the top to 4070 at the bottom.
  *
  * Assumed, and marked where used: the Y plate's resistance, which no reading of the driver
- * depends on; what X and Y read with nothing touching (the plates float: zero here); the
- * pen line high while the last command left it disabled. The temperature and auxiliary
+ * depends on; what X and Y read with nothing touching (the sampled plate floats: here it
+ * stays where the last touch left it); the pen line high while the last command left it
+ * disabled.
+ *
+ * Seen with the kernel's driver on the machine: a release that falls between the driver's
+ * look at the pen line and its four readings is read as Z1 zero, which the driver takes
+ * for no resistance at all and reports once as its greatest pressure, at whatever X and Y
+ * read, before the release. Z1 zero with the plates apart is the circuit; whether the
+ * unit's chip reads exactly zero there, and so whether a deck shows that report, is to
+ * measure. The temperature and auxiliary
  * inputs have no model: they convert to zero and are counted.
  *
  * Copyright (c) the xzii authors

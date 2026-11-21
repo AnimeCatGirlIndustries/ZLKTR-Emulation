@@ -56,11 +56,12 @@ static void convert(Tsc2007 *t)
 {
     switch (t->command >> 4) {
     case TSC2007_MEASURE_X:
-        /* assumed: zero with nothing touching */
-        t->value = t->touched ? t->x : 0;
+        /* assumed: with nothing touching, the plate the chip samples floats where the
+         * last touch left it; before any touch, zero */
+        t->value = t->x;
         break;
     case TSC2007_MEASURE_Y:
-        t->value = t->touched ? t->y : 0;
+        t->value = t->y;
         break;
     case TSC2007_MEASURE_Z1:
         t->value = pressure(t, false);

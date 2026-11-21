@@ -67,7 +67,7 @@ static void at_rest_the_line_is_high_and_the_plates_apart(void)
     CHECK(tsc2007_pen_line(&t));
     CHECK(transfer(READ_Z1) == 0 && transfer(READ_Z2) == TSC2007_MAX);
     CHECK(transfer(READ_X) == 0 && transfer(READ_Y) == 0);
-    /* which the driver reads as no touch */
+    /* which the driver's arithmetic gives no resistance */
     CHECK(drivers_resistance(0, 0, TSC2007_MAX) == 0);
     transfer(POWER_DOWN);
     CHECK(tsc2007_pen_line(&t));
@@ -133,6 +133,8 @@ static void a_release_raises_the_line(void)
     tsc2007_release(&t);
     CHECK(tsc2007_pen_line(&t));
     CHECK(transfer(READ_Z1) == 0 && transfer(READ_Z2) == TSC2007_MAX);
+    /* the point reads where the touch left it */
+    CHECK(transfer(READ_X) == 2000 && transfer(READ_Y) == 2000);
     /* a reset of the chip does not lift a finger */
     tsc2007_touch(&t, 2000, 2000, 500);
     tsc2007_reset(&t);
