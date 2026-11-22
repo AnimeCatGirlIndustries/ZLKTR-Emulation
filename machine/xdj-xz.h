@@ -65,6 +65,9 @@
  * lines "line": each high from the end of every reset */
 #define TYPE_XZ_PULLUP "xdj-xz-pullup"
 #define XZ_PULLUP_LINES 3
+/* two machines' Ethernet on one wire: a net filter on a machine's user network, its stream
+ * on a chardev joined to the other machine's (wire_dev.c around wire.c). Property "cut" */
+#define TYPE_XZ_WIRE "xdj-xz-wire"
 /* a class-compliant USB MIDI device for the USB-A port, no part of the board: plugged over
  * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
  * MIDI wire */

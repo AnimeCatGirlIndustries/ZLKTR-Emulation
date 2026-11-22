@@ -47,6 +47,11 @@ class Launch:
     nand_fault: str | None = None
     # the sound path's far end's rate, in millihertz: the unit's 44,100,400 when not given
     sound_rate: int | None = None
+    # two machines on one wire: the socket both name, and whether this one listens on it (the
+    # first started) or connects to it. The guest of the one that listens takes 10.0.2.15 from
+    # its own router, the other's 10.0.2.16: distinct, on one segment
+    wire: Path | None = None
+    wire_listens: bool = True
     # every frame on the machine's network, both ways, written to this file as a packet capture
     pcap: Path | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
@@ -80,14 +85,15 @@ class Launch:
             # an entropy stand-in; touch is the board's own controller (machine/tsc2007.c)
             # and the display the SoC's own unit's (machine/ipu.c)
             a += ["-device", "virtio-rng-device"]
+        dhcp = f",dhcpstart={self.guest_address()}" if self.wire is not None else ""
         if self.tftp is not None:
             forward = f",hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22" if self.ssh_port is not None else ""
             # isolated: the guest reaches nothing beyond the user-mode network; SSH still comes in
-            a += ["-nic", f"user,id=n0,restrict=on,tftp={self.tftp},bootfile={self.bootfile}{forward}"]
+            a += ["-nic", f"user,id=n0,restrict=on,tftp={self.tftp},bootfile={self.bootfile}{forward}{dhcp}"]
         elif self.ssh_port is None:
             a += ["-net", "none"]
         else:
-            a += ["-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22",
+            a += ["-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22{dhcp}",
                   "-device", "virtio-net-device,netdev=n0"]
             if not self.deck_devices:
                 a += ["-device", "virtio-rng-device"]
@@ -96,6 +102,13 @@ class Launch:
                 raise ValueError("a packet capture needs the machine's network")
             # QEMU's own dump of what crosses the network's one netdev, in pcap format
             a += ["-object", f"filter-dump,id=pcap,netdev=n0,file={self.pcap}"]
+        if self.wire is not None:
+            if self.tftp is None and self.ssh_port is None:
+                raise ValueError("a wire needs the machine's network")
+            # after the capture, so that it sees the frames that cross the wire too
+            end = "server=on,wait=off" if self.wire_listens else "server=off,reconnect-ms=1000"
+            a += ["-chardev", f"socket,id=wire-socket,path={self.wire},{end}",
+                  "-object", "xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket"]
         if self.qmp is not None:
             a += ["-qmp", f"unix:{self.qmp},server=on,wait=off"]
         if self.gdb is not None:
@@ -119,6 +132,23 @@ class Launch:
         for c in self.chardevs:
             a += ["-chardev", c]
         return a
+
+
+    def guest_address(self):
+        """The address the guest takes from its own router by DHCP."""
+        return "10.0.2.15" if self.wire is None or self.wire_listens else "10.0.2.16"
+
+
+def wire_listened(path):
+    """Whether another machine listens on the wire's socket now: then this one connects."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(str(path))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
 
 
 def require(*paths):

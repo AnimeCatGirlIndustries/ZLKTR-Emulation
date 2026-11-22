@@ -59,6 +59,8 @@ def record(run, machine, inputs, port, uart=None):
             "qemu_build": json.loads(BUILD_NOTE.read_text()) if BUILD_NOTE.is_file() else None,
             "ssh_port": port, "uart": str(uart) if uart else None,
             "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
+            "wire": {"socket": str(machine.wire), "end": "listens" if machine.wire_listens else "connects",
+                     "guest_address": machine.guest_address()} if getattr(machine, "wire", None) else None,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
             "inputs": {name: {"path": str(Path(p).resolve())} | ({} if name == "nand" else {"sha256": sha256(p)})
                        for name, p in inputs.items() if p is not None},
@@ -73,6 +75,17 @@ def start(run, machine, inputs, port, a, uart=None):
         record(Path(run), machine, inputs, port, uart)
     argv = machine.argv()
     os.execv(argv[0], argv)
+
+
+def wire(machine, path):
+    """The wire's socket and this machine's end of it: it connects if another listens."""
+    if path is None:
+        return
+    path = Path(path).resolve()
+    if len(str(path)) > 100:
+        sys.exit(f"--wire {path}: a socket's path must be under 100 bytes")
+    machine.wire = path
+    machine.wire_listens = not launch.wire_listened(path)
 
 
 def leased(parser):
@@ -93,6 +106,7 @@ def main(argv=None):
         s.add_argument("--nand", type=Path, required=True, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs")
         leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
+        s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16")
         s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
         s.add_argument("--sound-rate", type=int, metavar="MILLIHERTZ", help="the frame clock of the sound path's far end, the mixer DSP's (default: the unit's, 44100400): for a machine whose audio clock is to drift against its own time or another machine's")
         if name == "direct":
@@ -159,17 +173,19 @@ def main(argv=None):
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
         machine.sound_rate = a.sound_rate
         machine.pcap = a.run / "net.pcap" if a.pcap else None
+        wire(machine, a.wire)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
-        if a.pcap and not a.tftp:
-            sys.exit("--pcap: a machine started by boot has a network only with --tftp")
+        if (a.pcap or a.wire) and not a.tftp:
+            sys.exit("--pcap, --wire: a machine started by boot has a network only with --tftp")
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
         machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
         machine.nand_fault = a.fault
         machine.sound_rate = a.sound_rate
         machine.pcap = a.run / "net.pcap" if a.pcap else None
+        wire(machine, a.wire)
         uart = a.run / "uart" if a.uart else None
         if uart:
             launch.interactive_serial(machine, uart, a.run / "console.log")

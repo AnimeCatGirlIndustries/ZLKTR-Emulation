@@ -21,8 +21,8 @@ starts it. Projects use it by its command and its files only, never by importing
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
-| `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, an entropy stand-in, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--pcap` (both as for `boot`), `--wait SECONDS` |
-| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `direct` | a kernel, its tree and its root placed by QEMU: four CPUs, an entropy stand-in, SSH, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D --initrd I --nand N`, `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--pcap`, `--wire SOCKET` (all as for `boot`), `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
@@ -47,7 +47,7 @@ under a short path. A start writes:
 
 | File | What it is |
 |---|---|
-| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |
@@ -55,6 +55,17 @@ under a short path. A start writes:
 | `sound` | a socket for the sound path's far end, the mixer DSP's two links: once `capture` of `/machine/sound` is set, records of 20 bytes of what the links saw (docs/spec/README.md, the sound path) |
 | `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
 | `void.log` | with `boot`: every address the ROM touched that no model answers |
+
+## Two machines on one wire
+
+Two machines started with `--wire` and the same socket path (under 100 bytes) have their
+Ethernet on one segment. The first started listens on the socket, the second connects to it;
+a machine restarted takes the end that is free. Each keeps its own user network, its DHCP and
+its SSH forward, which serve only its own guest: the guest of the machine that listens takes
+10.0.2.15, the other's 10.0.2.16, and each reaches the other at that address (unicast,
+broadcast and multicast cross; the routers' own frames do not). `machine.json` records which
+end a machine took and its guest's address. The wire is cut and joined again over the monitor
+(`/objects/wire`, `cut`), with each machine's SSH untouched.
 
 ## Over the monitor
 
@@ -74,6 +85,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
+| the wire to the other machine (with `--wire`): `cut`, read and set (true: no frame crosses either way; each machine's own network and SSH go on); `sent`, `received`, `dropped`, `refused`, read | `qom-get`, `qom-set` on `/objects/wire` |
 | a USB MIDI device in the USB-A port (the port holds one device: not beside a stick): plugged and pulled while the machine runs, its MIDI wire a socket the caller names (raw MIDI bytes both ways); its counters (`count-to-host`, `count-from-host`, `count-stray`, `count-undefined`, `count-broken`, `count-reserved`, `count-no-cable`, `dropped`), read | `chardev-add` (a socket), then `device_add` with `driver` `xdj-xz-usb-midi`, `bus` `usb-bus.1`, `chardev` and an `id`; `device_del`; `qom-get` on `/machine/peripheral/ID` |
 | SRC's GPR10 keeps its value over a guest reset | the machine |
 

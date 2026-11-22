@@ -135,6 +135,22 @@ machine runs. The guest reaches it through the kernel's own ChipIdea, USB storag
 disk drivers; nothing is mounted for it by the machine. Reads are slowed through QEMU's block
 throttle. A pull is seen by the kernel as a USB disconnect.
 
+### Two machines on one wire
+
+The machine's network is QEMU's user network: a router of its own, with DHCP, for the one
+guest. Two machines started with the same `--wire` socket keep their routers and share one
+segment between the guests: a net filter on each machine's user network (`wire_dev.c` around
+`wire.c`) sends the guest's frames addressed to another station, and its broadcasts and
+multicasts, to the other machine over the socket, and gives the guest what arrives from it,
+never the router. Each router so serves only its own guest, and the two never answer each
+other's DHCP or ARP; the routers are told by the Ethernet addresses QEMU's user network gives
+them (52:55:...). The guests take distinct addresses from their routers (10.0.2.15 on the
+machine that listens on the socket, 10.0.2.16 on the one that connects) and reach each other
+directly. The wire is no part of a deck: it stands for the cable and switch between two decks.
+A frame the socket has no room for, or that finds no machine at the other end, is dropped
+and counted; a machine never waits for the other. `cut` stops every frame on the wire, both
+ways, and leaves each machine's own network as it was.
+
 ### A USB MIDI device
 
 A class-compliant USB MIDI device (`xdj-xz-usb-midi`) is plugged into the same port the same
@@ -275,6 +291,7 @@ sanitizer:
 | `tests/models/sound_test.c` (6 tests) | the sound path against its contract (xz-linux's `ssi-model.md`): the three drivers' probes leaving the unit's values; playback on both links with the first burst landed before the driver's look, the unit's register readings at every frame, the words out in order and a period's descriptor written before its interrupt bit; a late guest stalling a channel and restarting it; a held clock and a port pointed away moving nothing; capture beside playback; stop; what is refused |
 | `tests/models/tsc2007_test.c` (6 tests) | the touch controller as the kernel's driver reads it: at rest; a touch's four readings with the pen line off and the resistance the driver computes from them, at six points and resistances; a harder press and a move; a release; twelve and eight bits, and a read with no command; what has no model |
 | `tests/models/pwm_test.c` (5 tests) | the loader's backlight read back by the kernel, the kernel's own level, the software reset, the FIFO and the counter as the kernel looks at them, what is no register |
+| `tests/models/wire_test.c` (3 tests) | which of a guest's frames go to its router, to the other machine or to both; the stream's frames in one piece, a byte at a time and cut at many places; lengths that are no frame |
 | `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
 | `tests/models/rtl8309_test.c` (6 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board |
 

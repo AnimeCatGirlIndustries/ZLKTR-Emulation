@@ -2,8 +2,11 @@
 """xz-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -130,3 +133,56 @@ def test_a_packet_capture_is_asked_of_qemu_only_when_wanted(tmp_path, monkeypatc
     bare.pcap = run / "net.pcap"
     with pytest.raises(ValueError):
         bare.argv()
+
+
+def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, request):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio", "nand.img")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    # a socket's path is limited: the test's own directory is too deep for one
+    short = Path(tempfile.mkdtemp(prefix="xzw", dir="/tmp"))
+    request.addfinalizer(lambda: shutil.rmtree(short, ignore_errors=True))
+    sock = (short / "wire").resolve()
+
+    def machine(run):
+        m = launch.direct(tmp_path / run, 2222, files["zImage"], files["tree.dtb"], files["root.cpio"], files["nand.img"])
+        cli.wire(m, sock)
+        return m
+
+    # nothing listens yet: the first machine listens, and its guest is 10.0.2.15
+    first = machine("a")
+    a = first.argv()
+    assert first.wire_listens and first.guest_address() == "10.0.2.15"
+    assert f"socket,id=wire-socket,path={sock},server=on,wait=off" in a
+    assert "xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket" in a
+    assert any(part.startswith("user,id=n0,") and part.endswith(",dhcpstart=10.0.2.15") for part in a)
+    # the capture, when asked, comes before the wire, so that it sees what crosses it
+    first.pcap = tmp_path / "a" / "net.pcap"
+    a = first.argv()
+    assert a.index(next(p for p in a if p.startswith("filter-dump"))) < a.index("xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket")
+
+    # something listens: the second machine connects, and its guest is 10.0.2.16
+    import socket
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(sock))
+    listener.listen(1)
+    try:
+        second = machine("b")
+    finally:
+        listener.close()
+    b = second.argv()
+    assert not second.wire_listens and second.guest_address() == "10.0.2.16"
+    assert f"socket,id=wire-socket,path={sock},server=off,reconnect-ms=1000" in b
+    assert any(part.startswith("user,id=n0,") and part.endswith(",dhcpstart=10.0.2.16") for part in b)
+    cli.record(tmp_path / "b", second, {}, 2222)
+    assert json.loads((tmp_path / "b" / "machine.json").read_text())["wire"] == {
+        "socket": str(sock), "end": "connects", "guest_address": "10.0.2.16"}
+    # a machine without a wire has none in its command line or its record
+    plain = launch.direct(tmp_path / "c", 2222, files["zImage"], files["tree.dtb"], files["root.cpio"], files["nand.img"])
+    assert not any("wire-socket" in part or "xdj-xz-wire" in part or "dhcpstart" in part for part in plain.argv())
+    cli.record(tmp_path / "c", plain, {}, 2222)
+    assert json.loads((tmp_path / "c" / "machine.json").read_text())["wire"] is None

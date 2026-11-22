@@ -371,8 +371,8 @@ estimate = 2
 
 [[task]]
 id = "emulator.two-deck-wire"
-title = "Two machines on one wire: each machine's Ethernet controller on one segment over a socket both name, with one user network on it, the first machine's, which gives both their addresses by DHCP and forwards SSH to each; each deck's Ethernet address is its NAND image's, the caller's and a cut of the wire from a test (xzii's timing plan, Link between peers, its step 8; xzii's streaming plan, one deck playing from another over 9P, its steps N5 and N7)"
-state = "todo"
+title = "Two machines on one wire (--wire SOCKET): each keeps its own user network, DHCP and SSH forward, serving only its own guest; the guests share one segment and take 10.0.2.15 and 10.0.2.16; the wire is cut over the monitor with SSH untouched (xzii's timing plan, Link between peers, its step 8; xzii's streaming plan, one deck playing from another over 9P, its steps N5 and N7)"
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.one-start"]
 estimate = 1
