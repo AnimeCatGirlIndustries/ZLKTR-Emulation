@@ -40,3 +40,4 @@ run sound sound
 run usb_midi usb_midi
 run tsc2007 tsc2007
 run wire wire
+run mcu_check mcu_check

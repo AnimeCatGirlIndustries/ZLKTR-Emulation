@@ -15,6 +15,7 @@
 #include "hw/qdev-properties-system.h"
 #include "chardev/char-fe.h"
 #include "qemu/fifo8.h"
+#include "mcu_check.h"
 #include "qemu/module.h"
 #include "system/runstate.h"
 #include "xdj-xz.h"
@@ -41,9 +42,12 @@
  * request line is never raised: neither moves on the unit.
  *
  * The power controller ("power-controller") removes the machine's supply when the SoC
- * sends it the last frame while its reply says the power switch is off, as on the unit;
- * with the switch on the frame is counted ("last-frames") and nothing happens, which is
- * a guess: that case is not measured.
+ * sends it the last frame while its reply says the power switch is off, as on the unit.
+ * The switch is read as the driver reads it: byte 27 of a reply that passes the links'
+ * check (mcu_check.c), 0 off. A reply that fails the check, the all-zero one of a machine
+ * with no peer among them, says nothing of the switch, and the supply stays. With the
+ * switch on, or no good reply, the last frame is counted ("last-frames") and nothing more
+ * happens; that the unit does nothing then is a guess, not measured.
  *
  * Nothing here waits for the peer. What the SoC sent is queued (up to XZ_MCU_OUTBOX bytes)
  * and handed to the socket as the peer reads; a write that waited for a peer that was not
@@ -168,7 +172,8 @@ static void xz_mcu_period(XzMcuState *s)
     if (s->power_controller && n > XZ_POWER_LAST_MARK_AT &&
         s->in[XZ_POWER_LAST_MARK_AT] == XZ_POWER_LAST_MARK && s->in[XZ_POWER_LAST_ONE_AT] == 1) {
         s->last_frames++;
-        if (s->reply_len > XZ_POWER_SWITCH_AT && s->reply[XZ_POWER_SWITCH_AT] == 0) {
+        if (s->reply_len > XZ_POWER_SWITCH_AT && mcu_check_frame(s->reply, s->reply_len) &&
+            s->reply[XZ_POWER_SWITCH_AT] == 0) {
             qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
         }
     }
