@@ -410,3 +410,11 @@ phase = "before-unit"
 needs = ["emulator.power-controller"]
 estimate = 1
 
+
+[[task]]
+id = "emulator.blank-nand"
+title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start (asked by zlktr-xz). After xz-uboot's campaign, which holds the launcher"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
