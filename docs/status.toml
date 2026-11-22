@@ -393,3 +393,11 @@ state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
+
+[[task]]
+id = "emulator.pcap"
+title = "A start option that writes every frame on the machine's network to net.pcap in the run directory, off by default: to tell, without a shell in the guest, what a stalled SSH session's frames were (xz-uboot's rare recovery stall: each session silent for 132 s). After xz-uboot's campaign, which holds the launcher"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
