@@ -275,7 +275,7 @@ estimate = 2
 
 [[task]]
 id = "emulator.usb-port"
-title = "The USB host port as on the deck: high speed, the stick behind the board's hub (0451:8027), its two ports holding a stick and the MIDI device together (wanted for xzii's timing plan, a deck following MIDI clock in: its step 10)"
+title = "The USB host port as on the deck: high speed, the stick behind the board's hub (0451:8027), its two ports holding a stick and the MIDI device together, a device there named by the kernel `1-1.1` or `1-1.2` as on the unit (wanted for xzii's timing plan, a deck following MIDI clock in: its step 10; xzii's test build carries a one-row socket table, `1-1`, until then: tell Timing when it lands)"
 state = "todo"
 phase = "before-unit"
 needs = ["emulator.stick", "bench.usb-b"]
