@@ -68,7 +68,8 @@ class Launch:
         # (lease.py); the run directory is noted for whoever looks at the holder
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
         a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole)
-        a += [str(self.qemu), "-M", "xdj-xz", "-m", "1G", "-smp", "4", "-display", self.display,
+        machine = "xdj-xz" if self.wire is None else "xdj-xz,wire=wire-socket"
+        a += [str(self.qemu), "-M", machine, "-m", "1G", "-smp", "4", "-display", self.display,
              "-serial", self.serial, "-monitor", "none"]
         for flag, path in (("-kernel", self.kernel), ("-dtb", self.dtb), ("-initrd", self.initrd)):
             if path is not None:
@@ -105,10 +106,10 @@ class Launch:
         if self.wire is not None:
             if self.tftp is None and self.ssh_port is None:
                 raise ValueError("a wire needs the machine's network")
-            # after the capture, so that it sees the frames that cross the wire too
             end = "server=on,wait=off" if self.wire_listens else "server=off,reconnect-ms=1000"
-            a += ["-chardev", f"socket,id=wire-socket,path={self.wire},{end}",
-                  "-object", "xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket"]
+            # the board puts the wire's filter on n0 (machine/board.c), after the capture's, so
+            # that the capture sees what crosses the wire too: -object takes only QEMU's types
+            a += ["-chardev", f"socket,id=wire-socket,path={self.wire},{end}"]
         if self.qmp is not None:
             a += ["-qmp", f"unix:{self.qmp},server=on,wait=off"]
         if self.gdb is not None:

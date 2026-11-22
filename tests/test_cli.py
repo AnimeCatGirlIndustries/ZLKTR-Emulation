@@ -158,12 +158,8 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     a = first.argv()
     assert first.wire_listens and first.guest_address() == "10.0.2.15"
     assert f"socket,id=wire-socket,path={sock},server=on,wait=off" in a
-    assert "xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket" in a
+    assert a[a.index("-M") + 1] == "xdj-xz,wire=wire-socket"
     assert any(part.startswith("user,id=n0,") and part.endswith(",dhcpstart=10.0.2.15") for part in a)
-    # the capture, when asked, comes before the wire, so that it sees what crosses it
-    first.pcap = tmp_path / "a" / "net.pcap"
-    a = first.argv()
-    assert a.index(next(p for p in a if p.startswith("filter-dump"))) < a.index("xdj-xz-wire,id=wire,netdev=n0,chardev=wire-socket")
 
     # something listens: the second machine connects, and its guest is 10.0.2.16
     import socket
@@ -183,6 +179,7 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
         "socket": str(sock), "end": "connects", "guest_address": "10.0.2.16"}
     # a machine without a wire has none in its command line or its record
     plain = launch.direct(tmp_path / "c", 2222, files["zImage"], files["tree.dtb"], files["root.cpio"], files["nand.img"])
-    assert not any("wire-socket" in part or "xdj-xz-wire" in part or "dhcpstart" in part for part in plain.argv())
+    assert not any("wire-socket" in part or "dhcpstart" in part for part in plain.argv())
+    assert plain.argv()[plain.argv().index("-M") + 1] == "xdj-xz"
     cli.record(tmp_path / "c", plain, {}, 2222)
     assert json.loads((tmp_path / "c" / "machine.json").read_text())["wire"] is None

@@ -249,6 +249,9 @@ static void xz_count_reset(void *opaque)
     xz_resets++;
 }
 
+/* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
+static char *xz_wire_chardev;
+
 static void xz_init(MachineState *machine)
 {
     FslIMX6State *s;
@@ -540,10 +543,33 @@ static void xz_init(MachineState *machine)
     if (!qtest_enabled()) {
         arm_load_kernel(&s->cpu[0], machine, &xz_binfo);
     }
+
+    /* two machines on one wire: the filter on the machine's network, made here because a
+     * type of the machine's own cannot be given to -object, which takes only QEMU's list of
+     * types. The network is the netdev the launcher names n0 */
+    if (xz_wire_chardev) {
+        object_new_with_props(TYPE_XZ_WIRE, object_get_objects_root(), "wire", &error_fatal,
+                              "netdev", "n0", "chardev", xz_wire_chardev, NULL);
+    }
+
+}
+
+static char *xz_get_wire(Object *obj, Error **errp)
+{
+    return g_strdup(xz_wire_chardev);
+}
+
+static void xz_set_wire(Object *obj, const char *value, Error **errp)
+{
+    g_free(xz_wire_chardev);
+    xz_wire_chardev = g_strdup(value);
 }
 
 static void xz_machine_init(MachineClass *mc)
 {
+    object_class_property_add_str(OBJECT_CLASS(mc), "wire", xz_get_wire, xz_set_wire);
+    object_class_property_set_description(OBJECT_CLASS(mc), "wire",
+        "the chardev of a wire to another machine's Ethernet (the filter goes on netdev n0)");
     mc->desc = "Pioneer DJ XDJ-XZ (i.MX6 Quad, Cortex-A9)";
     mc->init = xz_init;
     mc->max_cpus = FSL_IMX6_NUM_CPUS;

@@ -3,7 +3,8 @@
  * on the netdev of a machine's user network, the stream on a chardev joined to the other
  * machine's (a unix socket: one machine listens, the other connects).
  *
- *   -object xdj-xz-wire,id=wire,netdev=n0,chardev=CHARDEV
+ * The board makes it, as /objects/wire on netdev n0, when the machine's property "wire" names
+ * the chardev (-M xdj-xz,wire=CHARDEV): QEMU's -object takes only its own list of types.
  *
  * The guest's frames for the other machine leave by the chardev; frames from it reach the
  * guest as if its router had sent them, and never the router. A frame for the other machine
