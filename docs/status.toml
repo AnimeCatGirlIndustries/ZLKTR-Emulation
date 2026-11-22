@@ -401,3 +401,12 @@ state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
+
+[[task]]
+id = "emulator.power-switch-checked"
+title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it; today an all-zero reply, which the driver drops, is taken for off. Waits on zlktr-xz's word: its peerless starts rely on the short cut, and its runner and the model change together"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.power-controller"]
+estimate = 1
+
