@@ -158,7 +158,10 @@ way, over the monitor, with a socket the caller makes as its MIDI wire: the byte
 writes to the socket reach the guest as the device's MIDI input, and what the guest sends
 comes out of the socket, raw MIDI both ways. It is no part of the deck and stands for no
 product: its descriptors are the class definition's own example (one input, one output, two
-bulk endpoints), so the kernel's class driver binds it knowing nothing of it. The device is
+bulk endpoints), so the kernel's class driver binds it knowing nothing of it. Property `ways`
+makes a device of one direction: `out`, the deck writes and the device only receives (a box
+that follows a clock: the bulk out endpoint and its two jacks alone), or `in`, the device
+only sends; a host can open such a device only in its own direction. The device is
 plugged whether or not a peer is connected. The port takes one device: a stick or this, not
 both, until the board's hub is modelled. A peer is never waited for: what the guest sends
 queues for it, and past the queue is dropped and counted; what a peer sends waits for the
