@@ -57,9 +57,9 @@ enum {
 };
 
 struct XzUsbMidiState {
+    USBDevice dev;              /* first: QEMU's casts take the device's state for its parent's */
     char *ways;
     bool to_host, from_host;
-    USBDevice dev;
     CharFrontend chr;
     USBEndpoint *in;
     UsbMidi midi;
