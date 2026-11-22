@@ -93,6 +93,7 @@ def main(argv=None):
         s.add_argument("--nand", type=Path, required=True, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs")
         leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
+        s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
         s.add_argument("--sound-rate", type=int, metavar="MILLIHERTZ", help="the frame clock of the sound path's far end, the mixer DSP's (default: the unit's, 44100400): for a machine whose audio clock is to drift against its own time or another machine's")
         if name == "direct":
             s.add_argument("--kernel", type=Path, required=True)
@@ -157,14 +158,18 @@ def main(argv=None):
         port = a.ssh_port or launch.free_port()
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
         machine.sound_rate = a.sound_rate
+        machine.pcap = a.run / "net.pcap" if a.pcap else None
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
+        if a.pcap and not a.tftp:
+            sys.exit("--pcap: a machine started by boot has a network only with --tftp")
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
         machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
         machine.nand_fault = a.fault
         machine.sound_rate = a.sound_rate
+        machine.pcap = a.run / "net.pcap" if a.pcap else None
         uart = a.run / "uart" if a.uart else None
         if uart:
             launch.interactive_serial(machine, uart, a.run / "console.log")

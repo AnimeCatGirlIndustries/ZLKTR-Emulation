@@ -47,6 +47,8 @@ class Launch:
     nand_fault: str | None = None
     # the sound path's far end's rate, in millihertz: the unit's 44,100,400 when not given
     sound_rate: int | None = None
+    # every frame on the machine's network, both ways, written to this file as a packet capture
+    pcap: Path | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
     lease_wait: int = 0
     # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
@@ -89,6 +91,11 @@ class Launch:
                   "-device", "virtio-net-device,netdev=n0"]
             if not self.deck_devices:
                 a += ["-device", "virtio-rng-device"]
+        if self.pcap is not None:
+            if self.tftp is None and self.ssh_port is None:
+                raise ValueError("a packet capture needs the machine's network")
+            # QEMU's own dump of what crosses the network's one netdev, in pcap format
+            a += ["-object", f"filter-dump,id=pcap,netdev=n0,file={self.pcap}"]
         if self.qmp is not None:
             a += ["-qmp", f"unix:{self.qmp},server=on,wait=off"]
         if self.gdb is not None:

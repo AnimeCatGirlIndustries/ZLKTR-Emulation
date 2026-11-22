@@ -108,3 +108,25 @@ def test_the_sound_paths_rate_is_given_to_the_machine_and_recorded(tmp_path, mon
     assert "xdj-xz-sound.rate-millihertz=44104810" in machine.argv()
     cli.record(run, machine, {"rom": rom, "nand": nand}, None)
     assert json.loads((run / "machine.json").read_text())["sound_rate_millihertz"] == 44104810
+
+
+def test_a_packet_capture_is_asked_of_qemu_only_when_wanted(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    rom, nand, tftp = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
+    rom.write_bytes(b"r"); nand.write_bytes(b"n"); tftp.mkdir()
+    run = tmp_path / "run"
+    machine = launch.boot_rom(run, rom, nand, tftp=tftp, bootfile="xdj/boot.img", port=2222)
+    assert not any("filter-dump" in part for part in machine.argv())
+    machine.pcap = run / "net.pcap"
+    a = machine.argv()
+    assert f"filter-dump,id=pcap,netdev=n0,file={run / 'net.pcap'}" in a
+    # the netdev it names is the one the network made
+    assert any(part.startswith("user,id=n0,") for part in a)
+    # no network, no capture
+    bare = launch.boot_rom(run, rom, nand)
+    bare.pcap = run / "net.pcap"
+    with pytest.raises(ValueError):
+        bare.argv()
