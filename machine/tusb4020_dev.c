@@ -460,6 +460,9 @@ static void xz_hub_class_init(ObjectClass *klass, const void *data)
     uc->handle_reset = xz_hub_handle_reset;
     uc->handle_control = xz_hub_handle_control;
     uc->handle_data = xz_hub_handle_data;
+    /* the descriptors for the speed the port gives: high on the SoC's port (without it the
+     * device keeps the full-speed default, which the hub does not have) */
+    uc->handle_attach = usb_desc_attach;
     dc->vmsd = &xz_hub_vmstate;
     dc->desc = "the deck's USB-A hub, a TUSB4020BI, its USB side";
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
