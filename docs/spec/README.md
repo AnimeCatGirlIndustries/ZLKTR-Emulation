@@ -137,8 +137,17 @@ kernel's driver releases it over I2C1, as on the unit, so a kernel whose tree ha
 node off never sees a stick. A device added with no port takes a free one of the two; with
 none free it is refused (`patches/0008`: QEMU would otherwise put a hub of its own in the
 last free port). The guest reaches it through the kernel's own ChipIdea, USB storage and SCSI
-disk drivers; nothing is mounted for it by the machine. Reads are slowed through QEMU's block
-throttle. A pull is seen by the kernel as a USB disconnect.
+disk drivers; nothing is mounted for it by the machine. Reads and writes are slowed through
+QEMU's block throttle (a throttle group's `limits`, set while the machine runs). A pull is seen
+by the kernel as a USB disconnect.
+
+The throttle slows; it does not hold. Measured on build e412e597c3ca, the stick behind the hub,
+1 MiB written in 64 KiB writes and synced: unthrottled 1.1 s; `bps-write` at 256 KiB/s 4.1 s
+(the rate as set); `iops-write` at 1 a second 8.0 s; `bps-write` at 4 KiB/s, lifted 3 s in,
+30.1 s: a request already waiting keeps the delay it was given when the limit is lifted, so a
+stall is made by the rate chosen for the writes it falls on, not ended on demand. The guest saw
+slow requests, no error and no reset; a single request held past the kernel's SCSI command
+timeout (30 s for a USB disk) would be reset.
 
 ### Two machines on one wire
 
