@@ -8,7 +8,6 @@
  * uses):
  *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
  *   - the touch controller on I2C3 at 0x48 (tsc2007_dev.c);
- *   - the USB-A hub on the second host port, its SMBus side at 0x44 on I2C1 (tusb4020_dev.c);
  *   - the board's pull-ups on the I2C buses' data lines (pullup.c);
  *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
  *     line on the SoC's GPIO (mcu.c);
@@ -33,8 +32,6 @@
 #include "hw/qdev-properties.h"
 #include "hw/qdev-properties-system.h"
 #include "hw/i2c/i2c.h"
-#include "hw/usb.h"
-#include "hw/usb/hcd-ehci.h"
 #include "hw/ssi/ssi.h"
 #include "hw/irq.h"
 #include "hw/core/split-irq.h"
@@ -293,22 +290,6 @@ static void xz_init(MachineState *machine)
     }
 
     memory_region_add_subregion(get_system_memory(), FSL_IMX6_MMDC_ADDR, machine->ram);
-
-    /* the USB-A hub: on the SoC's second host controller's one port, and its SMBus side at
-     * 0x44 on I2C1, which keeps it off the port until the host releases it. Devices plugged
-     * into the host port over the monitor go to the hub's two ports, 1.1 and 1.2 */
-    {
-        USBBus *bus = &SYS_BUS_EHCI(&s->usb[1])->ehci.bus;
-        USBDevice *hub = USB_DEVICE(qdev_new(TYPE_XZ_HUB));
-        I2CSlave *smbus = i2c_slave_new(TYPE_XZ_TUSB4020, 0x44);
-
-        qdev_prop_set_string(DEVICE(hub), "port", "1");
-        object_property_add_child(OBJECT(machine), "usb-hub", OBJECT(hub));
-        usb_realize_and_unref(hub, bus, &error_fatal);
-        object_property_add_child(OBJECT(machine), "tusb4020", OBJECT(smbus));
-        object_property_set_link(OBJECT(smbus), "hub", OBJECT(hub), &error_fatal);
-        i2c_slave_realize_and_unref(smbus, s->i2c[0].bus, &error_fatal);
-    }
 
     /* PF0100 on I2C2; stock XZ_PMIC_INT is GPIO7_IO13, active low. */
     {
