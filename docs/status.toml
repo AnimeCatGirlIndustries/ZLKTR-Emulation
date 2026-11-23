@@ -426,3 +426,12 @@ state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
+
+[[task]]
+id = "emulator.gpu-thread"
+title = "The graphics cores render on a thread of their own: the front end hands a submit to it with QEMU's big lock released, and its end (the interrupt, the idle state) comes back to the main loop, as the unit's core finishes beside the processors. Today a submit renders under the big lock and the machine stands still while it draws (zlktr-xz's deck: underruns 5 to 10 times as many with its draw thread on, turns over budget 5 to 114 ms). Asked by zlktr-xz; measured by its deck thread session's run, underruns with and without the draw thread at two periods; build id to zlktr-xz"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
+
