@@ -155,7 +155,11 @@ out with `blockdev-reopen` of the raw node's `file` while the stick is plugged. 
 EIO reaches the guest as ABORTED COMMAND (ASC 0x00, ASCQ 0x06), which the guest's disk driver
 retries five times: one failed read in the guest costs six failing reads of the device
 (measured on build 096b226d44b0: one rule, the guest's read succeeded; six, one I/O error;
-twelve, two). Each guest read of up to 128 KiB is one device read.
+twelve, two). Each guest read of up to 128 KiB is one device read. Through a mounted file system and its page cache the count differs: one
+failed read of a file cost about seven device reads in zlktr-xz's runner (the readahead's
+request, which is not retried, then the page's read and its five retries), and rules spread
+over any read are mostly spent by readaheads, so a rule aimed at one sector (`sector`) is the
+way to fail a chosen read. The guest's printk rate limit hides most of its I/O error lines.
 
 ### Two machines on one wire
 
