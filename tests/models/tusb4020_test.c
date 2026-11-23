@@ -37,7 +37,7 @@ static void from_reset_it_waits(void)
     power_on();
     CHECK(!tusb4020_released(&t));
     CHECK(read_reg(TUSB4020_STATUS) == TUSB4020_CFG_ACTIVE);
-    CHECK(tusb4020_vendor(&t) == 0x0451 && tusb4020_product(&t) == 0x8025);
+    CHECK(tusb4020_vendor(&t) == 0x0451 && tusb4020_product(&t) == 0x8027);
     CHECK(read_reg(TUSB4020_DEVICE_CONFIG) == 0x10);
 }
 
@@ -60,11 +60,11 @@ static void the_drivers_write_releases_it(void)
 static void the_smbus_reset_reloads_and_waits_again(void)
 {
     power_on();
-    write_reg(TUSB4020_PID_LSB, 0x27);
+    write_reg(TUSB4020_PID_LSB, 0x99);
     write_reg(TUSB4020_STATUS, TUSB4020_CFG_ACTIVE);
-    CHECK(tusb4020_released(&t) && tusb4020_product(&t) == 0x8027);
+    CHECK(tusb4020_released(&t) && tusb4020_product(&t) == 0x8099);
     write_reg(TUSB4020_STATUS, TUSB4020_SMBUS_RST);
-    CHECK(!tusb4020_released(&t) && tusb4020_product(&t) == 0x8025);
+    CHECK(!tusb4020_released(&t) && tusb4020_product(&t) == 0x8027);
     CHECK(read_reg(TUSB4020_STATUS) == TUSB4020_CFG_ACTIVE);
 }
 

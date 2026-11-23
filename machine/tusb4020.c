@@ -34,10 +34,12 @@ static bool known(uint8_t offset)
 static void defaults(Tusb4020 *t)
 {
     memset(t->reg, 0, sizeof(t->reg));
-    /* TI's Vendor ID 0451h (Tables 6-5, 6-6); the Product ID's 8025h by the contents' headings */
+    /* TI's Vendor ID 0451h (Tables 6-5, 6-6); the Product ID 8027h, read off the unit under our
+     * kernel, which writes no ID register (xz-linux, 2026-11-22); the data sheet's contents
+     * heading reads 8025h, its page not read */
     t->reg[TUSB4020_VID_LSB] = 0x51;
     t->reg[TUSB4020_VID_MSB] = 0x04;
-    t->reg[TUSB4020_PID_LSB] = 0x25;
+    t->reg[TUSB4020_PID_LSB] = 0x27;
     t->reg[TUSB4020_PID_MSB] = 0x80;
     /* 1Xh: bit 4 reads 1; ganged and fullPwrMgmtz from their terminals, low on the deck
      * (they are the address straps, and the address is 0x44) */
