@@ -32,7 +32,6 @@ register page read here has it set by writing 1). The model follows the register
 | The host side shows one hub, `0451:8027`, and the stick behind it (2026-11-14, under the stock software) | xzii's `docs/boards/xdj-xz/stock-software.md`, `hardware.md` |
 | The stock software writes six registers at start besides releasing it; what they are for is not looked at, and they are not needed for the hub to appear | xz-linux `xz/docs/kernel/spec/README.md` |
 | Our kernel writes only 0xF8 = 1 (cfgActive cleared), at probe and on resume (`drivers/usb/misc/tusb4020-smbus.c`); the hub is at 0x44 on I2C1 (`ti,tusb4020b`) | xz-linux |
-
 | Under our 7.3.4 utility kernel, which writes only 0xF8 (image 6e30a50893da, by kexec), read over SSH from `/sys/bus/usb/devices/1-1` on 2026-11-22: `0451:8027`, speed 480, two ports (maxchild 2). Device descriptor `12 01 10 02 09 00 02 40 51 04 27 80 10 01 00 00 01 01`: bcdUSB 2.10, class 09, protocol 02 (multi-TT), bMaxPacketSize0 64, bcdDevice 1.10, iManufacturer 0, iProduct 0, iSerialNumber 1, one configuration. Configuration `09 02 29 00 01 01 00 e0 00`: one interface, self-powered with remote wakeup, bMaxPower 0. Interface 0 in two alternate settings, protocol 01 (single TT) and 02 (multi TT), each one interrupt IN endpoint 0x81, wMaxPacketSize 1, bInterval 0x0c; the kernel chose alt 1. Not read: the hub class descriptor (sysfs has no copy, the unit's lsusb no -v) | xz-linux's session, read off the unit |
 
 So the Product ID's reset value is 8027h: our kernel writes no ID register and the unit shows
