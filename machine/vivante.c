@@ -20,6 +20,10 @@
 #include "qemu/log.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
+#include "qemu/thread.h"
+#include "qemu/main-loop.h"
+#include "qemu/rcu.h"
+#include "qemu/atomic.h"
 #include "system/address-spaces.h"
 #include "xdj-xz.h"
 #include "gc3d.h"
@@ -196,7 +200,7 @@ static const XzGcCore xz_gc2000 = {
 #define GC_FORMAT_X8R8G8B8      0x05
 #define GC_FORMAT_A8R8G8B8      0x06
 #define GC_MMU_START            0x80000000u
-#define GC_WAIT_NS              500000      /* how often a waiting front end looks again */
+#define GC_WAIT_MS              1           /* how often a waiting front end looks again */
 #define GC_BURST                65536       /* commands per run, so a ring that never waits cannot hang QEMU */
 #define GC_MAX_WIDTH            4096
 
@@ -210,11 +214,25 @@ struct XzGcState {
     const XzGcCore *core;
     MemoryRegion mmio;
     qemu_irq irq;
-    QEMUTimer *timer;
     CharFrontend chr;
+    /*
+     * The front end runs on a thread of its own, as the real core works beside the
+     * processors: started by the register write, it executes the ring holding `lock` and not
+     * QEMU's big lock, so a draw stops neither the main loop (the sound path's timer among
+     * it) nor a processor. What must be done under the big lock, the interrupt line and the
+     * log, it leaves to `bh` on the main loop. The thread touches guest RAM only, never a
+     * device region, whose access would take the big lock (xz_gc_ram).
+     */
+    QemuThread thread;
+    QemuMutex lock;
+    QemuCond kick;
+    bool kicked;
+    QEMUBH *bh;
+    QemuMutex log_lock;
+    GString *log;
     uint32_t hi[0x800 / 4];         /* the host interface, by register */
     uint32_t de[0x100 / 4];         /* the 2D states 0x1200..0x12ff */
-    uint32_t intr;
+    uint32_t intr;                  /* raised by the thread, taken by the processors: atomic */
     uint32_t pc;
     bool running;                   /* started and not ended */
     bool waiting;
@@ -225,19 +243,22 @@ struct XzGcState {
     Gc3d gc3d;                      /* the 3D core's pipeline */
 };
 
+/* A line for the core's log: kept here and written by the main loop (xz_gc_bh), from
+ * whichever thread it comes. */
 static void xz_gc_trace(XzGcState *s, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
 static void xz_gc_trace(XzGcState *s, const char *fmt, ...)
 {
-    g_autofree char *line = NULL;
     va_list ap;
 
     if (!qemu_chr_fe_backend_connected(&s->chr)) {
         return;
     }
     va_start(ap, fmt);
-    line = g_strdup_vprintf(fmt, ap);
+    qemu_mutex_lock(&s->log_lock);
+    g_string_append_vprintf(s->log, fmt, ap);
+    qemu_mutex_unlock(&s->log_lock);
     va_end(ap);
-    qemu_chr_fe_write(&s->chr, (const uint8_t *)line, strlen(line));
+    qemu_bh_schedule(s->bh);
 }
 
 static void xz_gc_error(XzGcState *s, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
@@ -254,9 +275,44 @@ static void xz_gc_error(XzGcState *s, const char *fmt, ...)
     xz_gc_trace(s, "error %s\n", what);
 }
 
+/* Under the big lock. */
 static void xz_gc_update_irq(XzGcState *s)
 {
-    qemu_set_irq(s->irq, (s->intr & s->hi[GC_HI_INTR_ENBL / 4]) != 0);
+    qemu_set_irq(s->irq, (qatomic_read(&s->intr) & s->hi[GC_HI_INTR_ENBL / 4]) != 0);
+}
+
+/* The main loop's part of the front end's work: the interrupt line as the raised bits now
+ * stand, and the log's lines. */
+static void xz_gc_bh(void *opaque)
+{
+    XzGcState *s = opaque;
+    g_autofree char *lines = NULL;
+    gsize n;
+
+    xz_gc_update_irq(s);
+    qemu_mutex_lock(&s->log_lock);
+    n = s->log->len;
+    lines = g_string_free(s->log, FALSE);
+    s->log = g_string_new(NULL);
+    qemu_mutex_unlock(&s->log_lock);
+    if (n && qemu_chr_fe_backend_connected(&s->chr)) {
+        qemu_chr_fe_write_all(&s->chr, (const uint8_t *)lines, n);
+    }
+}
+
+/* Guest RAM at a physical address, read or written: anything else is refused, so the
+ * front end's thread never reaches a device region (whose access takes the big lock). */
+static bool xz_gc_ram(hwaddr phys, void *buf, uint32_t len, bool write)
+{
+    hwaddr xlat, n = len;
+    MemoryRegion *mr;
+
+    RCU_READ_LOCK_GUARD();
+    mr = address_space_translate(&address_space_memory, phys, &xlat, &n, write, MEMTXATTRS_UNSPECIFIED);
+    if (!memory_region_is_ram(mr) || n < len || (write && mr->readonly)) {
+        return false;
+    }
+    return address_space_rw(&address_space_memory, phys, MEMTXATTRS_UNSPECIFIED, buf, len, write) == MEMTX_OK;
 }
 
 /* A GPU address to a physical one: below 2 GiB it is an offset from the memory base,
@@ -270,8 +326,7 @@ static bool xz_gc_translate(XzGcState *s, uint32_t addr, bool pixel, hwaddr *phy
         uint32_t table = s->hi[(pixel ? GC_MC_MMU_PE_PAGE_TABLE : GC_MC_MMU_FE_PAGE_TABLE) / 4];
         uint32_t pte;
 
-        if (address_space_read(&address_space_memory, (hwaddr)table + 4 * ((addr - GC_MMU_START) >> 12),
-                               MEMTXATTRS_UNSPECIFIED, &pte, 4) != MEMTX_OK) {
+        if (!xz_gc_ram((hwaddr)table + 4 * ((addr - GC_MMU_START) >> 12), &pte, 4, false)) {
             return false;
         }
         *phys = (hwaddr)(le32_to_cpu(pte) & ~0xfffu) + (addr & 0xfff);
@@ -287,8 +342,7 @@ static bool xz_gc_rw(XzGcState *s, uint32_t addr, void *buf, uint32_t len, bool 
         uint32_t n = MIN(len, 0x1000 - (addr & 0xfff));
         hwaddr phys;
 
-        if (!xz_gc_translate(s, addr, pixel, &phys) ||
-            address_space_rw(&address_space_memory, phys, MEMTXATTRS_UNSPECIFIED, p, n, write) != MEMTX_OK) {
+        if (!xz_gc_translate(s, addr, pixel, &phys) || !xz_gc_ram(phys, p, n, write)) {
             return false;
         }
         addr += n;
@@ -505,10 +559,10 @@ static void xz_gc_load_state(XzGcState *s, uint32_t addr, uint32_t value)
     switch (addr) {
     case GC_GL_EVENT:
         if (value & 0x60) {         /* from the front end or the pixel engine */
-            s->intr |= 1u << (value & 0x1f);
+            qatomic_or(&s->intr, 1u << (value & 0x1f));
             s->events++;
             xz_gc_trace(s, "event %u\n", value & 0x1f);
-            xz_gc_update_irq(s);
+            qemu_bh_schedule(s->bh);
         }
         break;
     case GC_GL_PIPE_SELECT:
@@ -598,9 +652,8 @@ static void xz_gc_run(XzGcState *s)
             }
             s->pc += 8 + 8 * n;
             break;
-        case 7:                     /* WAIT: stay on it and look again later */
+        case 7:                     /* WAIT: stay on it and look again later (xz_gc_thread) */
             s->waiting = true;
-            timer_mod(s->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + GC_WAIT_NS);
             return;
         case 8:                     /* LINK */
             if (!xz_gc_fetch(s, s->pc + 4, &v)) {
@@ -643,14 +696,33 @@ static void xz_gc_run(XzGcState *s)
             return;
         }
     }
-    if (s->running) {
-        timer_mod(s->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + GC_WAIT_NS);
-    }
 }
 
-static void xz_gc_timer(void *opaque)
+/* The front end's thread: it runs the ring while it is running, looks at a WAIT again every
+ * millisecond (the driver adds work by rewriting a WAIT in memory with no register write),
+ * and sleeps while the front end is stopped. */
+static void *xz_gc_thread(void *opaque)
 {
-    xz_gc_run(opaque);
+    XzGcState *s = opaque;
+
+    rcu_register_thread();
+    qemu_mutex_lock(&s->lock);
+    for (;;) {
+        if (!s->running) {
+            if (!s->kicked) {
+                qemu_cond_wait(&s->kick, &s->lock);
+            }
+        } else if (s->waiting && !s->kicked) {
+            qemu_cond_timedwait(&s->kick, &s->lock, GC_WAIT_MS);
+        }
+        s->kicked = false;
+        if (s->running) {
+            xz_gc_run(s);
+        }
+    }
+    qemu_mutex_unlock(&s->lock);
+    rcu_unregister_thread();
+    return NULL;
 }
 
 /* The vector core's front end, as far as the stock driver's start uses it: the driver points
@@ -687,7 +759,7 @@ static void xz_gc_run_vector(XzGcState *s)
                     s->errors++;
                     return;
                 }
-                s->intr |= 1u << (le32_to_cpu(value) & 0x1f);
+                qatomic_or(&s->intr, 1u << (le32_to_cpu(value) & 0x1f));
                 s->events++;
                 xz_gc_update_irq(s);
             }
@@ -695,7 +767,7 @@ static void xz_gc_run_vector(XzGcState *s)
             break;
         }
         case GC_VG_OP_END:
-            s->intr |= 1u << (word & 0x1f);
+            qatomic_or(&s->intr, 1u << (word & 0x1f));
             s->events++;
             xz_gc_update_irq(s);
             return;
@@ -707,13 +779,17 @@ static void xz_gc_run_vector(XzGcState *s)
     s->errors++;
 }
 
+/* The front end stopped and its work let go of: once the thread is out of a run (taking
+ * its lock waits for that). Under the big lock. */
 static void xz_gc_stop(XzGcState *s)
 {
-    timer_del(s->timer);
+    qemu_mutex_lock(&s->lock);
     s->running = false;
     s->waiting = false;
-    s->intr = 0;
+    s->kicked = false;
     memset(s->de, 0, sizeof(s->de));
+    qemu_mutex_unlock(&s->lock);
+    qatomic_set(&s->intr, 0);
     xz_gc_update_irq(s);
 }
 
@@ -741,10 +817,9 @@ static uint64_t xz_gc_read(void *opaque, hwaddr addr, unsigned size)
     case GC_HI_CLOCK_CONTROL:
         return s->hi[addr / 4] | GC_CLOCK_IDLE_2D | GC_CLOCK_IDLE_3D;
     case GC_HI_IDLE_STATE:          /* every module idle; the front end only when it is not running */
-        return s->running ? 0x7ffffffe : 0x7fffffff;
+        return qatomic_read(&s->running) ? 0x7ffffffe : 0x7fffffff;
     case GC_HI_INTR_ACKNOWLEDGE:    /* reading acknowledges */
-        v = s->intr;
-        s->intr = 0;
+        v = qatomic_xchg(&s->intr, 0);
         xz_gc_update_irq(s);
         return v;
     case GC_HI_CHIP_FEATURE:
@@ -766,9 +841,9 @@ static uint64_t xz_gc_read(void *opaque, hwaddr addr, unsigned size)
     case GC_HI_CHIP_SPECS_2:
         return s->core->specs_2;
     case GC_FE_DMA_ADDRESS:
-        return s->pc;
+        return qatomic_read(&s->pc);
     case GC_FE_DMA_DEBUG_STATE:
-        return s->waiting ? 0x12 : 0;
+        return qatomic_read(&s->waiting) ? 0x12 : 0;
     default:
         return addr < sizeof(s->hi) ? s->hi[addr / 4] : 0;
     }
@@ -802,9 +877,14 @@ static void xz_gc_write(void *opaque, hwaddr addr, uint64_t value, unsigned size
         break;
     case GC_FE_COMMAND_CONTROL:
         if (value & GC_FE_CONTROL_ENABLE) {
+            /* the thread takes it from here: the write returns, as on the core */
+            qemu_mutex_lock(&s->lock);
             s->pc = s->hi[GC_FE_COMMAND_ADDRESS / 4];
             s->running = true;
-            xz_gc_run(s);
+            s->waiting = false;
+            s->kicked = true;
+            qemu_cond_signal(&s->kick);
+            qemu_mutex_unlock(&s->lock);
         }
         break;
     }
@@ -822,8 +902,10 @@ static void xz_gc_reset(DeviceState *dev)
     XzGcState *s = XZ_GC(dev);
 
     xz_gc_stop(s);
+    qemu_mutex_lock(&s->lock);
     memset(s->hi, 0, sizeof(s->hi));
     gc3d_reset(&s->gc3d);
+    qemu_mutex_unlock(&s->lock);
 }
 
 /* The domain's supply goes or comes. What the core held is lost when it goes. */
@@ -850,8 +932,13 @@ static void xz_gc_realize(DeviceState *dev, Error **errp)
     memory_region_init_io(&s->mmio, OBJECT(dev), &xz_gc_ops, s, s->core->type, FSL_IMX6_GPU_2D_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mmio);
     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq);
-    s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_gc_timer, s);
     gc3d_init(&s->gc3d, s, xz_gc3d_read, xz_gc3d_write, xz_gc3d_map);
+    qemu_mutex_init(&s->lock);
+    qemu_cond_init(&s->kick);
+    qemu_mutex_init(&s->log_lock);
+    s->log = g_string_new(NULL);
+    s->bh = qemu_bh_new(xz_gc_bh, s);
+    qemu_thread_create(&s->thread, s->core->type, xz_gc_thread, s, QEMU_THREAD_DETACHED);
     object_property_add_uint64_ptr(OBJECT(dev), "draws", &s->draws, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(dev), "rects", &s->rects, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(dev), "events", &s->events, OBJ_PROP_FLAG_READ);
