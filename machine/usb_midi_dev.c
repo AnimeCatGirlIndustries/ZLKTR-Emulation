@@ -4,12 +4,8 @@
  * board and is made here, not taken from a product: its descriptors are those of the USB
  * Device Class Definition for MIDI Devices 1.0, appendix B (one MIDI in and one MIDI out,
  * two bulk endpoints), which a kernel's class driver binds with no knowledge of the device.
- * To the guest it is a full-speed device, as most such devices are, with a full-speed
- * device's 64-byte packets. To QEMU it calls itself a high-speed one (its descriptors are
- * given as `.high`): the machine's host port has no hub behind it as the deck's has
- * (docs/spec/parity.md), QEMU's port refuses a device that says full speed, and shows the
- * guest whatever it takes as full speed (measured: the kernel's "new full-speed USB
- * device", and its correction of a 512-byte packet to 64).
+ Each form has its descriptors at both speeds, the bulk packets 64 bytes at full speed and
+ * 512 at high speed: behind the deck's hub, as on the host port, it runs at high speed.
  *
  * The caller plugs it into the host port while the machine runs, as it does a stick
  * (device_add xdj-xz-usb-midi, bus usb-bus.1, chardev a socket of its own). The socket is
@@ -53,7 +49,9 @@ enum {
     XZ_USB_MIDI_INBOX = 4096,
     XZ_USB_MIDI_OUTBOX = 65536,
     /* the bulk endpoints' packet at full speed */
-    XZ_USB_MIDI_PACKET = 64,
+    /* the bulk endpoints' packets: 64 bytes at full speed, 512 at high speed (USB 2.0, 5.8.3) */
+    XZ_USB_MIDI_PACKET_FULL = 64,
+    XZ_USB_MIDI_PACKET = 512,
 };
 
 struct XzUsbMidiState {
@@ -105,17 +103,17 @@ static const uint8_t xz_out_jack_external[] = { 0x09, 0x24, 0x03, 0x02, 0x04, 0x
 static uint8_t xz_out_endpoint_jack[] = { 0x05, 0x25, 0x01, 0x01, 0x01 };
 static uint8_t xz_in_endpoint_jack[] = { 0x05, 0x25, 0x01, 0x01, 0x03 };
 
-#define XZ_OUT_ENDPOINT {                               \
+#define XZ_OUT_ENDPOINT(size) {                         \
         .bEndpointAddress = USB_DIR_OUT | 0x01,         \
         .bmAttributes = USB_ENDPOINT_XFER_BULK,         \
-        .wMaxPacketSize = XZ_USB_MIDI_PACKET,           \
+        .wMaxPacketSize = size,                         \
         .is_audio = 1,                                  \
         .extra = xz_out_endpoint_jack,                  \
     }
-#define XZ_IN_ENDPOINT {                                \
+#define XZ_IN_ENDPOINT(size) {                          \
         .bEndpointAddress = USB_DIR_IN | 0x01,          \
         .bmAttributes = USB_ENDPOINT_XFER_BULK,         \
-        .wMaxPacketSize = XZ_USB_MIDI_PACKET,           \
+        .wMaxPacketSize = size,                         \
         .is_audio = 1,                                  \
         .extra = xz_in_endpoint_jack,                   \
     }
@@ -130,7 +128,8 @@ static uint8_t xz_in_endpoint_jack[] = { 0x05, 0x25, 0x01, 0x01, 0x03 };
         },                                              \
     }
 
-static const USBDescIface xz_usb_midi_ifaces_both[] = {
+/* each form at full speed and at high speed, with the speed's bulk packet size */
+static const USBDescIface xz_usb_midi_ifaces_both_full[] = {
     XZ_AUDIO_CONTROL,
     {
         .bInterfaceNumber = 1,
@@ -145,11 +144,11 @@ static const USBDescIface xz_usb_midi_ifaces_both[] = {
             { .data = xz_out_jack_embedded },
             { .data = xz_out_jack_external },
         },
-        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT, XZ_IN_ENDPOINT },
+        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT(XZ_USB_MIDI_PACKET_FULL), XZ_IN_ENDPOINT(XZ_USB_MIDI_PACKET_FULL) },
     },
 };
 
-static const USBDescIface xz_usb_midi_ifaces_out[] = {
+static const USBDescIface xz_usb_midi_ifaces_out_full[] = {
     XZ_AUDIO_CONTROL,
     {
         .bInterfaceNumber = 1,
@@ -162,12 +161,12 @@ static const USBDescIface xz_usb_midi_ifaces_out[] = {
             { .data = xz_in_jack_embedded },
             { .data = xz_out_jack_external },
         },
-        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT },
+        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT(XZ_USB_MIDI_PACKET_FULL) },
     },
 };
 
 /* in alone: the external in jack 2 feeds the embedded out jack 3, as in both */
-static const USBDescIface xz_usb_midi_ifaces_in[] = {
+static const USBDescIface xz_usb_midi_ifaces_in_full[] = {
     XZ_AUDIO_CONTROL,
     {
         .bInterfaceNumber = 1,
@@ -180,7 +179,61 @@ static const USBDescIface xz_usb_midi_ifaces_in[] = {
             { .data = xz_in_jack_external },
             { .data = xz_out_jack_embedded },
         },
-        .eps = (USBDescEndpoint[]) { XZ_IN_ENDPOINT },
+        .eps = (USBDescEndpoint[]) { XZ_IN_ENDPOINT(XZ_USB_MIDI_PACKET_FULL) },
+    },
+};
+
+static const USBDescIface xz_usb_midi_ifaces_both_high[] = {
+    XZ_AUDIO_CONTROL,
+    {
+        .bInterfaceNumber = 1,
+        .bNumEndpoints = 2,
+        .bInterfaceClass = USB_CLASS_AUDIO,
+        .bInterfaceSubClass = 0x03,     /* MIDI streaming */
+        .ndesc = 5,
+        .descs = (USBDescOther[]) {
+            { .data = xz_ms_header_both },
+            { .data = xz_in_jack_embedded },
+            { .data = xz_in_jack_external },
+            { .data = xz_out_jack_embedded },
+            { .data = xz_out_jack_external },
+        },
+        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT(XZ_USB_MIDI_PACKET), XZ_IN_ENDPOINT(XZ_USB_MIDI_PACKET) },
+    },
+};
+
+static const USBDescIface xz_usb_midi_ifaces_out_high[] = {
+    XZ_AUDIO_CONTROL,
+    {
+        .bInterfaceNumber = 1,
+        .bNumEndpoints = 1,
+        .bInterfaceClass = USB_CLASS_AUDIO,
+        .bInterfaceSubClass = 0x03,
+        .ndesc = 3,
+        .descs = (USBDescOther[]) {
+            { .data = xz_ms_header_one },
+            { .data = xz_in_jack_embedded },
+            { .data = xz_out_jack_external },
+        },
+        .eps = (USBDescEndpoint[]) { XZ_OUT_ENDPOINT(XZ_USB_MIDI_PACKET) },
+    },
+};
+
+/* in alone: the external in jack 2 feeds the embedded out jack 3, as in both */
+static const USBDescIface xz_usb_midi_ifaces_in_high[] = {
+    XZ_AUDIO_CONTROL,
+    {
+        .bInterfaceNumber = 1,
+        .bNumEndpoints = 1,
+        .bInterfaceClass = USB_CLASS_AUDIO,
+        .bInterfaceSubClass = 0x03,
+        .ndesc = 3,
+        .descs = (USBDescOther[]) {
+            { .data = xz_ms_header_one },
+            { .data = xz_in_jack_external },
+            { .data = xz_out_jack_embedded },
+        },
+        .eps = (USBDescEndpoint[]) { XZ_IN_ENDPOINT(XZ_USB_MIDI_PACKET) },
     },
 };
 
@@ -200,14 +253,17 @@ static const USBDescIface xz_usb_midi_ifaces_in[] = {
             },                                          \
         },                                              \
     }
-XZ_USB_MIDI_DEVICE(xz_usb_midi_device_both, xz_usb_midi_ifaces_both);
-XZ_USB_MIDI_DEVICE(xz_usb_midi_device_out, xz_usb_midi_ifaces_out);
-XZ_USB_MIDI_DEVICE(xz_usb_midi_device_in, xz_usb_midi_ifaces_in);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_both_full, xz_usb_midi_ifaces_both_full);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_out_full, xz_usb_midi_ifaces_out_full);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_in_full, xz_usb_midi_ifaces_in_full);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_both_high, xz_usb_midi_ifaces_both_high);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_out_high, xz_usb_midi_ifaces_out_high);
+XZ_USB_MIDI_DEVICE(xz_usb_midi_device_in_high, xz_usb_midi_ifaces_in_high);
 
 /* QEMU's own vendor number, and product numbers no QEMU device has: the device is made here
  * and stands for no product. Each form has its own, so that a host which keeps what it learnt
  * of a device by its numbers does not take one form for another. */
-#define XZ_USB_MIDI_DESC(name, product, device)         \
+#define XZ_USB_MIDI_DESC(name, product, full_speed, high_speed) \
     static const USBDesc name = {                       \
         .id = {                                         \
             .idVendor = 0x46f4,                         \
@@ -217,12 +273,13 @@ XZ_USB_MIDI_DEVICE(xz_usb_midi_device_in, xz_usb_midi_ifaces_in);
             .iProduct = STR_PRODUCT,                    \
             .iSerialNumber = STR_SERIAL,                \
         },                                              \
-        .high = &device,                                \
+        .full = &full_speed,                            \
+        .high = &high_speed,                            \
         .str = xz_usb_midi_strings,                     \
     }
-XZ_USB_MIDI_DESC(xz_usb_midi_desc_both, 0x0404, xz_usb_midi_device_both);
-XZ_USB_MIDI_DESC(xz_usb_midi_desc_out, 0x0405, xz_usb_midi_device_out);
-XZ_USB_MIDI_DESC(xz_usb_midi_desc_in, 0x0406, xz_usb_midi_device_in);
+XZ_USB_MIDI_DESC(xz_usb_midi_desc_both, 0x0404, xz_usb_midi_device_both_full, xz_usb_midi_device_both_high);
+XZ_USB_MIDI_DESC(xz_usb_midi_desc_out, 0x0405, xz_usb_midi_device_out_full, xz_usb_midi_device_out_high);
+XZ_USB_MIDI_DESC(xz_usb_midi_desc_in, 0x0406, xz_usb_midi_device_in_full, xz_usb_midi_device_in_high);
 
 /* Hand the peer what it will take now; what it will not take waits for it to read. */
 static gboolean xz_usb_midi_drain(void *do_not_use, GIOCondition cond, void *opaque)
