@@ -59,14 +59,31 @@ static uint16_t *rtl8309_cell(Rtl8309 *s, unsigned address, unsigned reg)
         return page < RTL8309_PAGES ? &s->phy[page][address][reg] : NULL;
     }
     page = s->select & RTL8309_PAGE_MASK;
-    return page < RTL8309_PAGES ? &s->mac[page][address][reg] : NULL;
+    if (page >= RTL8309_PAGES) {
+        /* no page the switch has: a port shows its PHY page 0 (rtl8309.h) */
+        return address < RTL8309_PORTS ? &s->phy[0][address][reg] : NULL;
+    }
+    return &s->mac[page][address][reg];
 }
 
 /* Whether the access reaches a port's status register. */
+/* Whether a port's PHY page 0 is what an access to it reaches: through the PHY pages with
+ * its page 0 chosen, or with the select showing no page the switch has (rtl8309.h). */
+static bool rtl8309_phy_page0(const Rtl8309 *s, unsigned address)
+{
+    if (address >= RTL8309_PORTS) {
+        return false;
+    }
+    if (s->select & RTL8309_SELECT_PHY) {
+        return (s->phy_page[address] & RTL8309_PAGE_MASK) == 0;
+    }
+    return (s->select & RTL8309_PAGE_MASK) >= RTL8309_PAGES;
+}
+
+/* The registers of PHY page 0 a write does not change: the status and the identity. */
 static bool rtl8309_is_status(const Rtl8309 *s, unsigned address, unsigned reg)
 {
-    return (s->select & RTL8309_SELECT_PHY) && address < RTL8309_PORTS &&
-           reg == RTL8309_STATUS_REGISTER && (s->phy_page[address] & RTL8309_PAGE_MASK) == 0;
+    return rtl8309_phy_page0(s, address) && (reg == RTL8309_STATUS_REGISTER || reg == 2 || reg == 3);
 }
 
 /* Whether the switch answers the access at all. */
@@ -96,8 +113,13 @@ uint16_t rtl8309_read(Rtl8309 *s, unsigned address, unsigned reg)
         return address == RTL8309_SELECT_ADDRESS ? s->select : s->phy_page[address];
     }
     if (rtl8309_is_status(s, address, reg)) {
-        return RTL8309_STATUS_BASE |
-               (s->link[address] ? RTL8309_STATUS_LINK | RTL8309_STATUS_NEGOTIATED : 0);
+        if (reg == 2) {
+            return RTL8309_ID1;
+        }
+        if (reg == 3) {
+            return RTL8309_ID2;
+        }
+        return RTL8309_STATUS_BASE | (s->link[address] ? RTL8309_STATUS_LINK : 0);
     }
     cell = rtl8309_cell(s, address, reg);
     if (!cell) {

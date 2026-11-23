@@ -15,16 +15,30 @@
  *   - register 31 of an address 0 to 7 holds that port's PHY page in its low byte;
  *   - every other register is the one of the page selected at the time of the access.
  *
+ * Measured on the unit: a port's status register (register 1 of PHY page 0) with its link
+ * up reads 0x7805 (10 and 100 Mbit/s in both duplexes, no auto-negotiation ability,
+ * extended registers, link): the stock kernel's generic PHY driver read it at port 0
+ * (xzii's unit/bench/stock-dmesg.txt). Without the link the link bit is clear, 0x7801; the
+ * link bit does not latch.
+ *
  * Not known, and so assumed (there is no data sheet in any of our trees; docs/spec/parity.md
  * lists these as differences):
  *   - every register reads zero after a reset, the select included. So Ext0's mode
  *     (address 3, register 16, MAC page 17, bits 2:0) is 0, "disabled", and its ability
  *     (address 8, register 16, MAC page 0) is 0 until a loader writes them;
- *   - a port's status register (register 1 of PHY page 0) reads as a 10/100 PHY's does by
- *     IEEE 802.3 clause 22 (0x7849), with the link bit and the negotiation-complete bit as
- *     the port's link is; the link bit does not latch;
+ *   - a port's identity (registers 2 and 3 of PHY page 0) is a stand-in, 0x001c and 0x0000:
+ *     the unit's own value is not read (its drivers never print it, and reading it needs a
+ *     write to the unit's controller). 0x001c is the high word of Realtek's identifier in
+ *     its other PHYs; the model number and revision of 0 claim nothing. A Linux 3.0 FEC driver
+ *     takes the first MDIO address with an identity neither 0 nor all ones, so the stock
+ *     kernel finds its PHY at address 0 as it does on the unit;
  *   - a register keeps all sixteen bits written to it; none is read-only but the status
- *     register;
+ *     register and the identity;
+ *   - with the select showing no page the switch has (bit 15 clear and a MAC page above 17,
+ *     0x7fff as Realtek's accessors leave it), each port shows its PHY page 0: the unit's
+ *     stock kernel, booted after a loader that leaves the select so, read port 0's status as
+ *     0x7805 and found its identity nonzero (xzii's unit/bench/stock-dmesg.txt), which it
+ *     could not have through a MAC page the switch has not got. Inferred, not read directly;
  *   - held in reset the switch does not answer: a read gives 0xffff, as an undriven bus.
  *
  * Copyright (c) the xzii authors
@@ -62,9 +76,11 @@ enum {
 
 #define RTL8309_SELECT_PHY (1u << 15)
 #define RTL8309_PAGE_MASK 0x00ffu
-#define RTL8309_STATUS_BASE 0x7849u
+#define RTL8309_STATUS_BASE 0x7801u
 #define RTL8309_STATUS_LINK (1u << 2)
-#define RTL8309_STATUS_NEGOTIATED (1u << 5)
+/* the identity, a stand-in (above) */
+#define RTL8309_ID1 0x001cu
+#define RTL8309_ID2 0x0000u
 #define RTL8309_EXT0_MODE_MASK 0x0007u
 #define RTL8309_EXT0_MODE_RMII 0x0003u
 #define RTL8309_NO_ANSWER 0xffffu
@@ -79,7 +95,7 @@ typedef enum {
     RTL8309_COUNT_OTHER_ADDRESS,
     /* a register in a page above 17, or a PHY page of address 8: reads zero, a write is dropped */
     RTL8309_COUNT_NO_PAGE,
-    /* a write to a port's status register: dropped */
+    /* a write to a port's status register or its identity: dropped */
     RTL8309_COUNT_STATUS_WRITES,
     /* the reset line taken low */
     RTL8309_COUNT_RESETS,
