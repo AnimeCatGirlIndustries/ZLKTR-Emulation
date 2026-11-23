@@ -404,7 +404,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.power-switch-checked"
-title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Measured on build ef945dfdee3b: with the off reply written by a peer, the supervisor's switch-off ended in shutdown 5 s later; with no peer (switch unknown), a kernel power-off sent the last frame repeatedly, the driver reported the supply still on after 3000 ms and the machine kept running""
+title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Measured on build ef945dfdee3b: with the off reply written by a peer, the supervisor's switch-off ended in shutdown 5 s later; with no peer (switch unknown), a kernel power-off sent the last frame repeatedly, the driver reported the supply still on after 3000 ms and the machine kept running (xzii's final utility kernel; zlktr-xz's kernel 4a89c671 restarts the machine there instead, the kernel's choice)""
 state = "done"
 phase = "before-unit"
 needs = ["emulator.power-controller"]
