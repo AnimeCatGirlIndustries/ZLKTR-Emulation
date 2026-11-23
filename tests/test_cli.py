@@ -183,3 +183,24 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     assert plain.argv()[plain.argv().index("-M") + 1] == "xdj-xz"
     cli.record(tmp_path / "c", plain, {}, 2222)
     assert json.loads((tmp_path / "c" / "machine.json").read_text())["wire"] is None
+
+
+def test_direct_without_a_nand_image_has_a_blank_chip_in_memory(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], files["root.cpio"], None)
+    # no image given to the chip: the NAND model's own blank chip
+    assert not any(part.startswith("xdj-xz-gpmi.image=") for part in machine.argv())
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"], "nand": None}, 2222)
+    assert "nand" not in json.loads((tmp_path / "run" / "machine.json").read_text())["inputs"]
+    # the command takes it: --nand is optional on direct, and still required on boot
+    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "direct", "--help"], capture_output=True, text=True)
+    assert "[--nand NAND]" in " ".join(p.stdout.split())
+    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "boot", "--run", str(tmp_path), "--rom", str(qemu)],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and "--nand" in p.stderr

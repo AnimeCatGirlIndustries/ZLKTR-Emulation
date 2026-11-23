@@ -414,7 +414,7 @@ estimate = 1
 [[task]]
 id = "emulator.blank-nand"
 title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start. Asked by zlktr-xz; a launcher change, no build. When it lands tell zlktr-xz and its machine-setup session, which removes the image from zlktr-xz's runner. Not while xz-uboot runs a campaign (it hashes src/xz_emu/*.py)""
-state = "todo"
+state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
