@@ -404,7 +404,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.power-switch-checked"
-title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it; today an all-zero reply, which the driver drops, is taken for off. Waits on zlktr-xz's word: its peerless starts rely on the short cut, and its runner and the model change together"
+title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Source committed (ac4c3b9, mcu_check.c with its host test); not yet built: build it, start a machine, stand the off reply on DIR/power and read shutdown, then power off a peerless machine and read that it keeps running; then tell zlktr-xz the build id (it runs its suite on it). zlktr-xz asked for it; xz-uboot and xzii-services said nothing of theirs depends on the old behaviour""
 state = "doing"
 phase = "before-unit"
 needs = ["emulator.power-controller"]
@@ -413,7 +413,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.blank-nand"
-title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start (asked by zlktr-xz). After xz-uboot's campaign, which holds the launcher"
+title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start. Asked by zlktr-xz; a launcher change, no build. When it lands tell zlktr-xz and its machine-setup session, which removes the image from zlktr-xz's runner. Not while xz-uboot runs a campaign (it hashes src/xz_emu/*.py)""
 state = "todo"
 phase = "before-unit"
 needs = ["emulator.split"]
