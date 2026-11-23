@@ -69,6 +69,11 @@
  * on a chardev joined to the other machine's (wire_dev.c around wire.c). Made by the board
  * when the machine's property "wire" names the chardev. Property "cut" */
 #define TYPE_XZ_WIRE "xdj-xz-wire"
+/* the deck's USB-A hub, a TUSB4020BI: the hub on the SoC's second host port, and its SMBus
+ * side at 0x44 on I2C1, which holds the hub off the port until released (tusb4020_dev.c
+ * around tusb4020.c). Property "hub" of the SMBus side: the hub */
+#define TYPE_XZ_HUB "xdj-xz-usb-hub"
+#define TYPE_XZ_TUSB4020 "xdj-xz-tusb4020"
 /* a class-compliant USB MIDI device for the USB-A port, no part of the board: plugged over
  * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
  * MIDI wire */
