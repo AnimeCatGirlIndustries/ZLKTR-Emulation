@@ -404,8 +404,8 @@ estimate = 1
 
 [[task]]
 id = "emulator.power-switch-checked"
-title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Source committed (ac4c3b9, mcu_check.c with its host test); not yet built: build it, start a machine, stand the off reply on DIR/power and read shutdown, then power off a peerless machine and read that it keeps running; then tell zlktr-xz the build id (it runs its suite on it). zlktr-xz asked for it; xz-uboot and xzii-services said nothing of theirs depends on the old behaviour""
-state = "doing"
+title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Measured on build ef945dfdee3b: with the off reply written by a peer, the supervisor's switch-off ended in shutdown 5 s later; with no peer (switch unknown), a kernel power-off sent the last frame repeatedly, the driver reported the supply still on after 3000 ms and the machine kept running""
+state = "done"
 phase = "before-unit"
 needs = ["emulator.power-controller"]
 estimate = 1
