@@ -275,7 +275,7 @@ estimate = 2
 
 [[task]]
 id = "emulator.usb-port"
-title = "The USB host port as on the deck: high speed, the stick behind the board's hub (0451:8027), its two ports holding a stick and the MIDI device together, a device there named by the kernel `1-1.1` or `1-1.2` as on the unit (wanted for xzii's timing plan, a deck following MIDI clock in: its step 10; xzii's test build carries a one-row socket table, `1-1`, until then: tell Timing when it lands)"
+title = "The USB host port as on the deck: the board's hub (TUSB4020BI, 0451:8027) at high speed on the root port, a model of ours (QEMU's own hub is USB 1.1 and NEC's), its two ports holding a stick and a MIDI device together, named by the kernel 1-1.1 and 1-1.2 as on the unit; its I2C side at 0x44 on I2C1, which the kernel's driver writes to release it, from TI's data sheet and the driver. zlktr-xz's word given (one USB table in its program, streaming tests at the deck's read rates, a stick and MIDI together); after the power controller and the optional --nand. Tell Timing's successor in zlktr-xz when it lands""
 state = "todo"
 phase = "before-unit"
 needs = ["emulator.stick", "bench.usb-b"]
