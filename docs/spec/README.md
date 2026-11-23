@@ -149,6 +149,14 @@ stall is made by the rate chosen for the writes it falls on, not ended on demand
 slow requests, no error and no reset; a single request held past the kernel's SCSI command
 timeout (30 s for a USB disk) would be reset.
 
+Read errors are QEMU's blkdebug, placed between the stick's `raw` node and its `file` node
+(its rules are armed by the `read_aio` event the raw driver sends its child) and swapped in and
+out with `blockdev-reopen` of the raw node's `file` while the stick is plugged. On this build an
+EIO reaches the guest as ABORTED COMMAND (ASC 0x00, ASCQ 0x06), which the guest's disk driver
+retries five times: one failed read in the guest costs six failing reads of the device
+(measured on build 096b226d44b0: one rule, the guest's read succeeded; six, one I/O error;
+twelve, two). Each guest read of up to 128 KiB is one device read.
+
 ### Two machines on one wire
 
 The machine's network is QEMU's user network: a router of its own, with DHCP, for the one
