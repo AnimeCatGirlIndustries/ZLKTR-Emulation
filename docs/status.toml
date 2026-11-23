@@ -418,3 +418,11 @@ state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
+
+[[task]]
+id = "emulator.third-machine"
+title = "Measure two machines against three, and two plus a short initramfs machine like zlktr-xz's, at the same background load: the polled links' rate (the power controller's period count against guest time), the display's frames and their lateness, the sound path's period interval. Before anyone uses the lease's third place; Colin's yes (2026-11-22, relayed by the machine-setup session): \"if this becomes a timing issue with tests, we'll need to bring this up in emulator tuning\". Result to zlktr-xz and xzii-services. Waits on xzii-services adding the place"
+state = "todo"
+phase = "before-unit"
+needs = ["emulator.split"]
+estimate = 1
