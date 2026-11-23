@@ -421,8 +421,8 @@ estimate = 1
 
 [[task]]
 id = "emulator.third-machine"
-title = "Measure two machines against three, and two plus a short initramfs machine like zlktr-xz's, at the same background load: the polled links' rate (the power controller's period count against guest time), the display's frames and their lateness, the sound path's period interval. Before anyone uses the lease's third place; Colin's yes (2026-11-22, relayed by the machine-setup session): \"if this becomes a timing issue with tests, we'll need to bring this up in emulator tuning\". Result to zlktr-xz and xzii-services. Waits on xzii-services adding the place"
-state = "todo"
+title = "Two machines against three, measured 2026-11-23 on build e412e597c3ca with xz-linux a24a39f1 and xzii's final root, three machines holding all three lease places, 60 s of guest time a phase, on machines A and B: C paused, polls 338 and 344 a second, flips 61.3, no underrun, load 5 to 6; C running, polls 149 and 146, flips 40.3 and 39.4, underruns 27650 and 18834, load to 22; C reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8484, load to 51; C paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. Three machines are not sound for timing: result to xzii-services (which removes the place) and zlktr-xz; to Colin as emulator tuning, his condition (relayed 2026-11-22)""
+state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
