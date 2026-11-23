@@ -1,0 +1,33 @@
+Subject: [PATCH] usb: no hub is made up when a bus is down to its last free port
+
+usb_claim_port() plugs a QEMU usb-hub (NEC's identity, full speed only) into the last free
+port whenever a device is added with no port named. On a machine that models its board that
+puts a hub on the bus that the board has not got: on the emulated XDJ-XZ, a stick in one of
+the deck hub's two ports made QEMU put its own hub in the other, and the next high-speed
+device was refused there. A device added with no port takes a free port, and with none
+left it is refused, as on the board.
+
+--- a/hw/usb/bus.c
++++ b/hw/usb/bus.c
+@@ -392,7 +392,6 @@
+ {
+     USBBus *bus = usb_bus_from_device(dev);
+     USBPort *port;
+-    USBDevice *hub;
+ 
+     assert(dev->port == NULL);
+ 
+@@ -408,13 +407,6 @@
+             return;
+         }
+     } else {
+-        if (bus->nfree == 1 && strcmp(object_get_typename(OBJECT(dev)), "usb-hub") != 0) {
+-            /* Create a new hub and chain it on */
+-            hub = USB_DEVICE(qdev_try_new("usb-hub"));
+-            if (hub) {
+-                usb_realize_and_unref(hub, bus, NULL);
+-            }
+-        }
+         if (bus->nfree == 0) {
+             error_setg(errp, "tried to attach usb device %s to a bus "
+                        "with no free ports", dev->product_desc);

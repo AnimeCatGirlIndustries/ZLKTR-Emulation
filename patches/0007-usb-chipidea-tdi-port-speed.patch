@@ -1,0 +1,77 @@
+Subject: [PATCH] usb/chipidea: the port speed field of a TDI controller
+
+The ChipIdea core is a TDI EHCI: its PORTSC carries the attached device's speed in bits
+27:26 (PSPD: 00 full, 01 low, 10 high; i.MX6 reference manual, USB PORTSC1), and Linux's
+EHCI driver reads a root port's speed there (ehci_port_speed, ehci_is_TDI). QEMU's EHCI
+never set them, so the guest took every device on the i.MX6 host port for full speed: the
+emulated XDJ-XZ's hub showed speed 12 where the unit's shows 480. The field is set on
+attach from the device's speed and cleared on detach, for a ChipIdea only.
+
+--- a/hw/usb/hcd-ehci.h
++++ b/hw/usb/hcd-ehci.h
+@@ -265,6 +265,8 @@
+     uint16_t opregbase;
+     uint16_t portscbase;
+     uint16_t portnr;
++    /* a TDI controller (ChipIdea): PORTSC bits 27:26 give the attached device's speed */
++    bool tdi_port_speed;
+ 
+     /* properties */
+     uint32_t maxframes;
+--- a/hw/usb/hcd-ehci.c
++++ b/hw/usb/hcd-ehci.c
+@@ -689,6 +689,23 @@
+ 
+ /* Attach or detach a device on root hub */
+ 
++/* A TDI controller's port speed field, PORTSC bits 27:26 (i.MX6 reference manual, USB core
++ * PORTSC1 PSPD: 00 full, 01 low, 10 high): Linux's EHCI driver reads a root port's speed from
++ * it (ehci_port_speed), so without it every device on the port is taken for full speed. */
++#define PORTSC_TDI_PSPD (3u << 26)
++
++static uint32_t ehci_tdi_pspd(USBDevice *dev)
++{
++    switch (dev->speed) {
++    case USB_SPEED_LOW:
++        return 1u << 26;
++    case USB_SPEED_HIGH:
++        return 2u << 26;
++    default:
++        return 0;
++    }
++}
++
+ static void ehci_attach(USBPort *port)
+ {
+     EHCIState *s = port->opaque;
+@@ -706,6 +723,9 @@
+ 
+     *portsc |= PORTSC_CONNECT;
+     *portsc |= PORTSC_CSC;
++    if (s->tdi_port_speed) {
++        *portsc = (*portsc & ~PORTSC_TDI_PSPD) | ehci_tdi_pspd(port->dev);
++    }
+ 
+     ehci_raise_irq(s, USBSTS_PCD);
+ }
+@@ -734,6 +754,9 @@
+     ehci_queues_rip_device(s, port->dev, 1);
+ 
+     *portsc &= ~(PORTSC_CONNECT|PORTSC_PED|PORTSC_SUSPEND);
++    if (s->tdi_port_speed) {
++        *portsc &= ~PORTSC_TDI_PSPD;
++    }
+     *portsc |= PORTSC_CSC;
+ 
+     ehci_raise_irq(s, USBSTS_PCD);
+--- a/hw/usb/chipidea.c
++++ b/hw/usb/chipidea.c
+@@ -95,6 +95,8 @@
+     ChipideaState *ci = CHIPIDEA(obj);
+     int i;
+ 
++    ehci->tdi_port_speed = true;
++
+     for (i = 0; i < ARRAY_SIZE(ci->iomem); i++) {
+         const struct {
+             const char *name;
