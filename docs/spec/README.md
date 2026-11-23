@@ -129,9 +129,14 @@ core does; it never answers with made-up data.
 
 ### A USB stick
 
-A stick is an image file the caller plugs into the machine's USB host port (the SoC's second
-controller, QEMU bus `usb-bus.1`) as a `usb-storage` device over the monitor, while the
-machine runs. The guest reaches it through the kernel's own ChipIdea, USB storage and SCSI
+A stick is an image file the caller plugs into one of the USB-A hub's two ports (QEMU bus
+`usb-bus.1`, ports `1.1` and `1.2`; the kernel's `1-1.1` and `1-1.2`, as on the unit) as a
+`usb-storage` device over the monitor, while the machine runs. The hub is the deck's
+TUSB4020BI (`tusb4020_dev.c`): on the SoC's second host port, held off it from reset until the
+kernel's driver releases it over I2C1, as on the unit, so a kernel whose tree has the hub's
+node off never sees a stick. A device added with no port takes a free one of the two; with
+none free it is refused (`patches/0008`: QEMU would otherwise put a hub of its own in the
+last free port). The guest reaches it through the kernel's own ChipIdea, USB storage and SCSI
 disk drivers; nothing is mounted for it by the machine. Reads are slowed through QEMU's block
 throttle. A pull is seen by the kernel as a USB disconnect.
 
@@ -162,8 +167,8 @@ bulk endpoints), so the kernel's class driver binds it knowing nothing of it. Pr
 makes a device of one direction: `out`, the deck writes and the device only receives (a box
 that follows a clock: the bulk out endpoint and its two jacks alone), or `in`, the device
 only sends; a host can open such a device only in its own direction. The device is
-plugged whether or not a peer is connected. The port takes one device: a stick or this, not
-both, until the board's hub is modelled. A peer is never waited for: what the guest sends
+plugged whether or not a peer is connected. It goes behind the deck's hub as a stick does,
+beside one. A peer is never waited for: what the guest sends
 queues for it, and past the queue is dropped and counted; what a peer sends waits for the
 guest to take it.
 
@@ -193,6 +198,11 @@ half the ARM clock, 498 MHz at 996 MHz. QEMU's count at a fixed 100 MHz, so a
 kernel that loads counts for the real rate got every timer event 4.98 times
 later than it asked: measured as sleeps of 23 ms taking 47 ms on an idle
 processor, with wakes seconds late.
+
+The ChipIdea host port reports the attached device's speed in its PORTSC bits 27:26, where the
+kernel's EHCI driver reads it (`patches/0007`); QEMU's EHCI did not set them, and every device
+on the port was taken for full speed. QEMU no longer makes up a hub for a bus's last free
+port (`patches/0008`).
 
 On macOS QEMU's timed waits are critical kqueue timers (`patches/0006`). The system puts an
 ordinary timed wait off, by 25 to 40 ms for a process started as a build host's sessions are
@@ -296,6 +306,7 @@ sanitizer:
 | `tests/models/tsc2007_test.c` (6 tests) | the touch controller as the kernel's driver reads it: at rest; a touch's four readings with the pen line off and the resistance the driver computes from them, at six points and resistances; a harder press and a move; a release; twelve and eight bits, and a read with no command; what has no model |
 | `tests/models/pwm_test.c` (5 tests) | the loader's backlight read back by the kernel, the kernel's own level, the software reset, the FIFO and the counter as the kernel looks at them, what is no register |
 | `tests/models/wire_test.c` (3 tests) | which of a guest's frames go to its router, to the other machine or to both; the stream's frames in one piece, a byte at a time and cut at many places; lengths that are no frame |
+| `tests/models/tusb4020_test.c` (5 tests) | the USB-A hub's SMBus side: held off its port from reset, released by the kernel driver's one write and only once, the SMBus reset reloading and holding it again, writes and reads running on, the fixed bits, the unread registers counted |
 | `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
 | `tests/models/rtl8309_test.c` (6 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board |
 
@@ -329,7 +340,6 @@ them to mean; that the real core means the same is settled on a deck.
 | Two ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | `emulator.one-start` |
 | A kernel on the machine runs on the emulator's variant of the device tree: the deck's with the blocks that have no model yet turned off (the USB-A hub, the vector core, the VPU, the second image processing unit; the sound card until its key lands) and virtio stand-ins for entropy and `direct`'s network | `emulator.release-pair` |
 | The sockets behind the buses are driven by fixed test frames; nothing behaves like a microcontroller. Real frames from the unit, both directions, all five links, are in xzii's capture archive and panel protocol reference: the scripted far end is to answer with those | `emulator.mcu-scripted`, `emulator.mcu-models` |
-| The stick's port is full speed with no hub, where the deck's is high speed behind the board's hub | `emulator.usb-port` |
 | Every other difference between the machine and the board | [parity with the board](parity.md) |
 | The 2D core's stand-in has the unit's model, revision and feature words and blends as the unit's core does for the probe's cases; its limit registers and chip date and time are zero, unread on the unit; its blend arithmetic is fitted to one measured value a channel | `emulator.gpu2d-values` |
 | The 3D core's stand-in executes no 3D state or draw; its limit registers are reconstructed from the limits the stock driver recorded, not read on the unit | `emulator.gpu3d`, `bench.gpu-stock-route` |
