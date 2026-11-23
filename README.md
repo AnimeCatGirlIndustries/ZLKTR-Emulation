@@ -56,6 +56,14 @@ under a short path. A start writes:
 | `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
 | `void.log` | with `boot`: every address the ROM touched that no model answers |
 
+## The guest reaching the host
+
+A machine started with `direct` reaches a TCP or UDP server on the host's loopback through its
+user network: the guest connects to 10.0.2.2 and a port, and QEMU connects to 127.0.0.1 and
+that port on the host (any port; the server must listen on the loopback). A machine started
+with `boot --tftp` cannot: its user network is restricted (`restrict=on`), and the guest
+reaches nothing beyond it but its TFTP and DHCP; SSH still comes in.
+
 ## Two machines on one wire
 
 Two machines started with `--wire` and the same socket path (under 100 bytes) have their
