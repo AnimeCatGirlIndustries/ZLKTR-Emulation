@@ -14,8 +14,8 @@
  *     line on the SoC's GPIO (mcu.c);
  *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
  *     (vivante.c);
- *   - eight virtio-mmio transports in a hole of the SoC's map, for the entropy and network
- *     stand-ins of blocks that have no model yet. They are not on the
+ *   - eight virtio-mmio transports in a hole of the SoC's map, for the entropy stand-in of
+ *     a block that has no model yet. They are not on the
  *     deck; the emulator's variant of the device tree declares them.
  *
  * Wiring is from the stock board file's XZ branch; see the device tree for each line.

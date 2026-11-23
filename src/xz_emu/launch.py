@@ -94,8 +94,9 @@ class Launch:
         elif self.ssh_port is None:
             a += ["-net", "none"]
         else:
-            a += ["-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22{dhcp}",
-                  "-device", "virtio-net-device,netdev=n0"]
+            # the board's own Ethernet (the SoC's FEC), as on the unit, on QEMU's user network;
+            # the guest reaches the host's loopback at 10.0.2.2
+            a += ["-nic", f"user,id=n0,hostfwd=tcp:127.0.0.1:{self.ssh_port}-:22{dhcp}"]
             if not self.deck_devices:
                 a += ["-device", "virtio-rng-device"]
         if self.pcap is not None:
