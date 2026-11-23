@@ -800,9 +800,24 @@ static bool vertex(Gc3d *g, const Draw *d, uint32_t index, Vertex *v)
     return true;
 }
 
-static float edge(const Vertex *a, const Vertex *b, float px, float py)
+static float edge_from(const Vertex *a, const Vertex *b, float px, float py)
 {
     return (px - a->x) * (b->y - a->y) - (py - a->y) * (b->x - a->x);
+}
+
+/* Which side of the edge from a to b the point is on: always worked from the same end of the
+ * edge (the upper, then the left), and negated for the other direction. Two triangles that
+ * share an edge list it in opposite directions; worked from each one's own first vertex the
+ * two values are not exact opposites in single precision (nor with the compiler's fused
+ * multiply-adds), so for a pixel centre on the edge both could fall below zero and neither
+ * triangle draw it. Worked from one end they are exact opposites, and the rule below gives
+ * the pixel to exactly one. */
+static float edge(const Vertex *a, const Vertex *b, float px, float py)
+{
+    if (a->y > b->y || (a->y == b->y && a->x > b->x)) {
+        return -edge_from(b, a, px, py);
+    }
+    return edge_from(a, b, px, py);
 }
 
 /* An edge is drawn where a pixel centre lies on it only on one side of it: of two triangles

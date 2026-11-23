@@ -35,6 +35,12 @@ enum {
 static uint8_t mem[MEM_SIZE];
 /* PE_DEPTH_CONFIG as the encoder loads it: no depth test; a test changes it to be refused */
 static uint32_t depth_config = 0x01000700;
+/* where a draw renders and how its viewport maps: the 64-pixel target, unless a case puts
+ * the screen's own in its place */
+static struct {
+    uint32_t pipe0, pipe1, stride, right, bottom, scale_x, scale_y, offset_x, offset_y;
+} view = { TARGET, TARGET + TARGET_BYTES / 2, TARGET_STRIDE, SIDE, SIDE,
+           (SIDE << 16) / 2, (SIDE << 16) / 2, (SIDE << 16) / 2, (SIDE << 16) / 2 };
 
 static bool mem_read(void *opaque, uint32_t address, void *buffer, uint32_t length)
 {
@@ -241,16 +247,16 @@ static void draw(Gc3d *g, const Texture *t, const float *tint, bool blend, uint3
     load(g, 0x06a0, 24);
     load(g, 0x0804, 2);
     load(g, 0x0808, 0x102);
-    load(g, 0x0a00, (SIDE << 16) / 2);
-    load(g, 0x0a04, (SIDE << 16) / 2);
-    load(g, 0x0a0c, (SIDE << 16) / 2);
-    load(g, 0x0a10, (SIDE << 16) / 2);
+    load(g, 0x0a00, view.scale_x);
+    load(g, 0x0a04, view.scale_y);
+    load(g, 0x0a0c, view.offset_x);
+    load(g, 0x0a10, view.offset_y);
     load(g, 0x0a28, 0x11);
     load(g, 0x0a34, 0x00412000);
     load(g, 0x0c00, 0);
     load(g, 0x0c04, 0);
-    load(g, 0x0c08, (SIDE << 16) + 0x1119);
-    load(g, 0x0c0c, (SIDE << 16) + 0x1111);
+    load(g, 0x0c08, (view.right << 16) + 0x1119);
+    load(g, 0x0c0c, (view.bottom << 16) + 0x1111);
     load(g, 0x1004, 1);
     load(g, 0x1008, 0x1f02);
     load(g, 0x1400, depth_config);
@@ -258,9 +264,9 @@ static void draw(Gc3d *g, const Texture *t, const float *tint, bool blend, uint3
     load(g, 0x1420, 0);
     load(g, 0x1428, blend ? 0x05400541 : 0);
     load(g, 0x142c, 0x00100f06 | (blend ? 0 : 1u << 16));
-    load(g, 0x1434, TARGET_STRIDE);
-    load(g, 0x1460, TARGET);
-    load(g, 0x1464, TARGET + TARGET_BYTES / 2);
+    load(g, 0x1434, view.stride);
+    load(g, 0x1460, view.pipe0);
+    load(g, 0x1464, view.pipe1);
     load(g, 0x14a4, 0x000e400c);
     load(g, 0x14a8, 0xffffffff);
     load(g, 0x14ac, 0xffffffff);
@@ -296,6 +302,19 @@ static void draw(Gc3d *g, const Texture *t, const float *tint, bool blend, uint3
     load(g, 0x0860, 0);
     load(g, 0x3814, type == 5 ? 0x11 : 0x01);
     gc3d_draw(g, type, first, count);
+}
+
+/* A vertex given as the stream holds it: x and y as their bits, z 0.5, w 1. */
+static void vertex_bits(uint32_t index, uint32_t x, uint32_t y)
+{
+    uint32_t a = VERTICES + index * 24;
+
+    put32(a, x);
+    put32(a + 4, y);
+    put32(a + 8, 0x3f000000);
+    put32(a + 12, 0x3f800000);
+    put32(a + 16, fbits(0.5f));
+    put32(a + 20, fbits(0.5f));
 }
 
 /* A vertex: clip-space x, y, z, w, then u, v. */
@@ -552,6 +571,48 @@ static void a_fill_whose_corners_sample_one_texel_is_its_tint_everywhere(void)
     CHECK(nothing_refused(&g));
 }
 
+/* The screen's two deck bands as zlktr-xz's program drew them (2026-11-23): each a list of
+ * two triangles, top left, top right, bottom left; top right, bottom right, bottom left; the
+ * corners' floats as the stream holds them, made as pixel * 2 / 800 - 1 across and pixel * 2 /
+ * 480 - 1 down; the viewport 400 and 240 about the middle of an 800 by 480 screen. Their
+ * shared diagonals pass through pixel centres (x = 397 - 5y on the left). Every pixel of each
+ * 280 by 56 band is drawn exactly once: the model left the five centres on the diagonal in
+ * rows 0 to 4 to neither triangle. */
+static void the_screens_bands_are_whole(void)
+{
+    static Gc3d g;
+    static const uint32_t bands[2][2] = { { 0xbf333333, 0x00000000 }, { 0x00000000, 0x3f333334 } };
+    const uint32_t top = 0xbf800000, bottom = 0xbf444444;
+    uint32_t b;
+
+    view.pipe0 = TARGET;
+    view.pipe1 = TARGET + 800 * 4 * 32;
+    view.stride = 800 * 4;
+    view.right = 800;
+    view.bottom = 56;
+    view.scale_x = view.offset_x = 400 << 16;
+    view.scale_y = view.offset_y = 240 << 16;
+    for (b = 0; b < 2; b++) {
+        uint32_t left = bands[b][0], right = bands[b][1];
+
+        power_on(&g);
+        vertex_bits(0, left, top);
+        vertex_bits(1, right, top);
+        vertex_bits(2, left, bottom);
+        vertex_bits(3, right, top);
+        vertex_bits(4, right, bottom);
+        vertex_bits(5, left, bottom);
+        draw(&g, &base_tex, NULL, false, 4, 0, 2);
+        CHECK(g.count[GC3D_COUNT_FRAGMENTS] == 280 * 56);
+        CHECK(nothing_refused(&g));
+    }
+    view.pipe0 = TARGET;
+    view.pipe1 = TARGET + TARGET_BYTES / 2;
+    view.stride = TARGET_STRIDE;
+    view.right = view.bottom = SIDE;
+    view.scale_x = view.scale_y = view.offset_x = view.offset_y = (SIDE << 16) / 2;
+}
+
 static void a_draw_with_depth_on_is_refused_and_writes_nothing(void)
 {
     static Gc3d g;
@@ -612,6 +673,7 @@ int main(void)
     RUN(a_clear_fills_every_pixel_of_both_halves);
     RUN(a_copy_to_rgb565_truncates_each_channel);
     RUN(a_quad_lands_every_texel_on_its_pixel_upright);
+    RUN(the_screens_bands_are_whole);
     RUN(a_blended_quad_is_the_formula_over_the_first);
     RUN(an_a8l8_texel_is_the_value_in_colour_and_the_coverage_in_alpha);
     RUN(tinted_glyphs_in_one_draw_are_within_two_of_the_formula);
