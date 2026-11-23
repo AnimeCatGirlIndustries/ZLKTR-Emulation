@@ -418,11 +418,3 @@ state = "todo"
 phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
-
-[[task]]
-id = "emulator.third-machine"
-title = "Measure two machines against three (and two plus a short initramfs machine) at equal background load: the polled links' rate, the display's frames and their lateness, the sound path's period interval, against guest time; whether a third lease place leaves timing cases sound. Needs xzii-services' third place, on the coordinator's word (asked by zlktr-xz's machine-setup session)"
-state = "todo"
-phase = "before-unit"
-needs = ["emulator.split"]
-estimate = 1
