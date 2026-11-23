@@ -275,8 +275,8 @@ estimate = 2
 
 [[task]]
 id = "emulator.usb-port"
-title = "The USB host port as on the deck: the board's hub (TUSB4020BI, 0451:8027) at high speed on the root port, a model of ours (QEMU's own hub is USB 1.1 and NEC's), its two ports holding a stick and a MIDI device together, named by the kernel 1-1.1 and 1-1.2 as on the unit; its I2C side at 0x44 on I2C1, which the kernel's driver writes to release it, from TI's data sheet and the driver. zlktr-xz's word given (one USB table in its program, streaming tests at the deck's read rates, a stick and MIDI together); after the power controller and the optional --nand. Tell Timing's successor in zlktr-xz when it lands""
-state = "todo"
+title = "The USB host port as on the deck: the board's hub (TUSB4020BI) with the unit's own descriptors (0451:8027, high speed, two ports, multi-TT; read off the unit under our kernel), a device of ours, and its SMBus side at 0x44 on I2C1 holding it off the port until the kernel's driver clears cfgActive. Written on the branch usb-hub (149259e), proven in a worktree build before it lands. Lands together with: xz-linux's emulator tree with usb-hub@44 on (a new kernel key) and xz-uboot's utility-emulator spec repinned to it (its utility-recovery case plugs a stick). Then tell zlktr-xz the build id; Timing's successor in zlktr-xz drops its one-port socket table""
+state = "doing"
 phase = "before-unit"
 needs = ["emulator.stick", "bench.usb-b"]
 estimate = 2
