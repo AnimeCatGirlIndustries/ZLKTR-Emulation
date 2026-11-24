@@ -1,0 +1,22 @@
+Subject: [PATCH] hw/intc/arm_gic: an access with no CPU behind it reads CPU 0's bank
+
+gic_get_current_cpu() dereferences current_cpu, which is NULL when the access comes from the
+monitor (`xp` of the distributor or CPU interface) or a debugger rather than a guest CPU. On
+the emulated XDJ-XZ (four A9 cores) `xp /1wx 0x00a01210` ended QEMU at once, with no message.
+Such an access now sees CPU 0's banked registers. Guest accesses are unchanged.
+
+--- a/hw/intc/arm_gic.c
++++ b/hw/intc/arm_gic.c
+@@ -58,7 +58,11 @@
+ 
+ static inline int gic_get_current_cpu(GICState *s)
+ {
+-    if (!qtest_enabled() && s->num_cpu > 1) {
++    /*
++     * An access with no CPU behind it (the monitor's xp, a gdbstub read) sees CPU 0's
++     * banked registers instead of dereferencing a null current_cpu.
++     */
++    if (!qtest_enabled() && s->num_cpu > 1 && current_cpu) {
+         return current_cpu->cpu_index - s->first_cpu_index;
+     }
+     return 0;

@@ -1,0 +1,57 @@
+Subject: [PATCH] hw/net/imx_fec: a frame with no descriptor for it is dropped, not held
+
+imx_eth_can_receive() returned RDAR, so a frame that came while the controller had no empty
+descriptor, or before a driver had enabled it, stayed in QEMU's queue and was delivered at the
+next RDAR write. The controller takes frames off the wire regardless and loses one it has no
+descriptor for. On the emulated XDJ-XZ the stock 3.0 kernel's start showed the difference:
+fourteen SYNs sent toward the guest over the half minute before its FEC came up were all
+written into descriptors 0-13 at its first RDAR write; its back-to-back restart then put both
+the driver and the controller at descriptor 0, full, with RDAR clear and no interrupt to come,
+and the guest received nothing again. A frame now finds the controller ready (can_receive) and
+is dropped when RDAR is clear. The receive FIFO, which on the part holds a little while the
+DMA waits, is not modelled.
+
+--- a/hw/net/imx_fec.c
++++ b/hw/net/imx_fec.c
+@@ -917,9 +917,14 @@
+ 
+ static bool imx_eth_can_receive(NetClientState *nc)
+ {
+-    IMXFECState *s = IMX_FEC(qemu_get_nic_opaque(nc));
+-
+-    return !!s->regs[ENET_RDAR];
++    /*
++     * The controller takes a frame off the wire whether or not it has a descriptor
++     * for it: one that comes while receiving is not active (RDAR clear: no empty
++     * descriptor, or the controller off or reset) is lost, not held. QEMU's queue
++     * held such frames and gave them all at the next RDAR write, so frames from
++     * seconds before a kernel brought the controller up filled its ring at once.
++     */
++    return true;
+ }
+ 
+ static ssize_t imx_fec_receive(NetClientState *nc, const uint8_t *buf,
+@@ -938,9 +943,8 @@
+     trace_imx_fec_receive(size);
+ 
+     if (!s->regs[ENET_RDAR]) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "[%s]%s: Unexpected packet\n",
+-                      TYPE_IMX_FEC, __func__);
+-        return 0;
++        /* No empty descriptor: the frame is dropped (its FIFO's few kilobytes not modelled). */
++        return len;
+     }
+ 
+     crc = cpu_to_be32(crc32(~0, buf, size));
+@@ -1034,9 +1038,8 @@
+     trace_imx_enet_receive(size);
+ 
+     if (!s->regs[ENET_RDAR]) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "[%s]%s: Unexpected packet\n",
+-                      TYPE_IMX_FEC, __func__);
+-        return 0;
++        /* No empty descriptor: the frame is dropped (its FIFO's few kilobytes not modelled). */
++        return len;
+     }
+ 
+     crc = cpu_to_be32(crc32(~0, buf, size));
