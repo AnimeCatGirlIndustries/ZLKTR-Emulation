@@ -21,17 +21,19 @@
  * (xzii's unit/bench/stock-dmesg.txt). Without the link the link bit is clear, 0x7801; the
  * link bit does not latch.
  *
+ * Measured on the unit, port 0's identity (registers 2 and 3 of PHY page 0): 0x001c, 0xc860
+ * (Realtek's identifier), read by xzii-services' tools/mii_read under the stock capture
+ * image on 2026-11-24, which the 3.0 FEC driver, taking the first MDIO address with an
+ * identity neither 0 nor all ones, attaches at address 0. The same reading gave the status
+ * as 0x782d: auto-negotiation able and complete, where the stock kernel's boot read 0x7805;
+ * what the stock software did in between is not known, and the model keeps the boot's value.
+ *
  * Not known, and so assumed (there is no data sheet in any of our trees; docs/spec/parity.md
  * lists these as differences):
  *   - every register reads zero after a reset, the select included. So Ext0's mode
  *     (address 3, register 16, MAC page 17, bits 2:0) is 0, "disabled", and its ability
  *     (address 8, register 16, MAC page 0) is 0 until a loader writes them;
- *   - a port's identity (registers 2 and 3 of PHY page 0) is a stand-in, 0x001c and 0x0000:
- *     the unit's own value is not read (its drivers never print it, and reading it needs a
- *     write to the unit's controller). 0x001c is the high word of Realtek's identifier in
- *     its other PHYs; the model number and revision of 0 claim nothing. A Linux 3.0 FEC driver
- *     takes the first MDIO address with an identity neither 0 nor all ones, so the stock
- *     kernel finds its PHY at address 0 as it does on the unit;
+ *   - that every port has port 0's identity (only port 0 was read);
  *   - a register keeps all sixteen bits written to it; none is read-only but the status
  *     register and the identity;
  *   - with the select showing no page the switch has (bit 15 clear and a MAC page above 17,
@@ -78,9 +80,9 @@ enum {
 #define RTL8309_PAGE_MASK 0x00ffu
 #define RTL8309_STATUS_BASE 0x7801u
 #define RTL8309_STATUS_LINK (1u << 2)
-/* the identity, a stand-in (above) */
+/* the identity, measured (above) */
 #define RTL8309_ID1 0x001cu
-#define RTL8309_ID2 0x0000u
+#define RTL8309_ID2 0xc860u
 #define RTL8309_EXT0_MODE_MASK 0x0007u
 #define RTL8309_EXT0_MODE_RMII 0x0003u
 #define RTL8309_NO_ANSWER 0xffffu

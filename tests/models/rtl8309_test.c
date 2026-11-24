@@ -196,6 +196,8 @@ static void the_stock_kernels_phy_scan_finds_port_0(void)
     for (unsigned address = 0; address < RTL8309_PORTS; address++) {
         CHECK(rtl8309_read(&hub, address, 2) == RTL8309_ID1 && rtl8309_read(&hub, address, 3) == RTL8309_ID2);
     }
+    /* port 0's identity as read on the unit */
+    CHECK(rtl8309_read(&hub, 0, 2) == 0x001c && rtl8309_read(&hub, 0, 3) == 0xc860);
     CHECK(rtl8309_read(&hub, 0, 1) == 0x7805);
     CHECK(rtl8309_read(&hub, 1, 1) == 0x7801);
     /* the identity is not written */
