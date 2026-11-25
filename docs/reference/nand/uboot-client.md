@@ -1,6 +1,6 @@
 # Vendor U-Boot 2009.08 on i.MX6: how it drives GPMI / BCH / APBH-DMA
 
-Source tree: `sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08/`. Everything below is read from that code.
+Source tree: `pioneerdj_xdj_xz/BUILD/u-boot-2009.08/` in the XDJ-XZ GPL release (`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/pioneerdj_xdj_xz.tar.bz2`). Everything below is read from that code.
 "Evaluated" values are arithmetic on the code's formulas for the known chip (2048+64, 64 pages/block, 2048 blocks).
 
 File abbreviations used in references:

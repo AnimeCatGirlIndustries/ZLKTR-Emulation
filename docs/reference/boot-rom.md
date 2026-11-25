@@ -22,20 +22,20 @@ Every row says where it comes from:
 
 | Source | Where | What it settled |
 |---|---|---|
-| RM chapter 8, System Boot, pp. 371-451 | `dl/xdj-xz/IMX6DQRMr2_part1.pdf` | boot modes, fuses and pin overrides, the NAND flow, the FCB and DBBT tables, the IVT, boot data, DCD, plugin interface, serial downloader, HAB when open, clocks and caches |
+| RM chapter 8, System Boot, pp. 371-451 | `../xz-vault/references/nxp-imx6/imx6dq-reference-manual-r2-part1.pdf` | boot modes, fuses and pin overrides, the NAND flow, the FCB and DBBT tables, the IVT, boot data, DCD, plugin interface, serial downloader, HAB when open, clocks and caches |
 | RM chapter 5, Fusemap, pp. 337-349 | part 1 | fuse addresses (0x450, 0x460, 0x470), the NAND read command fuses; contradicts chapter 8 on row address cycles (section 2) |
-| RM chapter 60, SRC, pp. 5068-5086 | `IMX6DQRMr2_part2.pdf` | `SRC_SBMR1`, `SRC_SBMR2`, `SRC_GPR10` |
-| FH: `board/freescale/mx6q_sabresd/flash_header.S` (996 lines) | `sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/u-boot-2009.08` | the image carries two IVTs and a plugin, not a DCD; what the plugin does |
+| RM chapter 60, SRC, pp. 5068-5086 | `../xz-vault/references/nxp-imx6/imx6dq-reference-manual-r2-part2.pdf` | `SRC_SBMR1`, `SRC_SBMR2`, `SRC_GPR10` |
+| FH: `board/freescale/mx6q_sabresd/flash_header.S` (996 lines) | `pioneerdj_xdj_xz/BUILD/u-boot-2009.08` in the XDJ-XZ GPL release, `../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/pioneerdj_xdj_xz.tar.bz2` | the image carries two IVTs and a plugin, not a DCD; what the plugin does |
 | CFG: `include/configs/mx6q_sabresd.h` | same tree | `CONFIG_SD_PLUGINBOOT` is defined for every `CONFIG_PDJ` build, NAND included; header offset 0x400; no relocation |
 | LDS: `board/freescale/mx6q_sabresd/u-boot.lds`; MK: `.../config.mk` | same tree | link order and `TEXT_BASE` 0x17800000 |
 | ST: `cpu/arm_cortexa8/start.S`; LL: `board/freescale/mx6q_sabresd/lowlevel_init.S` | same tree | what U-Boot assumes at entry |
 | CAL: `board/freescale/mx6q_sabresd/mmdc_calibration.S` (716 lines) | same tree | the DDR calibration the plugin runs, its polls and its failure path |
 | BRD: `board/freescale/mx6q_sabresd/mx6q_sabresd.c` | same tree | U-Boot reads `SRC_SBMR1`, `SRC_SRSR` and an MMDC register the plugin wrote |
-| MB: `make_boot` | `sdk/XDJ-XZ/pioneerdj_xdj_xz/` | the NAND build is `mx6q_sabresd_config` with `-DCONFIG_FSL_ENV_IN_NAND -DCONFIG_PDJ=3`; output `u-boot.bin.nand`; no step writes it to NAND |
-| MXS: `tools/mxsboot.c` | `sdk/XDJ-AZ/u-boot/` (identical file in `sdk/XDJ-AN/XDJ-AN/u-boot/`) | `struct mx28_nand_fcb`, `struct mx28_nand_dbbt`, the checksum, the (13,8) Hamming parity, the placement of FCB and parity in the raw page, kobs-ng's default layout |
-| kobs-ng | not in any package under `sdk/` | nothing. The XZ package's configuration selects it (`config/platform/imx/packages.lkc:81-88`, `.tmpconfig.h:124`) but ships no source. The stock Linux 3.0.101 tree has no FCB or DBBT definition |
-| unit, raw | `unit/bench/nand-raw-01/mtd0.raw`, 3,244,032 bytes, 1536 pages | the FCB page as the ROM reads it, the DBBT page's raw form, which pages are programmed |
-| unit, error-corrected | `unit/bench/boot-rehearsal/capture-final/mtd0.bin`, 3,145,728 bytes | DBBT fields, IVTs, boot data, image length and hashes |
+| MB: `make_boot` | `pioneerdj_xdj_xz/` in the same release | the NAND build is `mx6q_sabresd_config` with `-DCONFIG_FSL_ENV_IN_NAND -DCONFIG_PDJ=3`; output `u-boot.bin.nand`; no step writes it to NAND |
+| MXS: `tools/mxsboot.c` | `../xz-vault/vendor/pioneer-dj/xdj-az/gpl-sources/unpacked-tree/u-boot/` (an identical file is in the XDJ-AN release, `../xz-vault/vendor/pioneer-dj/xdj-an/gpl-sources/`) | `struct mx28_nand_fcb`, `struct mx28_nand_dbbt`, the checksum, the (13,8) Hamming parity, the placement of FCB and parity in the raw page, kobs-ng's default layout |
+| kobs-ng | not in any of the GPL releases in `../xz-vault/vendor/pioneer-dj/` | nothing. The XZ package's configuration selects it (`config/platform/imx/packages.lkc:81-88`, `.tmpconfig.h:124`) but ships no source. The stock Linux 3.0.101 tree has no FCB or DBBT definition |
+| unit, raw | `../xz-vault/unit/xz-1/flash/20261114-nand-raw-01/mtd0.raw`, 3,244,032 bytes, 1536 pages | the FCB page as the ROM reads it, the DBBT page's raw form, which pages are programmed |
+| unit, error-corrected | `../xz-vault/unit/xz-1/flash/stock-boot-kernel-env-capture/mtd0.bin`, 3,145,728 bytes | DBBT fields, IVTs, boot data, image length and hashes |
 | QEMU 10.2.1 | `hw/arm/boot.c`, `hw/arm/fsl-imx6.c`, `hw/arm/sabrelite.c`, `hw/misc/imx6_src.c`, `include/hw/arm/fsl-imx6.h` | what reset leaves, what exists at the ROM and OCRAM addresses |
 | Our machine | `tools/qemu/xdj-xz/board.c`, `tools/boot/probe-stock.py` | how U-Boot is started today |
 

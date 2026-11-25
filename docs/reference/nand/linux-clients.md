@@ -2,7 +2,7 @@
 
 Everything below is read from the two source trees. Nothing was run.
 
-Path shorthands (stock tree = `sdk/XDJ-XZ/pioneerdj_xdj_xz/BUILD/linux-3.0.101/`, mainline tree = `xz-linux/`):
+Path shorthands (stock tree = `pioneerdj_xdj_xz/BUILD/linux-3.0.101/` in the XDJ-XZ GPL release (`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/pioneerdj_xdj_xz.tar.bz2`), mainline tree = `xz-linux/`):
 
 | Tag | File |
 |---|---|
