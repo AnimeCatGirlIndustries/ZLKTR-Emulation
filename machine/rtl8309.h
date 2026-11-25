@@ -18,7 +18,7 @@
  * Measured on the unit: a port's status register (register 1 of PHY page 0) with its link
  * up reads 0x7805 (10 and 100 Mbit/s in both duplexes, no auto-negotiation ability,
  * extended registers, link): the stock kernel's generic PHY driver read it at port 0
- * (xzii's unit/bench/stock-dmesg.txt). Without the link the link bit is clear, 0x7801; the
+ * (../xz-vault/sittings/2026-11-xzii-bench/stock-dmesg.txt). Without the link the link bit is clear, 0x7801; the
  * link bit does not latch.
  *
  * Measured on the unit, port 0's identity (registers 2 and 3 of PHY page 0): 0x001c, 0xc860
@@ -39,7 +39,7 @@
  *   - with the select showing no page the switch has (bit 15 clear and a MAC page above 17,
  *     0x7fff as Realtek's accessors leave it), each port shows its PHY page 0: the unit's
  *     stock kernel, booted after a loader that leaves the select so, read port 0's status as
- *     0x7805 and found its identity nonzero (xzii's unit/bench/stock-dmesg.txt), which it
+ *     0x7805 and found its identity nonzero (../xz-vault/sittings/2026-11-xzii-bench/stock-dmesg.txt), which it
  *     could not have through a MAC page the switch has not got. Inferred, not read directly;
  *   - held in reset the switch does not answer: a read gives 0xffff, as an undriven bus.
  *
