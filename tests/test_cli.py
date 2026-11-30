@@ -220,3 +220,20 @@ def test_direct_puts_its_network_on_the_boards_own_ethernet(tmp_path, monkeypatc
     assert a[a.index("-nic") + 1] == "user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22"
     assert "restrict=on" not in a[a.index("-nic") + 1]
     assert "-netdev" not in a
+
+
+def test_direct_without_an_initrd_places_no_ram_root(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "nand.img")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, files["nand.img"])
+    # the kernel finds its root itself, on the NAND, as on the unit
+    assert "-initrd" not in machine.argv()
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"], "initrd": None, "nand": files["nand.img"]}, 2222)
+    assert "initrd" not in json.loads((tmp_path / "run" / "machine.json").read_text())["inputs"]
+    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "direct", "--help"], capture_output=True, text=True)
+    assert "[--initrd INITRD]" in " ".join(p.stdout.split())

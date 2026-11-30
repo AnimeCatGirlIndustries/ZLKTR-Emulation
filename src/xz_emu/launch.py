@@ -160,13 +160,13 @@ def require(*paths):
 
 
 def direct(run, port, kernel, dtb, initrd, nand, gui=False, gpu_logs=False, fault=None):
-    """A kernel, its tree and its root placed by QEMU, on the deck's machine: four CPUs as on a
+    """A kernel, its tree and, when given, a RAM root placed by QEMU, on the deck's machine: four CPUs as on a
     deck, an entropy stand-in, SSH on `port`, QMP, a socket per microcontroller and
     the NAND chip's cells (`nand`, or with none a blank chip in memory that the machine forgets), all in `run`. No -append: the kernel starts on the tree's
     own /chosen/bootargs, as on the unit."""
     run = Path(run)
     require(QEMU, kernel, dtb, initrd, nand)
-    return Launch(kernel=Path(kernel).resolve(), dtb=Path(dtb).resolve(), initrd=Path(initrd).resolve(),
+    return Launch(kernel=Path(kernel).resolve(), dtb=Path(dtb).resolve(), initrd=Path(initrd).resolve() if initrd else None,
                   deck_devices=True, ssh_port=port, qmp=run / "qmp", mcu_dir=run, nand_image=Path(nand).resolve() if nand else None,
                   nand_fault=fault, gpu_logs=run if gpu_logs else None,
                   display="cocoa" if gui else "none",

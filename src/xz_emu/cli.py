@@ -3,7 +3,7 @@
 
     xz-emu build                              QEMU with the machine, into build/qemu/
     xz-emu status                             the build, who holds the emulator's two places and who waits
-    xz-emu direct --run DIR --kernel K --dtb D --initrd I [--nand N] [--ssh-port P] [...]
+    xz-emu direct --run DIR --kernel K --dtb D [--initrd I] [--nand N] [--ssh-port P] [...]
                                               a kernel, tree and root placed by QEMU
     xz-emu boot --run DIR --rom R --nand N [...]
                                               the machine from its boot ROM, as a deck starts
@@ -112,7 +112,7 @@ def main(argv=None):
             s.add_argument("--nand", type=Path, help="the NAND chip's cells, raw with their spare bytes; written as the machine runs (default: a blank chip in memory, forgotten at exit)")
             s.add_argument("--kernel", type=Path, required=True)
             s.add_argument("--dtb", type=Path, required=True)
-            s.add_argument("--initrd", type=Path, required=True)
+            s.add_argument("--initrd", type=Path, help="a RAM root placed by QEMU (default: none; the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit)")
             s.add_argument("--ssh-port", type=int, help="the host port for the guest's SSH (default: a free one)")
             s.add_argument("--gpu-logs", action="store_true", help="the graphics cores' operations to gpu2d.log and gpu3d.log")
             s.add_argument("--gui", action="store_true")
