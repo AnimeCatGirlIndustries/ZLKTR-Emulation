@@ -56,8 +56,14 @@ here beside `launch.py`.
 
 An IP address, serial number or Ethernet address of the controller or of any device on this
 network. Anything read off a unit: the boot ROM, a NAND image, the stock U-Boot, a kernel, fuse
-values. Those stay with their callers, outside this tree; `/build` and `/.cache` are ignored.
+values. Those stay outside this tree; `/build` and `/.cache` are ignored.
 Test vectors are made here, not captured.
+
+What is worth keeping for development but not for a repository (logs, captures, blobs,
+manuals, vendor firmware and sources, the unit's flash backups) goes in `../xz-vault`, laid
+out and indexed by its own `README.md`. A document here points to a file there by path and
+says what it shows, never quoting an identity value; the finding is written here, its
+evidence kept there.
 
 Nothing is hidden from Colin: keeping a value out of a commit never means keeping it from him.
 
