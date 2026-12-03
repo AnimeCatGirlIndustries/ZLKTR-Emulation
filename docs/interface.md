@@ -122,3 +122,14 @@ configure refuses a path with a space or a colon. The machine's files are copied
 `hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
 replaced, not overwritten: macOS kills a signed binary rewritten in place.
 
+
+## The release asset
+
+A tag `v<date>-<n>` pushed to GitHub makes the CI workflow (`.github/workflows/ci.yml`) build on
+a Linux arm64 runner (Ubuntu 24.04) and publish `xz-emu-<tag>-linux-arm64.tar.gz` with its
+`.sha256` as the tag's release. It unpacks to a checkout's layout: `build/qemu/qemu-system-arm`
+and `build/qemu/build.json` (that build's `commit` and `qemu_sha256`), `src/`, `pyproject.toml`
+and `uv.lock`; `uv sync` in it gives `.venv/bin/xz-emu`. The binary links the system's GLib,
+pixman and libslirp (on Ubuntu: `libglib2.0-0t64`, `libpixman-1-0`, `libslirp0`). Starting a
+machine from it needs the lease as any start does: ZLKTR-Services checked out and synced, with
+`XZII_SERVICES` naming it. A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.

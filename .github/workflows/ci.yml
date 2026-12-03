@@ -55,7 +55,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           name="xz-emu-${GITHUB_REF_NAME}-linux-arm64.tar.gz"
-          tar -czf "$name" build/qemu/qemu-system-arm build/qemu/build.json \
+          tar -czf "$name" --exclude=__pycache__ build/qemu/qemu-system-arm build/qemu/build.json \
             src pyproject.toml uv.lock README.md LICENSE docs/interface.md
           sha256sum "$name" > "$name.sha256"
           cat "$name.sha256"
