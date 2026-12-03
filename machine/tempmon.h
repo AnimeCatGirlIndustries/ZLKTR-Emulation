@@ -13,7 +13,7 @@
  * digested in docs/reference/fuses-and-power-domains.md, section 4.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef HW_ARM_XDJ_XZ_TEMPMON_H

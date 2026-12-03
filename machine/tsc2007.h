@@ -34,7 +34,7 @@
  * inputs have no model: they convert to zero and are counted.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef HW_ARM_XDJ_XZ_TSC2007_H

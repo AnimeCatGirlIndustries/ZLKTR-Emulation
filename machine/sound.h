@@ -36,7 +36,7 @@
  * frame sends zero and is counted, a receive FIFO found full drops the word and is counted.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef HW_ARM_XDJ_XZ_SOUND_H

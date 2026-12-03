@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 # qemu-system-arm with this checkout's machine (machine/) and patches (patches/), into
 # build/qemu/. QEMU's release is fetched once into the main checkout's .cache/qemu/; each
 # checkout (a worktree included) gets its own tree there. README.md says why.

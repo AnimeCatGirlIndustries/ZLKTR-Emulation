@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 # Host tests of the machine's device models that are written as cores with no QEMU in them
 # (machine/nand.c, apbh.c, gpmi.c, bch.c, gc3d.c, ...): each is compiled with its test and run.
 #   sh tests/models/run.sh

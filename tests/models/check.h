@@ -3,7 +3,7 @@
  * failed and keeps going, and a count at the end.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef XZ_TEST_CHECK_H

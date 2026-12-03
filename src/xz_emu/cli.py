@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 """xz-emu: the XDJ-XZ's emulated machine, as one command.
 
     xz-emu build                              QEMU with the machine, into build/qemu/

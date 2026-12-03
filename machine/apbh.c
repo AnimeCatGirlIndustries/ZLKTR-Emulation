@@ -2,7 +2,7 @@
  * The i.MX6's APBH bridge DMA engine: see apbh.h.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "apbh.h"

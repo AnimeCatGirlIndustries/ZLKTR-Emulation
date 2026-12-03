@@ -5,7 +5,7 @@
  * rtl8309n_phyReg_get in the stock loader's rtl8309n_asicdrv.c.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "rtl8309.h"

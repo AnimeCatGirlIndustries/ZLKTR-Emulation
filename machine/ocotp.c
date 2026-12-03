@@ -2,7 +2,7 @@
  * The i.MX6's fuse controller: see ocotp.h.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "ocotp.h"

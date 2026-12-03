@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 """The emulator's lease as the launcher asks for it (src/xz_emu/lease.py): where the lease's
 command is looked for, what is put in front of a machine's command line, what a holder reads
 as, and that without the command no machine is started."""

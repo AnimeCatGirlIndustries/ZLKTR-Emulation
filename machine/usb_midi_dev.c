@@ -26,7 +26,7 @@
  * the host has not taken its events the peer is made to wait.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "qemu/osdep.h"

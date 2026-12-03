@@ -4,7 +4,7 @@
  * reset it polls, the sample FIFO it looks at, what is no register.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "pwm.h"

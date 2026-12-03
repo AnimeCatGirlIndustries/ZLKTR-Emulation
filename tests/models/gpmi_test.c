@@ -5,7 +5,7 @@
  * end from a register write to the chip's cells.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include <stdio.h>

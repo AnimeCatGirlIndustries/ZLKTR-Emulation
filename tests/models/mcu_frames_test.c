@@ -4,7 +4,7 @@
  * and when it takes effect; held away and let go; a selected one's frames; the capture.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "mcu_frames.h"

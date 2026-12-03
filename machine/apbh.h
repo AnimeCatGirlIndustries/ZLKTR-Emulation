@@ -16,7 +16,7 @@
  * that use the block, as digested in docs/reference/nand/.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef HW_ARM_XDJ_XZ_APBH_H

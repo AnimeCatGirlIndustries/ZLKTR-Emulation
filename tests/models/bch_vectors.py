@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: MIT
 """Reference parities for the BCH model's host test, from an implementation that is not
 ours: the Python package bchlib, which wraps the Linux kernel's lib/bch.c.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 """The emulator's lease: two emulated machines at a time on this host.
 README.md, "Two machines at a time".
 

@@ -4,7 +4,7 @@
  *      machine/nand.c tests/models/nand_test.c -o nand_test && ./nand_test
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include <stdio.h>

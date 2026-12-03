@@ -4,7 +4,7 @@
  * the chip's two resolutions, what has no model.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "tsc2007.h"

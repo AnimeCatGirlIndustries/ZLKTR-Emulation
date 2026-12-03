@@ -4,7 +4,7 @@
  * lay them out.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef XZ_TEST_RAM_H

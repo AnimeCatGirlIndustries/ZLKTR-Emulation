@@ -18,7 +18,7 @@
  * other machine that claimed a router's address, and streams given up for a bad length).
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "qemu/osdep.h"

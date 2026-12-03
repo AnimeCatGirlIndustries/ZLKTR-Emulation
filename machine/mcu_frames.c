@@ -2,7 +2,7 @@
  * A panel microcontroller as the SoC's SPI bus sees it: mcu_frames.h.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "mcu_frames.h"

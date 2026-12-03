@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 """The one way to start the emulator's XZ machine: every QEMU command line is made here, and
 `xz-emu` (cli.py) is its command. What each start attaches is in README.md, "The command"."""
 import socket

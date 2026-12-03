@@ -2,7 +2,7 @@
  * The check that ends every frame on the microcontrollers' links: mcu_check.h says what.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "mcu_check.h"

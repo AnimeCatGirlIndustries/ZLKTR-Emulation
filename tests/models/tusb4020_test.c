@@ -4,7 +4,7 @@
  * fixed bits, the SMBus reset, what is a guess.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "tusb4020.h"

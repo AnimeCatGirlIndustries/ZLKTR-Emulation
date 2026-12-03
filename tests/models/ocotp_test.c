@@ -4,7 +4,7 @@
  * docs/reference/fuses-and-power-domains.md, sections 2 and 3.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "ocotp.h"

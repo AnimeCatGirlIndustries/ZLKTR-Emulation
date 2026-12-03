@@ -129,3 +129,9 @@ each checkout (a worktree too) its own tree there, so checkouts never share one;
 configure refuses a path with a space or a colon. The machine's files are copied into
 `hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
 replaced, not overwritten: macOS kills a signed binary rewritten in place.
+
+## License
+
+MIT ([LICENSE](LICENSE)): the device models in `machine/`, the launcher, the tests and the
+scripts. The patches in `patches/` change QEMU's own files and are under QEMU's licence,
+GPL-2.0-or-later, as is the QEMU binary the build makes with these models compiled in.

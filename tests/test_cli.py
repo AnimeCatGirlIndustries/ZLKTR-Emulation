@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: MIT
 """xz-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
 import json
 import os

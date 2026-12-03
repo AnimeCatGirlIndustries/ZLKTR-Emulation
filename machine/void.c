@@ -15,7 +15,7 @@
  * the table's size; "overflowed" once the table is full and further addresses go unlisted).
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "qemu/osdep.h"

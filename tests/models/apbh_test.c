@@ -6,7 +6,7 @@
  *      machine/apbh.c tests/models/apbh_test.c -o apbh_test && ./apbh_test
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include <stdio.h>

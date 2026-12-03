@@ -16,7 +16,7 @@
  * This is no part of the deck: it stands for a cable and a switch between two decks.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #ifndef HW_ARM_XDJ_XZ_WIRE_H

@@ -4,7 +4,7 @@
  * has cleared its inputs. A line a model drives has no place here.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "qemu/osdep.h"

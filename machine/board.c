@@ -21,7 +21,7 @@
  * Wiring is from the stock board file's XZ branch; see the device tree for each line.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "qemu/osdep.h"

@@ -2,7 +2,7 @@
  * An i.MX pulse-width modulator, its registers: pwm.h.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "pwm.h"

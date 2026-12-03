@@ -2,6 +2,8 @@
 name = "xz-emu"
 version = "0.1.0"
 description = "The Pioneer DJ XDJ-XZ's emulated machine: QEMU with its device models, and the one launcher"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = []
 

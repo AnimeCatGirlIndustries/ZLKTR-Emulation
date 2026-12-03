@@ -2,7 +2,7 @@
  * The deck's USB-A hub, its SMBus side: tusb4020.h says what it is.
  *
  * Copyright (c) the xzii authors
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: MIT
  */
 
 #include "tusb4020.h"
