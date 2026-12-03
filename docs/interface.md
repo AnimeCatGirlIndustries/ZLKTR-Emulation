@@ -1,0 +1,124 @@
+# The command and its files: the interface
+
+How other projects use the emulator: the `xz-emu` command, the lease it starts under, the run
+directory it writes, the monitor and the build's files. Each is an interface: a change to one is
+told to its callers first, and this document changes in the same commit. How the machine is
+built and what it models is in [architecture.md](architecture.md) and [spec/](spec/).
+
+## The command
+
+`uv run --project <this checkout> xz-emu VERB`, or `.venv/bin/xz-emu VERB` here.
+
+| Verb | Does | Takes |
+|---|---|---|
+| `build` | QEMU with the machine, into `build/qemu/` | |
+| `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
+| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--pcap`, `--wire SOCKET` (all as for `boot`), `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
+
+`direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
+starts on its tree's.
+
+## Two machines at a time
+
+A start runs under `xs lease run emulator` (xzii-services, beside this checkout, or
+`XZII_SERVICES`). The lease has two places and gives whichever is free: refused at once with
+the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
+first served, and a start that does not wait is refused while another is waiting. With `--sole` a start takes
+both places or none: for a machine whose timing is what is tested, since two machines share
+the host's processors. The start becomes QEMU with the same process id, so the machine holds
+its place exactly as long as it lives, and a lease is never left behind by a machine that
+died. Two machines share nothing: each caller brings its own run directory and its own NAND
+image.
+
+## The run directory
+
+The caller names it and owns it; a Unix socket's path is limited to 104 bytes, so it lies
+under a short path. A start writes:
+
+| File | What it is |
+|---|---|
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
+| `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
+| `qmp` | the monitor's socket |
+| `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there, and bytes written there go out on MISO |
+| `sound` | a socket for the sound path's far end, the mixer DSP's two links: once `capture` of `/machine/sound` is set, records of 20 bytes of what the links saw ([spec](spec/README.md), the sound path) |
+| `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
+| `void.log` | with `boot`: every address the ROM touched that no model answers |
+
+## The guest reaching the host
+
+A machine started with `direct` reaches a TCP or UDP server on the host's loopback through its
+user network: the guest connects to 10.0.2.2 and a port, and QEMU connects to 127.0.0.1 and
+that port on the host (any port; the server must listen on the loopback). A machine started
+with `boot --tftp` cannot: its user network is restricted (`restrict=on`), and the guest
+reaches nothing beyond it but its TFTP and DHCP; SSH still comes in.
+
+## Two machines on one wire
+
+Two machines started with `--wire` and the same socket path (under 100 bytes) have their
+Ethernet on one segment. The first started listens on the socket, the second connects to it;
+a machine restarted takes the end that is free. Each keeps its own user network, its DHCP and
+its SSH forward, which serve only its own guest: the guest of the machine that listens takes
+10.0.2.15, the other's 10.0.2.16, and each reaches the other at that address (unicast,
+broadcast and multicast cross; the routers' own frames do not). `machine.json` records which
+end a machine took and its guest's address. The wire is cut and joined again over the monitor
+(`/objects/wire`, `cut`), with each machine's SSH untouched.
+
+## The power controller's reply
+
+A peer on `DIR/power` stands the power controller's reply by writing 36 bytes: 32, then a
+CRC-16/X-25 over them high byte first, then two zero bytes (xz-linux's mculink spec). The
+power switch is byte 27, `01` on and `00` off. These two the kernel's driver was seen to take
+("the power switch is on", "... is off"; kernel 02a7a410, QEMU 9428c0655582, zlktr-xz's
+runner):
+
+    on:  0000000000000000000000000000000000000000000000000000000100000000c6340000
+    off: 0000000000000000000000000000000000000000000000000000000000000000cd700000
+
+A reply takes effect at the end of the select period under way; the driver polls every 2 ms.
+
+## Over the monitor
+
+The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
+
+| What | Where |
+|---|---|
+| a machine started `--halted` runs on `cont` | QMP |
+| the NAND controller's counters (`bch-stat-*`, `fault-fired-*`, `chip-last-refused`), read; its `fault` property, read and set while the machine runs | `qom-get`, `qom-set` on `/machine/gpmi` |
+| the Ethernet switch: each port's cable (`link-0` to `link-7`), read and set while the machine runs, none connected at start; the two registers the loaders write (`ext0-mode`, `ext0-ability`), `select`, `released` and its counters, read | `qom-get`, `qom-set` on `/machine/rtl8309` |
+| each model's counters (`/machine/apbh`, `gpc`, `ocotp`, `tempmon`, `void`, the graphics cores, the microcontrollers) | `qom-get` |
+| guest memory and registers, read | `human-monitor-command` with `xp` |
+| the image processing unit: whether a display scans out (`scanning`), `conf`, `cha-en` and its counters, read | `qom-get` on `/machine/ipu1` |
+| the picture the image processing unit scans out, as a PPM: a machine has this display from the first time its guest starts one | `screendump` with `device` `ipu1` |
+| the USB-A hub: `released` (whether its host has cleared cfgActive) and its counters, read | `qom-get` on `/machine/tusb4020` |
+| the touch on the panel: `touch`, read and set: `"X Y OHMS"` presses or moves (the controller's raw values, 0 to 4095 each, X high at the left; the touch's resistance, lower is harder), `"up"` releases; its counters, read | `qom-get`, `qom-set` on `/machine/tsc2007` |
+| the backlight: `enabled` and `duty-permille` (its level in thousandths), read | `qom-get` on `/machine/pwm1` |
+| the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
+| the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
+| the power controller took the supply (sent the last frame while the reply standing on `DIR/power` passes the links' check and has its power switch off; with no peer the reply is all zeros, which fails the check, and the supply stays): the machine stops, as a unit that is off, until reset and continued; nothing else on the machine raises a shutdown | `query-status` gives `status` `shutdown`; the event `SHUTDOWN` with `guest` true and `reason` `guest-shutdown`; `qom-get` `/machine/mcu-power` `last-frames` counts each last frame sent, switch off or on |
+| how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
+| the wire to the other machine (with `--wire`): `cut`, read and set (true: no frame crosses either way; each machine's own network and SSH go on); `sent`, `received`, `dropped`, `refused`, read | `qom-get`, `qom-set` on `/objects/wire` |
+| a USB stick in one of the USB-A hub's two ports (a stick and the MIDI device can be in together): an image file, raw, plugged and pulled while the machine runs; the guest sees it at `1-1.1` or `1-1.2`, behind the hub at `1-1`, once its kernel has released the hub (the tree's `usb-hub@44` on) | `blockdev-add` (`raw` on a `file`, under a `throttle` node and `object-add` `throttle-group` to slow its reads, as xzii's check did), then `device_add` with `driver` `usb-storage`, `bus` `usb-bus.1`, optionally `port` `1.1` or `1.2` (a free one if not given), `drive`, `id`, `removable` true; pull: `device_del`, then `blockdev-del` once the device has let go |
+| a USB MIDI device in one of the USB-A hub's two ports (beside a stick if one is in): plugged and pulled while the machine runs, its MIDI wire a socket the caller names (raw MIDI bytes both ways); its counters (`count-to-host`, `count-from-host`, `count-stray`, `count-undefined`, `count-broken`, `count-reserved`, `count-no-cable`, `dropped`), read | `chardev-add` (a socket), then `device_add` with `driver` `xdj-xz-usb-midi`, `bus` `usb-bus.1`, optionally `port`, `chardev`, an `id` and optionally `ways` (`both`, the default; `out`: the deck writes and the device only receives; `in`: the device only sends); `device_del`; `qom-get` on `/machine/peripheral/ID` |
+| SRC's GPR10 keeps its value over a guest reset | the machine |
+
+## The build's files
+
+`build/qemu/qemu-system-arm` and `build/qemu/build.json` (`commit`, `modified`, `qemu_sha256`,
+`sources`) are read by other projects where they lie; they are part of the interface.
+
+So is the BCH code as source: xz-uboot's suites compile their host NAND codec from
+`machine/bch.c` with `machine/` on the include path (`bch.h`, `apbh.h`). A change to those
+three files is told to xz-uboot first, and not made while a campaign of its runs.
+
+## Building QEMU
+
+`build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/`, and gives
+each checkout (a worktree too) its own tree there, so checkouts never share one; QEMU's
+configure refuses a path with a space or a colon. The machine's files are copied into
+`hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
+replaced, not overwritten: macOS kills a signed binary rewritten in place.
+

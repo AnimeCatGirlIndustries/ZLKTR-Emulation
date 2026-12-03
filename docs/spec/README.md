@@ -5,7 +5,7 @@
 Runs the deck's software without a deck, on a QEMU model of the XZ's main board, so that every
 change is exercised before a unit sees it. One machine and one launcher; the checks are their
 projects' (xz-uboot's `xzboot`, xzii, xzii-services), which call the launcher
-([README.md](../../README.md): the command, the lease, the run directory, the monitor).
+([the interface](../interface.md): the command, the lease, the run directory, the monitor).
 
 For correctness only. QEMU emulates the cores in software, so no timing means anything
 for a Cortex-A9.
@@ -80,9 +80,9 @@ Each graphics core's stand-in counts what it does in read-only QOM properties of
 the 2D core pipe 1; a program finds each by its feature word.
 With a chardev called `gpu2d` or `gpu3d` a core also writes one line per operation: `clear x0 y0 x1 y1
 colour`, `blit x0 y0 x1 y1 from sx sy copy|blend`, `draw3d type start count N fragments`,
-`resolve`, `event n`, `error <what>`. A front end
-that waits looks at its `WAIT` again every 500 µs of virtual time, because the driver adds
-work by rewriting that command in memory.
+`resolve`, `event n`, `error <what>`. Each core's front end runs on a thread of its own, without QEMU's big lock; one that
+waits looks at its `WAIT` again every millisecond of host time, because the driver adds work
+by rewriting that command in memory.
 
 A ready-gated microcontroller's bus device (`mixer`, the jogs), exactly (the polled two, `power` and `panel`, are as the table of models above says):
 

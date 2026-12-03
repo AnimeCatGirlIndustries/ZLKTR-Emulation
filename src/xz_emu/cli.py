@@ -13,7 +13,7 @@ A start takes one of the host's two places for a machine through xzii-services' 
 --sole both (refused with the holders' line, or waiting --wait SECONDS), and becomes QEMU with the same process id, so the machine holds
 the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
 QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
-is the caller's: what goes in it is in README.md, "The run directory".
+is the caller's: what goes in it is in docs/interface.md, "The run directory".
 """
 import argparse
 import hashlib

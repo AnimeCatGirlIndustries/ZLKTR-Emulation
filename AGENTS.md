@@ -3,7 +3,7 @@
 This project is the emulated XDJ-XZ: QEMU with the `xdj-xz` machine and its device models, our
 patches to upstream QEMU, and the one launcher, `xz-emu`. Other projects (`xzii`, `xz-uboot`,
 `xz-linux`, `xzii-services`) use it by its command and the files it writes, never by importing
-it. [README.md](README.md) has the command's verbs and the run directory; [docs/](docs/) has
+it. [docs/interface.md](docs/interface.md) has the command's verbs and the run directory, [docs/architecture.md](docs/architecture.md) how the pieces fit; [docs/](docs/) has
 the machine's spec, its parity with the board, and the open tasks (`docs/status.toml`).
 
 The session named `emu` owns this checkout. Changes here are made by it; another project that
@@ -48,7 +48,7 @@ a build that changes behaviour, and not while another holds the lease.
 directory's files; xzii-services' emulator tests take the binary itself,
 `build/qemu/qemu-system-arm`, checked against `build/qemu/build.json` (`commit`, `modified`,
 `qemu_sha256`). A verb, an option, an exit status, a file's name or place, or a field of
-`machine.json` or `build.json` is changed only with its callers told first, and README.md changed in the same
+`machine.json` or `build.json` is changed only with its callers told first, and docs/interface.md changed in the same
 commit. There is one launcher: no project keeps its own QEMU command line, and none is added
 here beside `launch.py`.
 

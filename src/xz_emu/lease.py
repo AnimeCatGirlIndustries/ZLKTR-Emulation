@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """The emulator's lease: two emulated machines at a time on this host.
-README.md, "Two machines at a time".
+docs/interface.md, "Two machines at a time".
 
 The lease is xzii-services' (`xs lease`): a lock in its store, taken by a command that notes
 who it is and then becomes the command it was given, so the holder is the machine itself for
