@@ -34,11 +34,14 @@ if [ ! -d "$SRC" ]; then
 fi
 # Correct upstream device behavior through tracked patches, before compiling.
 # Refuse a different source context; an already-applied patch must reverse cleanly.
+# git apply, not patch: BSD and GNU patch disagree on these files, git apply reads them the
+# same everywhere. The ceiling keeps git from taking the tree for part of this checkout
+apply() { GIT_CEILING_DIRECTORIES="$WORK" git -C "$SRC" apply -p1 "$@"; }
 for p in "$HERE"/patches/*.patch; do
   [ -f "$p" ] || continue
-  if patch -C -f -F 0 -p1 -d "$SRC" -i "$p" >/dev/null 2>&1; then
-    patch -s -f -F 0 -p1 -d "$SRC" -i "$p"
-  elif ! patch -C -R -f -F 0 -p1 -d "$SRC" -i "$p" >/dev/null 2>&1; then
+  if apply --check "$p" >/dev/null 2>&1; then
+    apply "$p"
+  elif ! apply --check -R "$p" >/dev/null 2>&1; then
     echo "QEMU patch does not match source: $p" >&2
     exit 1
   fi
