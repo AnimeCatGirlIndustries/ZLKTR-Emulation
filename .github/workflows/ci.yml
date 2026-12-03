@@ -1,0 +1,85 @@
+# Build and test on every push; on a tag v*, publish the Linux arm64 build as a release asset.
+# The asset unpacks to a checkout's layout (build/qemu/, src/, pyproject.toml, uv.lock), so
+# `uv sync` in it gives .venv/bin/xz-emu beside the binary it starts. Starting a machine still
+# needs ZLKTR-Services' `xs` for the lease (docs/interface.md, "Two machines at a time").
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: QEMU's build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config libglib2.0-dev libpixman-1-dev libslirp-dev flex bison
+
+      # QEMU's release and this checkout's configured tree; the build recompiles only what changed
+      - uses: actions/cache@v4
+        with:
+          path: .cache/qemu
+          key: qemu-10.2.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build_qemu.sh', 'patches/**', 'machine/**') }}
+          restore-keys: |
+            qemu-10.2.1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: The command
+        run: uv sync
+
+      - name: The command's and the lease's tests
+        run: uv run pytest -q
+
+      - name: The device models' host tests
+        run: sh tests/models/run.sh
+
+      - name: QEMU with the machine
+        run: .venv/bin/xz-emu build
+
+      - name: The release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          name="xz-emu-${GITHUB_REF_NAME}-linux-arm64.tar.gz"
+          tar -czf "$name" build/qemu/qemu-system-arm build/qemu/build.json \
+            src pyproject.toml uv.lock README.md LICENSE docs/interface.md
+          sha256sum "$name" > "$name.sha256"
+          cat "$name.sha256"
+          jq -r .qemu_sha256 build/qemu/build.json
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: release
+          path: xz-emu-*-linux-arm64.tar.gz*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --notes "QEMU 10.2.1 with the xdj-xz machine, Linux arm64. Unpack, then \`uv sync\` for .venv/bin/xz-emu." \
+            xz-emu-*-linux-arm64.tar.gz xz-emu-*-linux-arm64.tar.gz.sha256
