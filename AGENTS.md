@@ -13,7 +13,7 @@ needs one asks `emu` (xzii's go through "xzii - Orchestrator").
 
 | Question | Answer | How to confirm |
 |---|---|---|
-| Repository | `/Volumes/PMD/Projects/xz-emu`, branch `main`, no worktrees, no remote | `git rev-parse --show-toplevel --abbrev-ref HEAD`; `git worktree list` |
+| Repository | `/Volumes/PMD/Projects/xz-emu`, branch `main`, no worktrees; remote `origin`, github.com/AnimeCatGirlIndustries/ZLKTR-Emulation (public) | `git rev-parse --show-toplevel --abbrev-ref HEAD`; `git worktree list`; `git remote -v` |
 | Python | uv only: `uv run`, `uv sync`, `uv add` | `pyproject.toml` |
 | The command | `xz-emu`, installed as `.venv/bin/xz-emu`; source in `src/xz_emu` | `.venv/bin/xz-emu --help` |
 | The QEMU build | `build/qemu/qemu-system-arm`, with `build/qemu/build.json` (ignored) | `.venv/bin/xz-emu status` |
