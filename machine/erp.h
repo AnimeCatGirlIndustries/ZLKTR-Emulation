@@ -71,6 +71,8 @@
 #define ERP_FRAME 116
 #define ERP_CHECKED 112             /* the check covers bytes 0 to 111, stored at 112 and 113 */
 #define ERP_REPLY 36
+#define ERP_STANDBY_LIGHT_AT 104    /* bit 0: the standby light */
+#define ERP_MODE_AT 108             /* the mode: 1 and 2 blink the standby light */
 #define ERP_UNMUTE_AT 109           /* bit 0: the SoC asks for the outputs */
 #define ERP_UPDATE_AT 110
 #define ERP_UPDATE 0x55
@@ -167,6 +169,12 @@ void erp_power_up(Erp *e, int64_t now);
 void erp_place(Erp *e, ErpState state, int64_t now);
 /* Whether the last accepted frame's light blocks are all zero. */
 bool erp_lights_dark(const Erp *e);
+/* The standby light: in standby with the switch on the controller lights it; with the
+ * supply on, as the last accepted frame's byte 104 bit 0 says (modes 1 and 2, which blink
+ * it, are told by erp_mode). */
+bool erp_standby_light(const Erp *e);
+/* The last accepted frame's byte 108, 0 before one. */
+uint8_t erp_mode(const Erp *e);
 /* The reply the next transfer gets. */
 void erp_reply(const Erp *e, uint8_t reply[ERP_REPLY]);
 

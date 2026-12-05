@@ -351,7 +351,8 @@ static void xz_erp_get_bool(Object *obj, Visitor *v, const char *name, void *opa
     xz_erp_update(s);
     value = !strcmp(name, "mute-line") ? s->erp.line_high : !strcmp(name, "supply") ? s->erp.supply :
             !strcmp(name, "switch") ? s->erp.power_switch : !strcmp(name, "fault") ? s->erp.fault :
-            !strcmp(name, "lights-dark") ? erp_lights_dark(&s->erp) : s->erp.key;
+            !strcmp(name, "lights-dark") ? erp_lights_dark(&s->erp) :
+            !strcmp(name, "standby-light") ? erp_standby_light(&s->erp) : s->erp.key;
     visit_type_bool(v, name, &value, errp);
 }
 
@@ -381,6 +382,13 @@ static void xz_erp_get_count(Object *obj, Visitor *v, const char *name, void *op
     xz_erp_update(s);
     value = *count;
     visit_type_uint32(v, name, &value, errp);
+}
+
+static void xz_erp_get_mode(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    uint8_t value = erp_mode(&XZ_MCU(obj)->erp);
+
+    visit_type_uint8(v, name, &value, errp);
 }
 
 static char *xz_erp_get_state(Object *obj, Error **errp)
@@ -467,6 +475,8 @@ static void xz_erp_properties(XzMcuState *s)
     object_property_add(obj, "supply", "bool", xz_erp_get_bool, NULL, NULL, NULL);
     object_property_add(obj, "fault", "bool", xz_erp_get_bool, NULL, NULL, NULL);
     object_property_add(obj, "lights-dark", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "standby-light", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "mode", "uint8", xz_erp_get_mode, NULL, NULL, NULL);
     object_property_add(obj, "switch", "bool", xz_erp_get_bool, xz_erp_set_bool, NULL, NULL);
     object_property_add(obj, "key", "bool", xz_erp_get_bool, xz_erp_set_bool, NULL, NULL);
     object_property_add(obj, "hold-ms", "uint32", xz_erp_get_hold, xz_erp_set_hold, NULL, NULL);

@@ -260,6 +260,19 @@ void erp_place(Erp *e, ErpState state, int64_t now)
     }
 }
 
+bool erp_standby_light(const Erp *e)
+{
+    if (!e->supply) {
+        return e->power_switch;
+    }
+    return e->have_last && (e->last[ERP_STANDBY_LIGHT_AT] & 1);
+}
+
+uint8_t erp_mode(const Erp *e)
+{
+    return e->have_last ? e->last[ERP_MODE_AT] : 0;
+}
+
 bool erp_lights_dark(const Erp *e)
 {
     if (!e->have_last) {

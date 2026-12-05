@@ -259,6 +259,29 @@ static void placed_and_lights_dark(void)
     CHECK(e.supply && !e.line_high && e.hold_until == 4 * S);
 }
 
+/* The standby light and the mode: from the last accepted frame while the supply is on; in
+ * standby with the switch on the controller lights it. */
+static void the_standby_light_and_mode(void)
+{
+    erp_init(&e, 0, 0);
+    CHECK(!erp_standby_light(&e) && erp_mode(&e) == 0);
+    frame(0, 0, true);
+    f[ERP_STANDBY_LIGHT_AT] = 1;
+    f[ERP_MODE_AT] = 2;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 1 * S);
+    CHECK(erp_standby_light(&e) && erp_mode(&e) == 2);
+    send(0, ERP_POWER_OFF, true, 2 * S);
+    erp_advance(&e, 3 * S);
+    CHECK(!e.supply && erp_standby_light(&e));
+    erp_set_switch(&e, false, 4 * S);
+    CHECK(!erp_standby_light(&e));
+}
+
 /* The reply: the switch at 27, the key at 24, 01 00 at 28, the check over 0 to 31. */
 static void the_reply(void)
 {
@@ -315,6 +338,7 @@ int main(void)
     RUN(the_supply_back);
     RUN(woken_from_standby);
     RUN(placed_and_lights_dark);
+    RUN(the_standby_light_and_mode);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);
     return check_report("erp");
