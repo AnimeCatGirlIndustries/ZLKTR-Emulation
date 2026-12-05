@@ -178,3 +178,13 @@ and `uv.lock`; `uv sync` in it gives `.venv/bin/xz-emu`. The binary links the sy
 pixman and libslirp (on Ubuntu: `libglib2.0-0t64`, `libpixman-1-0`, `libslirp0`). Starting a
 machine from it needs the lease as any start does: ZLKTR-Services checked out and synced, with
 `XZII_SERVICES` naming it. A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.
+
+## The store of tagged builds
+
+Every tag's build is kept on this machine in `/Volumes/PMD/build/emulator/TAG/`, the
+checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
+`build/qemu/build.json`, `src/`, `pyproject.toml`, `uv.lock`, `.venv/`, and `manifest.json`
+(`tag`, `commit`, `qemu_sha256`). A caller that pins a tag starts that entry's own command,
+`/Volumes/PMD/build/emulator/TAG/.venv/bin/xz-emu`, with `XZII_SERVICES` naming
+xzii-services' checkout (an entry is not beside it), and is then independent of what the main
+checkout holds. The main checkout's build is the work in hand.
