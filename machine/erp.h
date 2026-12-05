@@ -1,0 +1,151 @@
+/*
+ * The power controller (ERP, an M16C/64A on the deck's main board) as its firmware behaves
+ * on its link to the SoC, with no QEMU in it: what each frame from the SoC does, the reply
+ * it builds, its timers, the audio outputs' mute line and the SoC's supply.
+ *
+ * Source: a disassembly of the controller's firmware image and the service manual's start
+ * chart and schematics, read by xz-linux's session on 2026-12-05 (the evidence and
+ * addresses: ../xz-vault/runs/xz-linux/20261205-erp-firmware-read/; the protocol: xz-linux,
+ * xz/docs/mculink/spec/README.md, the power controller's section). Its states: standby (the
+ * supply off), starting, running muted, release pending, running released, ending:
+ *   - a transfer is framed by the chip select: 116 bytes in, a reply of 36 out, built
+ *     before the frame's check is looked at;
+ *   - a frame is accepted only if a CRC-16/X-25 over bytes 0 to 111 equals bytes 112 and
+ *     113, high byte first; bytes 114 and 115 are not read. A refused frame (an all-zero one
+ *     among them) changes nothing;
+ *   - the mute line (high: mute off) is low from the start. Running muted, with a 10 s timer
+ *     from when the controller released the SoC's reset (T_settle; nothing stops it), each
+ *     accepted frame sets or clears a request flag from byte 109 bit 0. With the flag set and
+ *     the timer out the release is pending: a 2000 ms timer (T_unmute), during which byte 109
+ *     is no longer read, and then the line goes high, released;
+ *   - released, no frame lowers the line but the power-down: an accepted byte 111 of 0x53
+ *     ends the run whatever the switch says (with the switch on the controller ends in
+ *     standby too, to be woken by the second key or the switch cycled). Ending: the line low
+ *     at once, the supply off 310 ms later (T_down);
+ *   - the switch going off while running starts a 100 s timer (T_host) whose end is the end
+ *     of the run; with no frame accepted since the start it ends at once. The switch back on
+ *     during those 100 s ends the run too, and the controller starts again by itself;
+ *   - nothing times out on silence; the SoC's reset is not seen (the controller is on the
+ *     standby rail);
+ *   - byte 111 is latched only while the latch is 0: a nonzero value other than 0x53 blocks
+ *     a later 0x53 until standby; byte 110 of 0x55 enters the controller's firmware update.
+ *     The model flags both as a fault ("fault") and follows neither;
+ *   - the reply: byte 27 bit 0 the power switch (1 on), byte 24 bit 0 the second key
+ *     (standby and wake), bytes 28 and 29 01 00, the check over bytes 0 to 31 at 32 and 33,
+ *     two zero bytes after; the same for a refused frame. No byte tells the mute, the supply,
+ *     a fault or the state.
+ *
+ * Not modelled: the starting state's half second with the resets held and its 7 s of light
+ * data ignored (the model is running muted from the reset); the fault input (low over 4 ms
+ * mutes, over 50 ms powers down); the keys and analogue words beyond the second key; the
+ * standby light. The light blocks of the last accepted frame (bytes 0 to 103) are told as
+ * "dark" when all zero: whether the unit's outputs also go quiet then, through a second mute
+ * net, is being settled (heard quiet once, with the line high by the firmware).
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifndef HW_ARM_XDJ_XZ_ERP_H
+#define HW_ARM_XDJ_XZ_ERP_H
+
+#ifdef XZ_HOST_TEST
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#else
+#include "qemu/osdep.h"
+#endif
+
+#define ERP_FRAME 116
+#define ERP_CHECKED 112             /* the check covers bytes 0 to 111, stored at 112 and 113 */
+#define ERP_REPLY 36
+#define ERP_UNMUTE_AT 109           /* bit 0: the SoC asks for the outputs */
+#define ERP_UPDATE_AT 110
+#define ERP_UPDATE 0x55
+#define ERP_COMMAND_AT 111
+#define ERP_POWER_OFF 0x53
+#define ERP_REPLY_KEY_AT 24
+#define ERP_REPLY_SWITCH_AT 27
+
+#define ERP_MS 1000000LL
+#define ERP_HOLD_NS (10000 * ERP_MS)        /* from the SoC's reset released */
+#define ERP_UNMUTE_NS (2000 * ERP_MS)       /* from the request to the line high */
+#define ERP_OFF_NS (310 * ERP_MS)           /* from 0x53 to the supply off */
+#define ERP_SWITCH_OFF_NS (100000 * ERP_MS) /* the switch off with no 0x53 */
+#define ERP_LOG 64                          /* mute line changes kept */
+#define ERP_NEVER INT64_MAX
+
+typedef enum {
+    ERP_RUNNING_MUTED,
+    ERP_UNMUTING,
+    ERP_RUNNING,
+    ERP_POWERING_OFF,
+    ERP_STANDBY,
+} ErpState;
+
+typedef enum {
+    ERP_COUNT_ACCEPTED,
+    ERP_COUNT_REFUSED,
+    ERP_COUNT_RELEASES,     /* the mute line raised: outputs on */
+    ERP_COUNT_CLOSINGS,     /* the mute line lowered */
+    ERP_COUNT_UPDATES,      /* frames asking for the firmware update: a fault */
+    ERP_COUNT_BLOCKED,      /* byte 111 values the latch held off */
+    ERP_COUNT_KINDS,
+} ErpCount;
+
+extern const char *const erp_state_name[];
+extern const char *const erp_count_name[ERP_COUNT_KINDS];
+
+typedef struct {
+    int64_t ns;
+    bool high;
+} ErpChange;
+
+typedef struct {
+    ErpState state;
+    bool line_high;         /* the mute line: high, the outputs on */
+    bool supply;            /* the SoC's supply */
+    bool power_switch;      /* the power switch: on */
+    bool key;               /* the second key: pressed */
+    int64_t hold_until;     /* the 10 s timer: out at or after this */
+    bool asked;             /* byte 109 bit 0 of the last accepted frame, while muted */
+    int64_t unmute_at;      /* while unmuting */
+    int64_t off_at;         /* while powering off */
+    int64_t switch_off_at;  /* the switch's 100 s, or ERP_NEVER */
+    bool seen;              /* a frame accepted since the run started */
+    bool restart;           /* the run ends in a start again, not standby */
+    bool fault;             /* a blocking byte 111 or the firmware update asked */
+    uint8_t latch;          /* byte 111 */
+    uint8_t last[ERP_FRAME];
+    bool have_last;
+    ErpChange log[ERP_LOG];
+    uint32_t log_len;
+    uint32_t count[ERP_COUNT_KINDS];
+} Erp;
+
+/* At the machine's start, `now`: the 10 s timer has `hold_ns` left (0: already out, as on a
+ * deck, where it ran out before Linux binds); the switch on. */
+void erp_init(Erp *e, int64_t now, int64_t hold_ns);
+/* The 10 s timer set to end `hold_ns` after `now`. */
+void erp_hold(Erp *e, int64_t now, int64_t hold_ns);
+/* What a transfer of `n` bytes sent; the timers are brought to `now` first. */
+void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now);
+/* The timers brought to `now`. */
+void erp_advance(Erp *e, int64_t now);
+/* When a timer next does something, or ERP_NEVER. */
+int64_t erp_next(const Erp *e);
+void erp_set_switch(Erp *e, bool on, int64_t now);
+void erp_set_key(Erp *e, bool pressed);
+/* The supply back after standby: the SoC powered up, its reset released at `now`. */
+void erp_power_up(Erp *e, int64_t now);
+/* For a test, at the machine's start: running muted, running released (the line high), or
+ * standby, with the 10 s timer out. */
+void erp_place(Erp *e, ErpState state, int64_t now);
+/* Whether the last accepted frame's light blocks are all zero. */
+bool erp_lights_dark(const Erp *e);
+/* The reply the next transfer gets. */
+void erp_reply(const Erp *e, uint8_t reply[ERP_REPLY]);
+
+#endif

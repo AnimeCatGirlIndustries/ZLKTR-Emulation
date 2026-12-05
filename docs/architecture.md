@@ -70,13 +70,17 @@ run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
 - The mixer and the jogs are byte pipes: what the processor sends comes out of the socket, and
   bytes written to the socket go back to the processor, with the device's ready line asserted
   while bytes wait.
-- The power controller and the panel are polled by the driver. Each answers every transfer
-  with the reply a test last wrote to its socket.
-- The power controller removes the supply when it is sent its last frame while the standing
-  reply passes the links' checksum and says the power switch is off. The machine then stops,
-  as a unit that is off, until it is reset and continued over the monitor.
+- The panel is polled by the driver and answers every transfer with the reply a test last
+  wrote to its socket.
+- The power controller is modelled as its firmware behaves on the link (`machine/erp.c`, from
+  a read of the firmware): it builds its own reply from the power switch and the second key,
+  ignores frames whose checksum fails, and drives the audio outputs' mute line: muted at start,
+  raised 2000 ms after the SoC asks once its 10 s timer is out, lowered only by the power-off
+  command, which also removes the supply 310 ms later. Without supply the machine stops, as a
+  unit in standby, until it is reset and continued over the monitor. The mute line, its changes
+  with their times, and the controller's state are readable over the monitor.
 
-Nothing on the far end behaves like a microcontroller: a test supplies the frames. No control
+Apart from the power controller, nothing on the far end behaves like a microcontroller: a test supplies the frames. No control
 can be pressed by name, and nothing draws or checks the jog displays (tasks
 `emulator.mcu-models`, `mculink.frame-layouts`).
 
@@ -164,8 +168,8 @@ counted (`void.c`).
 | stand-in | something the deck does not have does the job |
 | absent | nothing is there |
 
-At the time of writing six parts are at unit level (the NAND path, the NAND chip, the 2D core,
-the boot ROM, the power controller's switch and last frame, the USB-A hub), and the mixer DSP
+At the time of writing five parts are at unit level (the NAND path, the NAND chip, the 2D core,
+the boot ROM, the USB-A hub), and the mixer DSP
 is the one stand-in. The largest difference from a deck is the device tree: a kernel on this
 machine runs on an emulator variant of the deck's tree (ZLKTR-Linux's `imx6q-xdj-xz-emu.dts`)
 that turns off what has no model. Anything below documents level is unverified on a deck

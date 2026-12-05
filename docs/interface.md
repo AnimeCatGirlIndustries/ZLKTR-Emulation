@@ -67,18 +67,33 @@ broadcast and multicast cross; the routers' own frames do not). `machine.json` r
 end a machine took and its guest's address. The wire is cut and joined again over the monitor
 (`/objects/wire`, `cut`), with each machine's SSH untouched.
 
-## The power controller's reply
+## The power controller
 
-A peer on `DIR/power` stands the power controller's reply by writing 36 bytes: 32, then a
-CRC-16/X-25 over them high byte first, then two zero bytes (xz-linux's mculink spec). The
-power switch is byte 27, `01` on and `00` off. These two the kernel's driver was seen to take
-("the power switch is on", "... is off"; kernel 02a7a410, QEMU 9428c0655582, zlktr-xz's
-runner):
+The power controller is modelled as its firmware behaves on the link (`machine/erp.h`, from a
+read of the firmware): it builds its own reply, takes a frame from the SoC only when its check
+passes, and drives the audio outputs' mute line and the SoC's supply. The mute line is low
+(outputs muted) at start; once the controller's 10 s timer from the SoC's reset is out (already
+out at the machine's start, as on a deck; `hold-ms` restarts it), a frame whose byte 109 bit 0
+changes to 1 raises it 2000 ms later. Only an accepted byte 111 of `0x53` lowers it again: at
+once, with the supply off 310 ms later whatever the switch says. The switch going off ends the
+run 100 s later (at once if no frame was accepted yet); back on within those 100 s, the run ends
+and the controller starts the machine again by itself (a reset, not a stop). The machine's reset
+does not touch the controller; the reset after its supply went is the supply coming back, muted,
+with the 10 s timer started again. A frame setting byte 111 to anything else or byte 110 to
+`0x55` (the firmware update) is a fault: `fault` reads true.
+
+The outside world's two inputs, the power switch (on at start) and the second key, are set with
+`qom-set` (`switch`, `key`) or by a peer on `DIR/power` writing a whole reply of 36 bytes that
+passes the links' check (32 bytes, a CRC-16/X-25 over them high byte first, two zero bytes):
+byte 27 bit 0 is the switch, byte 24 bit 0 the key, and the rest of the peer's bytes are not
+used. These two set the switch on and off:
 
     on:  0000000000000000000000000000000000000000000000000000000100000000c6340000
     off: 0000000000000000000000000000000000000000000000000000000000000000cd700000
 
-A reply takes effect at the end of the select period under way; the driver polls every 2 ms.
+The reply the SoC gets is always the controller's own: the switch, the key, `01 00` at bytes 28
+and 29, its check. What the SoC sends still reaches the peer, each select period's bytes when
+they differ from the period before.
 
 ## Over the monitor
 
@@ -98,7 +113,8 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the backlight: `enabled` and `duty-permille` (its level in thousandths), read | `qom-get` on `/machine/pwm1` |
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
-| the power controller took the supply (sent the last frame while the reply standing on `DIR/power` passes the links' check and has its power switch off; with no peer the reply is all zeros, which fails the check, and the supply stays): the machine stops, as a unit that is off, until reset and continued; nothing else on the machine raises a shutdown | `query-status` gives `status` `shutdown`; the event `SHUTDOWN` with `guest` true and `reason` `guest-shutdown`; `qom-get` `/machine/mcu-power` `last-frames` counts each last frame sent, switch off or on |
+| the power controller took the supply (an accepted power-off frame, 310 ms on; or the switch off for 100 s): the machine stops, as a unit in standby, until reset and continued; nothing else on the machine raises a shutdown | `query-status` gives `status` `shutdown`; the event `SHUTDOWN` with `guest` true and `reason` `guest-shutdown` |
+| the power controller: `mute-line` (true: high, the outputs on), `supply`, `fault`, `lights-dark` (the last accepted frame's light blocks, bytes 0 to 103, all zero), `state` (`running-muted`, `unmuting`, `running`, `powering-off`, `standby`; set to `running-muted`, `running` or `standby` to place it, as at a machine started `--halted`), `mute-changes` (the line's latest 64 changes, `NS:1` or `NS:0` in the machine's time, oldest first), `last-frame` (the last accepted frame in hex), the counts `accepted`, `refused`, `releases`, `closings`, `updates` (frames asking for its firmware update: a fault), `blocked`, `last-frames` (accepted power-off frames), read; `switch`, `key`, `hold-ms` (the 10 s timer's milliseconds left), read and set | `qom-get`, `qom-set` on `/machine/mcu-power` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
 | the wire to the other machine (with `--wire`): `cut`, read and set (true: no frame crosses either way; each machine's own network and SSH go on); `sent`, `received`, `dropped`, `refused`, read | `qom-get`, `qom-set` on `/objects/wire` |
 | a USB stick in one of the USB-A hub's two ports (a stick and the MIDI device can be in together): an image file, raw, plugged and pulled while the machine runs; the guest sees it at `1-1.1` or `1-1.2`, behind the hub at `1-1`, once its kernel has released the hub (the tree's `usb-hub@44` on) | `blockdev-add` (`raw` on a `file`, under a `throttle` node and `object-add` `throttle-group` to slow its reads, as xzii's check did), then `device_add` with `driver` `usb-storage`, `bus` `usb-bus.1`, optionally `port` `1.1` or `1.2` (a free one if not given), `drive`, `id`, `removable` true; pull: `device_del`, then `blockdev-del` once the device has let go |

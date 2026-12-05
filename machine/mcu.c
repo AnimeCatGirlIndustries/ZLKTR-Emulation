@@ -16,7 +16,10 @@
 #include "chardev/char-fe.h"
 #include "qemu/fifo8.h"
 #include "mcu_check.h"
+#include "erp.h"
 #include "qemu/module.h"
+#include "qemu/timer.h"
+#include "qapi/visitor.h"
 #include "system/runstate.h"
 #include "xdj-xz.h"
 
@@ -41,13 +44,16 @@
  * from the period before, so a frame repeated 500 times a second is one message. The
  * request line is never raised: neither moves on the unit.
  *
- * The power controller ("power-controller") removes the machine's supply when the SoC
- * sends it the last frame while its reply says the power switch is off, as on the unit.
- * The switch is read as the driver reads it: byte 27 of a reply that passes the links'
- * check (mcu_check.c), 0 off. A reply that fails the check, the all-zero one of a machine
- * with no peer among them, says nothing of the switch, and the supply stays. With the
- * switch on, or no good reply, the last frame is counted ("last-frames") and nothing more
- * happens; that the unit does nothing then is a guess, not measured.
+ * The power controller ("power-controller") is its firmware (erp.c): it builds its own
+ * reply, acts on each frame the SoC sends as erp.h says, and drives the audio outputs' mute
+ * line and the SoC's supply. Its supply off stops the machine (a shutdown request; QEMU
+ * runs with -no-shutdown, so it waits, as a unit in standby, for a reset and a continue);
+ * the reset after it is the supply coming back. The switch back on during the switch's 100 s
+ * makes the controller start again by itself: a reset of the machine instead of a stop. Any
+ * other reset of the machine is the SoC's alone, which the controller does not see. The switch and the second key are the outside
+ * world's: properties "switch" and "key", or a peer writing a whole reply (36 bytes) that
+ * passes the links' check, from which byte 27 bit 0 and byte 24 bit 0 are taken; the rest of
+ * a peer's reply is not used.
  *
  * Nothing here waits for the peer. What the SoC sent is queued (up to XZ_MCU_OUTBOX bytes)
  * and handed to the socket as the peer reads; a write that waited for a peer that was not
@@ -61,11 +67,6 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 #define XZ_MCU_OUT 64
 #define XZ_MCU_OUTBOX (1024 * 1024)
 #define XZ_MCU_FRAME 256
-/* the power controller's reply: the power switch; the last frame: its two marks */
-#define XZ_POWER_SWITCH_AT 27
-#define XZ_POWER_LAST_ONE_AT 109
-#define XZ_POWER_LAST_MARK_AT 111
-#define XZ_POWER_LAST_MARK 0x53
 
 struct XzMcuState {
     SSIPeripheral parent_obj;
@@ -87,7 +88,9 @@ struct XzMcuState {
     uint8_t last_in[XZ_MCU_FRAME];
     uint32_t last_in_len;
     bool power_controller;
-    uint32_t last_frames;
+    Erp erp;
+    QEMUTimer *erp_timer;
+    uint32_t last_frames;           /* accepted power-off commands */
     uint32_t periods;
     /* what the SoC sent, on its way to the peer */
     Fifo8 outbox;
@@ -155,6 +158,36 @@ static void xz_mcu_flush(XzMcuState *s)
     s->out_len = 0;
 }
 
+/* The power controller's timers and supply: its next deadline set, and the supply's loss
+ * made the machine's stop. */
+static void xz_erp_update(XzMcuState *s)
+{
+    int64_t next = erp_next(&s->erp);
+
+    erp_reply(&s->erp, s->reply);
+    if (!s->erp.supply && runstate_is_running()) {
+        if (s->erp.restart) {
+            /* the switch back on while the run ended: it starts again by itself */
+            qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+        } else {
+            qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
+        }
+    }
+    if (next == ERP_NEVER) {
+        timer_del(s->erp_timer);
+    } else {
+        timer_mod(s->erp_timer, next);
+    }
+}
+
+static void xz_erp_timer(void *opaque)
+{
+    XzMcuState *s = opaque;
+
+    erp_advance(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_erp_update(s);
+}
+
 /* A polled microcontroller's select period ended: what the SoC sent in it. */
 static void xz_mcu_period(XzMcuState *s)
 {
@@ -169,13 +202,14 @@ static void xz_mcu_period(XzMcuState *s)
         s->last_in_len = n;
         xz_mcu_send(s, s->in, n);
     }
-    if (s->power_controller && n > XZ_POWER_LAST_MARK_AT &&
-        s->in[XZ_POWER_LAST_MARK_AT] == XZ_POWER_LAST_MARK && s->in[XZ_POWER_LAST_ONE_AT] == 1) {
-        s->last_frames++;
-        if (s->reply_len > XZ_POWER_SWITCH_AT && mcu_check_frame(s->reply, s->reply_len) &&
-            s->reply[XZ_POWER_SWITCH_AT] == 0) {
-            qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
+    if (s->power_controller) {
+        uint32_t accepted = s->erp.count[ERP_COUNT_ACCEPTED];
+
+        erp_frame(&s->erp, s->in, n, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        if (s->erp.count[ERP_COUNT_ACCEPTED] != accepted && s->in[ERP_COMMAND_AT] == ERP_POWER_OFF) {
+            s->last_frames++;
         }
+        xz_erp_update(s);
     }
     s->pos = 0;
 }
@@ -247,8 +281,15 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
         memcpy(s->next + s->next_len, buf, size);
         s->next_len += size;
         if (s->next_len == s->reply_len) {
-            memcpy(s->reply, s->next, s->reply_len);
             s->next_len = 0;
+            if (!s->power_controller) {
+                memcpy(s->reply, s->next, s->reply_len);
+            } else if (s->reply_len == ERP_REPLY && mcu_check_frame(s->next, ERP_REPLY)) {
+                /* the outside world, as a reply: the switch and the second key */
+                erp_set_switch(&s->erp, s->next[ERP_REPLY_SWITCH_AT] & 1, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+                erp_set_key(&s->erp, s->next[ERP_REPLY_KEY_AT] & 1);
+                xz_erp_update(s);
+            }
         }
         return;
     }
@@ -266,6 +307,11 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
     /* the reply is the microcontroller's own state and outlives the SoC's reset */
     s->pos = 0;
     s->last_in_len = 0;
+    if (s->power_controller && s->erp_timer && !s->erp.supply) {
+        /* the reset after a supply off is the supply coming back */
+        erp_power_up(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        xz_erp_update(s);
+    }
 }
 
 /*
@@ -275,6 +321,142 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
 static void xz_mcu_reset_exit(Object *obj, ResetType type)
 {
     xz_mcu_update_ready(XZ_MCU(obj));
+}
+
+static void xz_erp_get_bool(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    bool value;
+
+    erp_advance(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_erp_update(s);
+    value = !strcmp(name, "mute-line") ? s->erp.line_high : !strcmp(name, "supply") ? s->erp.supply :
+            !strcmp(name, "switch") ? s->erp.power_switch : !strcmp(name, "fault") ? s->erp.fault :
+            !strcmp(name, "lights-dark") ? erp_lights_dark(&s->erp) : s->erp.key;
+    visit_type_bool(v, name, &value, errp);
+}
+
+static void xz_erp_set_bool(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    bool value;
+
+    if (!visit_type_bool(v, name, &value, errp)) {
+        return;
+    }
+    if (!strcmp(name, "switch")) {
+        erp_set_switch(&s->erp, value, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    } else {
+        erp_set_key(&s->erp, value);
+    }
+    xz_erp_update(s);
+}
+
+static void xz_erp_get_count(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    uint32_t *count = opaque;
+    uint32_t value;
+
+    erp_advance(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_erp_update(s);
+    value = *count;
+    visit_type_uint32(v, name, &value, errp);
+}
+
+static char *xz_erp_get_state(Object *obj, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+
+    erp_advance(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_erp_update(s);
+    return g_strdup(erp_state_name[s->erp.state]);
+}
+
+/* for a test, at the machine's start: "running-muted", "running" or "standby" */
+static void xz_erp_set_state(Object *obj, const char *value, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    static const ErpState placeable[] = { ERP_RUNNING_MUTED, ERP_RUNNING, ERP_STANDBY };
+
+    for (size_t i = 0; i < ARRAY_SIZE(placeable); i++) {
+        if (!strcmp(value, erp_state_name[placeable[i]])) {
+            erp_place(&s->erp, placeable[i], qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_erp_update(s);
+            return;
+        }
+    }
+    error_setg(errp, "the power controller is placed only in running-muted, running or standby");
+}
+
+/* the mute line's changes, oldest first: "NS:1" (high, outputs on) or "NS:0", in the
+ * machine's time, separated by spaces */
+static char *xz_erp_get_changes(Object *obj, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    GString *out = g_string_new("");
+
+    erp_advance(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_erp_update(s);
+    for (uint32_t i = 0; i < s->erp.log_len; i++) {
+        g_string_append_printf(out, "%s%" PRId64 ":%d", i ? " " : "", s->erp.log[i].ns, s->erp.log[i].high);
+    }
+    return g_string_free(out, false);
+}
+
+/* the last accepted frame, in hex; empty before one */
+static char *xz_erp_get_last(Object *obj, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    GString *out = g_string_new("");
+
+    if (s->erp.have_last) {
+        for (int i = 0; i < ERP_FRAME; i++) {
+            g_string_append_printf(out, "%02x", s->erp.last[i]);
+        }
+    }
+    return g_string_free(out, false);
+}
+
+/* the 10 s timer: milliseconds left, read; set to start it again with that many left */
+static void xz_erp_get_hold(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    int64_t left = s->erp.hold_until - qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    uint32_t value = left > 0 ? left / ERP_MS : 0;
+
+    visit_type_uint32(v, name, &value, errp);
+}
+
+static void xz_erp_set_hold(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    uint32_t value;
+
+    if (!visit_type_uint32(v, name, &value, errp)) {
+        return;
+    }
+    erp_hold(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)value * ERP_MS);
+    xz_erp_update(s);
+}
+
+static void xz_erp_properties(XzMcuState *s)
+{
+    Object *obj = OBJECT(s);
+
+    object_property_add(obj, "mute-line", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "supply", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "fault", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "lights-dark", "bool", xz_erp_get_bool, NULL, NULL, NULL);
+    object_property_add(obj, "switch", "bool", xz_erp_get_bool, xz_erp_set_bool, NULL, NULL);
+    object_property_add(obj, "key", "bool", xz_erp_get_bool, xz_erp_set_bool, NULL, NULL);
+    object_property_add(obj, "hold-ms", "uint32", xz_erp_get_hold, xz_erp_set_hold, NULL, NULL);
+    object_property_add_str(obj, "state", xz_erp_get_state, xz_erp_set_state);
+    object_property_add_str(obj, "mute-changes", xz_erp_get_changes, NULL);
+    object_property_add_str(obj, "last-frame", xz_erp_get_last, NULL);
+    for (int i = 0; i < ERP_COUNT_KINDS; i++) {
+        object_property_add(obj, erp_count_name[i], "uint32", xz_erp_get_count, NULL, NULL, &s->erp.count[i]);
+    }
 }
 
 static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
@@ -291,6 +473,16 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     /* for a test: select periods seen, and last frames among them */
     object_property_add_uint32_ptr(OBJECT(dev), "periods", &s->periods, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(OBJECT(dev), "last-frames", &s->last_frames, OBJ_PROP_FLAG_READ);
+    if (s->power_controller) {
+        if (s->reply_len != ERP_REPLY) {
+            error_setg(errp, "xz-mcu: the power controller's reply is %d bytes", ERP_REPLY);
+            return;
+        }
+        erp_init(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 0);
+        erp_reply(&s->erp, s->reply);
+        s->erp_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_erp_timer, s);
+        xz_erp_properties(s);
+    }
     qdev_init_gpio_out_named(DEVICE(dev), &s->ready, "ready", 1);
     qdev_init_gpio_in_named(DEVICE(dev), xz_mcu_cs, "cs", 1);
     qemu_chr_fe_set_handlers(&s->chr, xz_mcu_can_receive, xz_mcu_receive,

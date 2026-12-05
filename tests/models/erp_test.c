@@ -1,0 +1,282 @@
+/*
+ * Host tests of the power controller's firmware on its link (machine/erp.c), row by row of
+ * erp.h: the check, the mute line from the start, the unmute after the 10 s timer and its
+ * 2000 ms, the power-off command and its 310 ms, the switch's 100 s, the latch, the update
+ * fault, the supply back, and the reply.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <string.h>
+#include "erp.h"
+#include "mcu_check.h"
+#include "check.h"
+
+#define S (1000 * ERP_MS)
+
+static Erp e;
+static uint8_t f[ERP_FRAME];
+
+/* A frame from the SoC with byte 109 and byte 111 as given, its check good or not. */
+static void frame(uint8_t unmute, uint8_t command, bool good)
+{
+    uint16_t crc;
+
+    memset(f, 0, sizeof(f));
+    f[3] = 0x42;    /* something besides the two fields */
+    f[ERP_UNMUTE_AT] = unmute;
+    f[ERP_COMMAND_AT] = command;
+    crc = mcu_check_crc(f, ERP_CHECKED);
+    f[ERP_CHECKED] = crc >> 8;
+    f[ERP_CHECKED + 1] = (crc & 0xff) ^ (good ? 0 : 1);
+}
+
+static void send(uint8_t unmute, uint8_t command, bool good, int64_t now)
+{
+    frame(unmute, command, good);
+    erp_frame(&e, f, sizeof(f), now);
+}
+
+/* Muted from the start; only a good frame counts; all zeros is refused. */
+static void muted_from_the_start_and_only_good_frames_count(void)
+{
+    uint8_t zeros[ERP_FRAME] = { 0 };
+
+    erp_init(&e, 0, 0);
+    CHECK(!e.line_high && e.supply && e.state == ERP_RUNNING_MUTED);
+    erp_frame(&e, zeros, sizeof(zeros), 1);
+    send(1, 0, false, 2);
+    CHECK(e.count[ERP_COUNT_REFUSED] == 2 && e.count[ERP_COUNT_ACCEPTED] == 0 && !e.have_last && !e.asked);
+    send(0, 0, true, 3);
+    CHECK(e.count[ERP_COUNT_ACCEPTED] == 1 && e.have_last && e.last[3] == 0x42);
+    /* bytes 114 and 115 are not read */
+    frame(0, 0, true);
+    f[114] = 0xaa;
+    erp_frame(&e, f, sizeof(f), 4);
+    CHECK(e.count[ERP_COUNT_ACCEPTED] == 2);
+}
+
+/* The timer out (a deck's case): byte 109 bit 0 set, 2000 ms, the line high; nothing lowers it
+ * but 0x53. */
+static void the_unmute_waits_2000_ms(void)
+{
+    erp_init(&e, 0, 0);
+    send(1, 0, true, 1 * S);
+    CHECK(e.state == ERP_UNMUTING && !e.line_high && erp_next(&e) == 3 * S);
+    erp_advance(&e, 3 * S - 1);
+    CHECK(!e.line_high);
+    erp_advance(&e, 3 * S);
+    CHECK(e.line_high && e.state == ERP_RUNNING && e.count[ERP_COUNT_RELEASES] == 1);
+    CHECK(e.log_len == 1 && e.log[0].ns == 3 * S && e.log[0].high);
+    /* bit 0 cleared, a refused frame, silence, the switch off for a while: still high */
+    send(0, 0, true, 4 * S);
+    send(0, ERP_POWER_OFF, false, 5 * S);
+    erp_advance(&e, 60 * S);
+    CHECK(e.line_high && e.supply && erp_next(&e) == ERP_NEVER);
+    erp_set_switch(&e, false, 61 * S);
+    erp_advance(&e, 160 * S);
+    CHECK(e.line_high && e.supply);
+}
+
+/* While muted, byte 109 bit 0 of each accepted frame sets or clears the request; once the
+ * release is pending it is no longer read. */
+static void byte_109_is_read_while_muted(void)
+{
+    erp_init(&e, 0, ERP_HOLD_NS);
+    send(1, 0, true, 1 * S);
+    send(0, 0, true, 2 * S);
+    erp_advance(&e, 12 * S);
+    CHECK(e.state == ERP_RUNNING_MUTED && !e.line_high);
+    send(1, 0, true, 13 * S);
+    CHECK(e.state == ERP_UNMUTING);
+    send(0, 0, true, 14 * S);
+    erp_advance(&e, 15 * S);
+    CHECK(e.line_high && e.state == ERP_RUNNING);
+}
+
+/* The 10 s timer not yet out: the request waits for it (assumed), then the 2000 ms. */
+static void the_10_s_timer_holds_the_unmute(void)
+{
+    erp_init(&e, 0, ERP_HOLD_NS);
+    send(1, 0, true, 1 * S);
+    CHECK(e.state == ERP_RUNNING_MUTED && e.asked && erp_next(&e) == 10 * S);
+    erp_advance(&e, 11 * S);
+    CHECK(e.state == ERP_UNMUTING && e.unmute_at == 12 * S && !e.line_high);
+    erp_advance(&e, 12 * S);
+    CHECK(e.line_high);
+}
+
+/* 0x53: the line low at once, the supply off 310 ms later, whatever the switch says. */
+static void power_off_with_the_switch_on_or_off(void)
+{
+    for (int sw = 0; sw < 2; sw++) {
+        erp_init(&e, 0, 0);
+        send(1, 0, true, 1 * S);
+        erp_advance(&e, 3 * S);
+        erp_set_switch(&e, sw, 4 * S);
+        send(1, ERP_POWER_OFF, true, 5 * S);
+        CHECK(!e.line_high && e.supply && e.state == ERP_POWERING_OFF && e.count[ERP_COUNT_CLOSINGS] == 1);
+        CHECK(erp_next(&e) == 5 * S + ERP_OFF_NS);
+        erp_advance(&e, 5 * S + ERP_OFF_NS - 1);
+        CHECK(e.supply);
+        erp_advance(&e, 5 * S + ERP_OFF_NS);
+        CHECK(!e.supply && e.state == ERP_STANDBY && erp_next(&e) == ERP_NEVER);
+        /* in standby no frame does anything */
+        send(0, 0, true, 6 * S);
+        CHECK(e.count[ERP_COUNT_ACCEPTED] == 2);
+    }
+    /* 0x53 while still muted: the same */
+    erp_init(&e, 0, 0);
+    send(0, ERP_POWER_OFF, true, 1 * S);
+    erp_advance(&e, 2 * S);
+    CHECK(!e.supply && e.count[ERP_COUNT_CLOSINGS] == 0);
+}
+
+/* The switch off for 100 s with no 0x53: the supply off; on again in time, nothing. */
+static void the_switch_off_for_100_s(void)
+{
+    erp_init(&e, 0, 0);
+    send(1, 0, true, 1 * S);
+    erp_advance(&e, 3 * S);
+    erp_advance(&e, 200 * S);
+    CHECK(e.supply && e.line_high);
+    erp_set_switch(&e, false, 210 * S);
+    CHECK(erp_next(&e) == 310 * S);
+    erp_advance(&e, 310 * S);
+    CHECK(e.supply && !e.line_high && e.state == ERP_POWERING_OFF);
+    erp_advance(&e, 310 * S + ERP_OFF_NS);
+    CHECK(!e.supply && e.state == ERP_STANDBY && !e.restart);
+    /* off before any frame was accepted: the run ends at once */
+    erp_init(&e, 0, 0);
+    send(0, 0, false, 1 * S);
+    erp_set_switch(&e, false, 2 * S);
+    CHECK(e.state == ERP_POWERING_OFF);
+    /* back on during the 100 s: the run ends, to start again */
+    erp_init(&e, 0, 0);
+    send(0, 0, true, 1 * S);
+    erp_set_switch(&e, false, 2 * S);
+    erp_set_switch(&e, true, 50 * S);
+    CHECK(e.state == ERP_POWERING_OFF && e.restart);
+    erp_advance(&e, 50 * S + ERP_OFF_NS);
+    CHECK(!e.supply && e.restart);
+    erp_power_up(&e, 51 * S);
+    CHECK(e.supply && !e.restart && e.state == ERP_RUNNING_MUTED);
+}
+
+/* Byte 111 latched while the latch is 0: another value blocks 0x53 after it. */
+static void the_latch_blocks_after_another_value(void)
+{
+    erp_init(&e, 0, 0);
+    send(0, 0x11, true, 1 * S);
+    send(0, ERP_POWER_OFF, true, 2 * S);
+    erp_advance(&e, 10 * S);
+    CHECK(e.supply && e.latch == 0x11 && e.count[ERP_COUNT_BLOCKED] == 1 && e.fault);
+    /* the firmware update asked: counted as a fault */
+    frame(0, 0, true);
+    f[ERP_UPDATE_AT] = ERP_UPDATE;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 11 * S);
+    CHECK(e.count[ERP_COUNT_UPDATES] == 1);
+}
+
+/* The supply back after standby: muted, the 10 s timer again, the latch clear (assumed). */
+static void the_supply_back(void)
+{
+    erp_init(&e, 0, 0);
+    send(1, ERP_POWER_OFF, true, 1 * S);
+    erp_advance(&e, 2 * S);
+    CHECK(!e.supply);
+    erp_power_up(&e, 5 * S);
+    CHECK(e.supply && e.state == ERP_RUNNING_MUTED && !e.line_high && e.latch == 0 && e.hold_until == 15 * S);
+    send(1, 0, true, 6 * S);
+    erp_advance(&e, 16 * S);
+    CHECK(!e.line_high && e.state == ERP_UNMUTING);
+    erp_advance(&e, 17 * S);
+    CHECK(e.line_high);
+    send(1, ERP_POWER_OFF, true, 18 * S);
+    CHECK(e.state == ERP_POWERING_OFF);
+}
+
+/* A test's start in another state; the light blocks told dark when all zero. */
+static void placed_and_lights_dark(void)
+{
+    erp_init(&e, 0, ERP_HOLD_NS);
+    erp_place(&e, ERP_RUNNING, 0);
+    CHECK(e.line_high && e.state == ERP_RUNNING && e.hold_until == 0 && !erp_lights_dark(&e));
+    send(0, 0, true, 1 * S);
+    CHECK(!erp_lights_dark(&e));    /* byte 3 lit */
+    f[3] = 0;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 1 * S);
+    CHECK(erp_lights_dark(&e));
+    f[50] = 1;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 2 * S);
+    CHECK(!erp_lights_dark(&e) && e.line_high);
+    erp_place(&e, ERP_STANDBY, 3 * S);
+    CHECK(!e.supply && !e.line_high);
+    erp_place(&e, ERP_RUNNING_MUTED, 4 * S);
+    CHECK(e.supply && !e.line_high && e.hold_until == 4 * S);
+}
+
+/* The reply: the switch at 27, the key at 24, 01 00 at 28, the check over 0 to 31. */
+static void the_reply(void)
+{
+    uint8_t r[ERP_REPLY];
+
+    erp_init(&e, 0, 0);
+    erp_reply(&e, r);
+    CHECK(r[27] == 1 && r[24] == 0 && r[28] == 1 && r[29] == 0 && mcu_check_frame(r, ERP_REPLY));
+    erp_set_switch(&e, false, 1);
+    erp_set_key(&e, true);
+    erp_reply(&e, r);
+    CHECK(r[27] == 0 && r[24] == 1 && mcu_check_frame(r, ERP_REPLY));
+}
+
+/* The line's changes are kept, the latest ERP_LOG of them. */
+static void the_log_keeps_the_latest(void)
+{
+    erp_init(&e, 0, 0);
+    for (int i = 0; i < ERP_LOG + 5; i++) {
+        int64_t t = (int64_t)i * 20 * S;
+
+        send(0, 0, true, t);
+        send(1, 0, true, t + 1);
+        erp_advance(&e, t + 3 * S);
+        send(1, ERP_POWER_OFF, true, t + 4 * S);
+        erp_advance(&e, t + 5 * S);
+        erp_power_up(&e, t + 6 * S);
+        erp_hold(&e, t + 6 * S, 0);
+    }
+    CHECK(e.log_len == ERP_LOG && e.count[ERP_COUNT_RELEASES] == ERP_LOG + 5);
+    CHECK(e.log[ERP_LOG - 1].high == false && e.log[ERP_LOG - 2].high == true);
+}
+
+int main(void)
+{
+    RUN(muted_from_the_start_and_only_good_frames_count);
+    RUN(the_unmute_waits_2000_ms);
+    RUN(byte_109_is_read_while_muted);
+    RUN(the_10_s_timer_holds_the_unmute);
+    RUN(power_off_with_the_switch_on_or_off);
+    RUN(the_switch_off_for_100_s);
+    RUN(the_latch_blocks_after_another_value);
+    RUN(the_supply_back);
+    RUN(placed_and_lights_dark);
+    RUN(the_reply);
+    RUN(the_log_keeps_the_latest);
+    return check_report("erp");
+}
