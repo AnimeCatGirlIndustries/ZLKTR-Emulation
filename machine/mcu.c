@@ -82,14 +82,17 @@ struct XzMcuState {
     uint8_t in[XZ_MCU_FRAME];       /* what the SoC sent this period, and the period before */
     uint8_t last_in[XZ_MCU_FRAME];
     uint32_t last_in_len;
-    char *firmware;                 /* "power", "panel" or none */
+    char *firmware;                 /* "power", "panel", "mixer" or "jog" */
     bool power_controller;
     bool panel;
     Pnl pnl;
     bool mixer;
     Mxr mxr;
     QEMUTimer *mxr_timer;
-    uint32_t arm_ms;                /* the mixer's 7 s left at the machine's start */
+    bool warm;                      /* the machine starts as after a warm restart: every
+                                     * controller's start-up time long over; else a cold start */
+    uint8_t calibration;            /* a jog's calibration pair, as saved in its flash */
+    bool dsp_held;                  /* the mixer has put the DSP in reset: the sound clocks held */
     uint32_t hold_us;               /* the gated links' hold after a frame; 0: the firmware's */
     uint8_t mxr_reply[MXR_FRAME];
     bool jog;
@@ -144,12 +147,31 @@ static void xz_mcu_update_ready(XzMcuState *s)
     qemu_set_irq(s->ready, 0);
 }
 
+/* The mixer's standby done holds the DSP in reset: the DSP drives both links' clocks, so the
+ * sound path's far end stops clocking them; the supply's return releases them */
+static void xz_mxr_dsp(XzMcuState *s)
+{
+    bool held = s->mixer && s->mxr.state == MXR_STANDBY_DONE;
+    Object *sound;
+
+    if (held == s->dsp_held) {
+        return;
+    }
+    s->dsp_held = held;
+    sound = object_resolve_path("/machine/sound", NULL);
+    if (sound) {
+        object_property_set_bool(sound, "clock-1", !held, NULL);
+        object_property_set_bool(sound, "clock-2", !held, NULL);
+    }
+}
+
 static void xz_mxr_timer(void *opaque)
 {
     XzMcuState *s = opaque;
 
     if (s->mixer) {
         mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        xz_mxr_dsp(s);
     }
     xz_mcu_update_ready(s);
 }
@@ -209,6 +231,8 @@ static void xz_mcu_flush(XzMcuState *s)
 
 /* The power controller's timers and supply: its next deadline set, and the supply's loss
  * made the machine's stop. */
+static void xz_jog_settings(XzMcuState *s);
+
 /* How many times the main supply has gone: the controllers on the standby rail reset only
  * when it comes back, not with the SoC */
 static uint32_t xz_supply_cycles_n;
@@ -312,7 +336,12 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         return miso;
     }
     if (s->jog) {
-        /* framed by its DMA's count: 148 bytes, whatever the transfers' lengths */
+        /* framed by its DMA's count: 148 bytes, whatever the transfers' lengths; while its
+         * line is high the port is not armed and what is clocked is lost, which also puts
+         * the link back in step after a short or bad frame */
+        if (s->pos == 0 && !jog_ready(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL))) {
+            return 0;
+        }
         if (s->pos == 0) {
             jog_reply(&s->jg, s->jog_reply);
         }
@@ -331,7 +360,11 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         return miso;
     }
     if (s->mixer) {
-        /* framed by its DMA's count: 96 bytes, whatever the transfers' lengths */
+        /* framed by its DMA's count: 96 bytes, whatever the transfers' lengths; while its
+         * line is high the port is not armed (as a jog's) */
+        if (s->pos == 0 && !mxr_ready(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL))) {
+            return 0;
+        }
         if (s->pos == 0) {
             mxr_reply(&s->mxr, s->mxr_reply);
         }
@@ -341,6 +374,7 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
             s->pos = 0;
             s->periods++;
             mxr_frame(&s->mxr, s->in, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_mxr_dsp(s);
             xz_mcu_update_ready(s);
         }
         s->out[s->out_len++] = val;
@@ -449,9 +483,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         s->supply_seen = xz_supply_cycles_n;
         s->pos = 0;
         jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), JOG_START_NS);
-        if (s->hold_us) {
-            s->jg.busy_ns = (int64_t)s->hold_us * 1000;
-        }
+        xz_jog_settings(s);
     }
     if (s->mixer && s->supply_seen != xz_supply_cycles_n) {
         s->supply_seen = xz_supply_cycles_n;
@@ -460,6 +492,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         if (s->hold_us) {
             s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
         }
+        xz_mxr_dsp(s);
     }
     if (s->panel && s->supply_seen != xz_supply_cycles_n) {
         s->supply_seen = xz_supply_cycles_n;
@@ -652,6 +685,15 @@ static bool xz_mxr_get_prepared(Object *obj, Error **errp)
     return s->mxr.prepared;
 }
 
+/* A jog's settings over its reset: the hold a run chose, the calibration pair in its flash */
+static void xz_jog_settings(XzMcuState *s)
+{
+    if (s->hold_us) {
+        s->jg.busy_ns = (int64_t)s->hold_us * 1000;
+    }
+    jog_set_calibration(&s->jg, s->calibration);
+}
+
 /* what a jog's header drives: lights (bit 0 PLAY, 1 CUE, 2 LOOP IN, 3 LOOP OUT), backlight */
 static void xz_jog_get_u8(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
@@ -708,7 +750,7 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             error_setg(errp, "xz-mcu: the mixer is a gated device with no chip select");
             return;
         }
-        mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * MXR_MS);
+        mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), s->warm ? 0 : MXR_ARM_NS);
         if (s->hold_us) {
             s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
         }
@@ -724,10 +766,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             error_setg(errp, "xz-mcu: a jog is a gated device with no chip select");
             return;
         }
-        jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * JOG_MS);
-        if (s->hold_us) {
-            s->jg.busy_ns = (int64_t)s->hold_us * 1000;
-        }
+        jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), s->warm ? 0 : JOG_START_NS);
+        xz_jog_settings(s);
         s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->jg.accepted, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->jg.refused, OBJ_PROP_FLAG_READ);
@@ -753,6 +793,10 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             return;
         }
         erp_init(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 0);
+        if (!s->warm) {
+            /* a cold start: the controller has just released the SoC's reset */
+            erp_power_up(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        }
         erp_reply(&s->erp, s->reply);
         s->erp_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_erp_timer, s);
         s->erp_resume = qemu_bh_new(xz_erp_resume, s);
@@ -770,7 +814,8 @@ static const Property xz_mcu_properties[] = {
     DEFINE_PROP_BOOL("has-cs", XzMcuState, has_cs, false),
     DEFINE_PROP_UINT32("reply-len", XzMcuState, reply_len, 0),
     DEFINE_PROP_STRING("firmware", XzMcuState, firmware),
-    DEFINE_PROP_UINT32("arm-ms", XzMcuState, arm_ms, 0),
+    DEFINE_PROP_BOOL("warm", XzMcuState, warm, false),
+    DEFINE_PROP_UINT8("calibration", XzMcuState, calibration, 0x44),
     DEFINE_PROP_UINT32("hold-us", XzMcuState, hold_us, 0),
 };
 

@@ -14,7 +14,8 @@
  *   - an accepted frame's bytes 0 to 7 are taken; bytes 10 to 91 only when its counter (8 to
  *     9) differs from the last accepted frame's;
  *   - its states: waiting for 7,000 ms from its start, armed, then running once an accepted
- *     frame has byte 0 bit 5 (the start-up flag; kept but not acted on while waiting). Byte
+ *     frame has byte 0 bit 5 (the start-up flag; read from the last accepted frame when the
+ *     7 s end, and from each accepted frame while armed). Byte
  *     0 bit 7 (the standby request) in any of those starts standby: "prepared" after 11 ms
  *     with the bit still set, shown for good in reply byte 0 bit 7 (and bit 0 a reply later);
  *     "done" after 71 ms more with it still set: the DSP held in reset, no sound. Taking the
@@ -27,7 +28,9 @@
  * queued one an exchange); bit 6 echoes the last accepted frame's.
  *
  * The firmware's own in the reply: byte 0 bit 3, the idle flag (set from the second reply on,
- * clear in test mode: no meter is lit and no control moved in the model), its version at 48
+ * clear in test mode; the firmware clears it while a control moves or a meter lights, which
+ * the model does not: assumed set), bytes 24 to 39 (the on-air flags and the effects' state)
+ * zero unless running, its version at 48
  * and 49 (01 16), and the first reply after a reset (zero but 31 = 02 and the version). At
  * rest the inputs are stock's second reply's: the selector's count at 8000, the DSP's, the
  * panel's and the XPAD's versions.
@@ -85,7 +88,6 @@ typedef struct {
     int64_t standby_since;      /* the request's continuous run, or MXR_NEVER */
     bool prepared;              /* reply byte 0 bit 7, for good */
     uint32_t replies_since_prepared;
-    bool start_flag;            /* byte 0 bit 5 seen while waiting */
     bool have_last;
     uint8_t last[MXR_FRAME];    /* the last accepted frame */
     uint16_t counter;

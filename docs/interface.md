@@ -13,8 +13,8 @@ built and what it models is in [architecture.md](architecture.md) and [spec/](sp
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
-| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--pcap`, `--wire SOCKET` (all as for `boot`), `--wait SECONDS` |
-| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, the frame's time on the wire and its work, about 360 and 520 us, and 2 ms after a refused frame, so the driver clocks them as fast as on the unit; under the emulator each exchange costs the guest far more than on the unit's processor, and a run whose speed matters should hold them 10,000 to 20,000 us, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
+| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`), `--wait SECONDS` |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP names the boot file and whose TFTP serves the tree | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the input stand-ins and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, the frame's time on the wire and its work, about 360 and 520 us, and 2 ms after a refused frame, so the driver clocks them as fast as on the unit; under the emulator each exchange costs the guest far more than on the unit's processor, and a run whose speed matters should hold them 10,000 to 20,000 us, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
@@ -39,7 +39,7 @@ under a short path. A start writes:
 
 | File | What it is |
 |---|---|
-| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), whether it started warm (`warm`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |
@@ -72,13 +72,17 @@ end a machine took and its guest's address. The wire is cut and joined again ove
 The power controller is modelled as its firmware behaves on the link, to xz-linux's
 `xz/docs/mculink/spec/power-controller.md` (`machine/erp.h`): it builds its own reply, takes a frame from the SoC only when its check
 passes, and drives the audio outputs' mute line and the SoC's supply. The mute line is low
-(outputs muted) at start; once the controller's 10 s timer from the SoC's reset is out (already
-out at the machine's start, as on a deck; `hold-ms` restarts it), a frame whose byte 109 bit 0
-changes to 1 raises it 2000 ms later. Only an accepted byte 111 of `0x53` lowers it again, 8 ms
+(outputs muted) at start; once the controller's 10 s timer is out (it starts 0.44 s after the
+controller releases the SoC's reset: at a cold start, the machine's start; with `--warm`
+already out; `hold-ms` restarts it), a frame whose byte 109 bit 0 is 1 raises it 2000 ms later.
+What lowers it again: an accepted byte 111 of `0x53` (8 ms after the frame), the switch's
+100 s below, or the switch back on within them; with `0x53`, 8 ms
 after the frame, with the supply off 310 ms after that whatever the switch says. With the switch
 on the machine then waits in standby until `key` is pressed; with the switch off, until it goes
 on: then the supply comes back and the machine is reset and runs again by itself, muted, the
-first frame not taken and the 10 s timer starting 0.44 s after the reset. The switch going off ends the
+first frame not taken and the 10 s timer starting 0.44 s after the reset. Ending, and after a
+frame with byte 110 `0x55` (its firmware update, not otherwise modelled), the link is off: the
+reply is zeros and nothing is taken. The switch going off ends the
 run 100 s later (at once if no whole 116-byte transfer, whatever its check, has completed since the controller started the machine); back on within those 100 s, the run ends
 and the controller starts the machine again by itself (a reset, not a stop). The machine's reset
 does not touch the controller; the reset after its supply went is the supply coming back, muted,
@@ -118,8 +122,12 @@ The mixer and the jogs have no chip select: a frame is their DMA's count of byte
 so a short transfer leaves a frame open until the next completes it, wrongly. Their ready
 lines are low (ready) but for the processing after each frame, held for the frame's time on
 the wire at 2.5 MHz since QEMU's SPI moves bytes at once, and for 2 ms after a frame that fails
-its check. At a machine's start the mixer's 7 s and the jogs' 6 s are already over, as on a
-deck (`arm-ms` sets what is left).
+its check; what the SoC clocks while a line is high is lost, which puts a link back in step
+after a short frame. A machine starts cold, as at the switch: the power controller's 10 s
+(from 0.44 s after the start), the mixer's 7 s (waiting, its on-air flags and effects zero)
+and the jogs' 6 s (silent, their lines high) count from the machine's start; `--warm` starts
+it as after a warm restart, all of them long over. A jog's calibration pair (reply byte 2) is
+4 and 4 unless `-global xdj-xz-mcu.calibration=0xNN` sets another for both.
 
 ## Over the monitor
 

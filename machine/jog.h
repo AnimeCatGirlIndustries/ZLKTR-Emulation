@@ -26,9 +26,12 @@
  *     frame without it brings the lights back but not the display;
  *   - nothing times out on silence; it is reset by the main supply's return, not by the SoC.
  * The caller stands the inputs (jog_set_inputs: a far end's whole replies, one a frame, the
- * last standing): the keys, the direction, the touch, the wheel's count and period (ffff at
- * rest), the port state. The calibration pair (4 and 4 unless set) and the version are the
- * jog's own, whatever a far end writes there.
+ * last standing): the keys, the direction and the touch (bit 0 of 4 to 7), the wheel's count
+ * and period (ffff at rest), the port state (12 bit 0). The calibration pair (the pair saved
+ * in its flash, 4 and 4 when out of range; set per jog by the caller) and the version are the
+ * jog's own, whatever a far end writes there. A test runs while a frame asks for it without
+ * the standby request, and shows the frame's number; before any frame the backlight is at
+ * the start-up helper's fifth level.
  *
  * Not modelled: the display and its records, the key debounce and the encoder (the caller's
  * count and period stand for them), calibration saving, the test patterns themselves. The
@@ -86,6 +89,8 @@ typedef struct {
 
 /* The main supply coming: starting, with `start_ns` of its 6 s left (0: running already). */
 void jog_reset(Jog *j, int64_t now, int64_t start_ns);
+/* The calibration pair saved in its flash (reply byte 2: a nibble each). */
+void jog_set_calibration(Jog *j, uint8_t pair);
 /* Whether the line is low (ready) at `now`. */
 bool jog_ready(const Jog *j, int64_t now);
 /* When the line next changes, or INT64_MAX. */

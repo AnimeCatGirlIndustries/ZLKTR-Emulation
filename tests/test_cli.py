@@ -254,3 +254,19 @@ def test_link_hold_is_the_firmwares_unless_a_run_chooses_another(tmp_path, monke
     assert a[a.index("xdj-xz-mcu.hold-us=2000") - 1] == "-global"
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["link_hold_us"] == 2000
+
+
+def test_a_cold_start_unless_warm(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, None)
+    assert "xdj-xz-mcu.warm=on" not in machine.argv()
+    machine.warm = True
+    assert "xdj-xz-mcu.warm=on" in machine.argv()
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
+    assert json.loads((tmp_path / "run" / "machine.json").read_text())["warm"] is True

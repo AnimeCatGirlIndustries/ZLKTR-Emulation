@@ -79,7 +79,8 @@ run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
   ignores frames whose checksum fails, and drives the audio outputs' mute line: muted at start,
   raised 2000 ms after the SoC asks once its 10 s timer is out, lowered only by the power-off
   command, which also removes the supply 310 ms later. Without supply the machine stops, as a
-  unit in standby, until it is reset and continued over the monitor. The mute line, its changes
+  unit in standby, until the power switch or the second key starts it again (or a test resets
+  and continues it over the monitor); a flick of the switch restarts it by itself. The mute line, its changes
   with their times, and the controller's state are readable over the monitor.
 
 What the microcontrollers read from the outside (keys, faders, the wheel) a test supplies. No control
@@ -105,8 +106,9 @@ What it does not do:
   firmware it loads, so its audio does not move on the machine.
 - The SSI's interrupt line never rises, and its status flags beyond underrun and overrun are
   not kept.
-- The DSP itself is not modelled. The emulator's device tree still turns the deck's sound card
-  off and uses the kernel's loopback card in its place (task `emulator.audio`).
+- The DSP itself is not modelled beyond its two links' clocks and the record input; the
+  emulator's tree has the deck's sound card on the two SSIs. When the mixer's standby holds
+  the DSP in reset, the clocks stop.
 
 A test can hold either link's clock, and can capture everything the far end sees through the
 `sound` socket in the run directory.

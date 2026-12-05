@@ -58,8 +58,9 @@ void mxr_advance(Mxr *m, int64_t now)
 {
     for (int64_t due = mxr_next(m); due <= now; due = mxr_next(m)) {
         if (m->state == MXR_WAITING) {
+            /* armed: running at once if the last accepted frame has the start-up flag */
             m->state = MXR_ARMED;
-            if (m->start_flag) {
+            if (m->have_last && (m->last[0] & 0x20)) {
                 m->state = MXR_RUNNING;
             }
         } else if (m->state == MXR_STANDBY_ASKED) {
@@ -120,12 +121,8 @@ void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now)
         m->standby_since = MXR_NEVER;
         return;
     }
-    if (flags & 0x20) {
-        if (m->state == MXR_WAITING) {
-            m->start_flag = true;
-        } else if (m->state == MXR_ARMED) {
-            m->state = MXR_RUNNING;
-        }
+    if ((flags & 0x20) && m->state == MXR_ARMED) {
+        m->state = MXR_RUNNING;
     }
 }
 
@@ -171,6 +168,10 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
     }
     if (m->have_last && (m->last[0] & 0x40)) {
         reply[0] |= 0x40;
+    }
+    if (m->state != MXR_RUNNING) {
+        /* the on-air flags and the effects' state are made only while its tasks run */
+        memset(reply + 24, 0, 16);
     }
     if (m->state == MXR_TEST) {
         reply[0] = (reply[0] | 0x10) & ~0x08;

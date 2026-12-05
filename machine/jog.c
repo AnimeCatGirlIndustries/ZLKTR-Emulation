@@ -35,6 +35,13 @@ void jog_reset(Jog *j, int64_t now, int64_t start_ns)
     jog_stamp(j->armed);
 }
 
+void jog_set_calibration(Jog *j, uint8_t pair)
+{
+    j->calibration = pair;
+    j->armed[2] = pair;
+    jog_stamp(j->armed);
+}
+
 bool jog_ready(const Jog *j, int64_t now)
 {
     return now >= j->running_at && now >= j->busy_until;
@@ -62,6 +69,12 @@ static void jog_build(Jog *j, const uint8_t frame[JOG_FRAME])
     }
     memset(r, 0, JOG_REPLY);
     memcpy(r, j->inputs, JOG_REPLY_CHECKED);
+    /* the keys, the direction and the touch are bit 0 only; the port state 12 bit 0 only */
+    for (int i = 4; i <= 7; i++) {
+        r[i] &= 1;
+    }
+    r[12] &= 1;
+    r[13] = r[14] = r[15] = 0;
     /* the jog's own: the calibration pair from its flash, its version */
     r[2] = j->calibration;
     r[16] = JOG_VERSION >> 8;
@@ -84,10 +97,9 @@ void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
     }
     j->accepted++;
     rose6 = (frame[0] & 0x40) && !(j->have_last && (j->header[0] & 0x40));
-    if ((frame[0] & 0x10) && !j->test) {
-        j->test = true;
-        j->test_number = frame[1] & 7;
-    }
+    /* a test runs while asked without the standby request; its number the frame's */
+    j->test = (frame[0] & 0x10) && !(frame[0] & 0x80);
+    j->test_number = frame[1] & 7;
     if (frame[0] & 0x80) {
         j->standby = true;
     }
@@ -133,7 +145,11 @@ bool jog_ring(const Jog *j)
 
 uint8_t jog_backlight(const Jog *j)
 {
-    if (!j->have_last || (j->header[0] & 0x80) || j->standby || !(j->header[7] & 0x80)) {
+    if (!j->have_last) {
+        /* before any frame the start-up helper holds the fifth level */
+        return 5;
+    }
+    if ((j->header[0] & 0x80) || j->standby || !(j->header[7] & 0x80)) {
         return 0;
     }
     if (j->header[0] & 0x04) {

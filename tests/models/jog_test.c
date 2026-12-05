@@ -71,7 +71,7 @@ static void the_inputs(void)
     uint8_t a[JOG_REPLY_CHECKED] = { 0 }, b[JOG_REPLY_CHECKED] = { 0 };
 
     jog_reset(&j, 0, 0);
-    a[4] = 1, a[8] = 0x12, a[9] = 0x34;     /* zeros where the jog's own bytes are */
+    a[4] = 0x81, a[8] = 0x12, a[9] = 0x34, a[13] = 0x77;    /* bit 0 only at 4; 13 is never written */
     b[8] = 0x12, b[9] = 0x35;
     jog_set_inputs(&j, a);
     jog_set_inputs(&j, b);
@@ -80,7 +80,7 @@ static void the_inputs(void)
     frame(0, 0, 0, 0, true);
     jog_frame(&j, f, 2 * MS);
     jog_reply(&j, r);
-    CHECK(r[4] == 1 && r[8] == 0x12 && r[9] == 0x34 && r[2] == 0x44 && r[16] == 4 && r[17] == 8);
+    CHECK(r[4] == 1 && r[8] == 0x12 && r[9] == 0x34 && r[13] == 0 && r[2] == 0x44 && r[16] == 4 && r[17] == 8);
     frame(0, 0, 0, 0, true);
     jog_frame(&j, f, 3 * MS);
     jog_reply(&j, r);
@@ -100,12 +100,20 @@ static void test_mode(void)
     jog_frame(&j, f, 2 * MS);
     jog_reply(&j, r);
     CHECK((r[0] & 0x10) && (r[1] & 7) == 3);
+    /* not with the standby request; gone with the request */
+    frame(0x90, 0, 0, 0, true);
+    jog_frame(&j, f, 3 * MS);
+    CHECK(!j.test);
+    frame(0x00, 0, 0, 0, true);
+    jog_frame(&j, f, 4 * MS);
+    CHECK(!j.test);
 }
 
 /* The header's lights, ring and backlight; standby turns them off, the display stays dark */
 static void the_lights(void)
 {
     jog_reset(&j, 0, 0);
+    CHECK(jog_backlight(&j) == 5);
     frame(0x00, 0x35, 0x05, 0x81, true);
     jog_frame(&j, f, 1 * MS);
     CHECK(jog_lights(&j) == 0x05 && jog_ring(&j) && jog_backlight(&j) == 4);

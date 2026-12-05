@@ -60,6 +60,7 @@ def record(run, machine, inputs, port, uart=None):
             "ssh_port": port, "uart": str(uart) if uart else None,
             "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
             "link_hold_us": getattr(machine, "link_hold_us", None),
+            "warm": getattr(machine, "warm", False),
             "wire": {"socket": str(machine.wire), "end": "listens" if machine.wire_listens else "connects",
                      "guest_address": machine.guest_address()} if getattr(machine, "wire", None) else None,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
@@ -108,6 +109,7 @@ def main(argv=None):
         s.add_argument("--fault", help="NAND faults armed at start")
         s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16")
         s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
+        s.add_argument("--warm", action="store_true", help="the microcontrollers as after a warm restart, their start-up times long over (default: a cold start, as at the switch: the power controller's 10 s, the mixer's 7 s and the jogs' 6 s from the machine's start)")
         s.add_argument("--link-hold-us", type=int, metavar="MICROSECONDS", help="how long the mixer and the jogs hold their ready lines after each frame (default: the firmware's, the frame's time on the wire and its work, about 360 and 520 us): longer cuts how often the driver clocks them and the host CPU it costs, a departure from the unit")
         s.add_argument("--sound-rate", type=int, metavar="MILLIHERTZ", help="the frame clock of the sound path's far end, the mixer DSP's (default: the unit's, 44100400): for a machine whose audio clock is to drift against its own time or another machine's")
         if name == "direct":
@@ -176,6 +178,7 @@ def main(argv=None):
         machine = launch.direct(a.run, port, a.kernel, a.dtb, a.initrd, a.nand, gui=a.gui, gpu_logs=a.gpu_logs, fault=a.fault)
         machine.sound_rate = a.sound_rate
         machine.link_hold_us = a.link_hold_us
+        machine.warm = a.warm
         machine.pcap = a.run / "net.pcap" if a.pcap else None
         wire(machine, a.wire)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
@@ -189,6 +192,7 @@ def main(argv=None):
         machine.nand_fault = a.fault
         machine.sound_rate = a.sound_rate
         machine.link_hold_us = a.link_hold_us
+        machine.warm = a.warm
         machine.pcap = a.run / "net.pcap" if a.pcap else None
         wire(machine, a.wire)
         uart = a.run / "uart" if a.uart else None

@@ -235,6 +235,38 @@ static void woken_from_standby(void)
     CHECK(e.restart);
 }
 
+/* Ending, and in the update, the link is off: nothing taken, the reply zeros; 26, 30, 31 zero */
+static void the_link_off(void)
+{
+    uint8_t r[ERP_REPLY], in[ERP_INPUTS];
+
+    erp_init(&e, 0, 0);
+    memset(in, 0xee, sizeof(in));
+    in[27] = 1;
+    erp_set_inputs(&e, in, 0);
+    erp_reply(&e, r);
+    CHECK(r[26] == 0 && r[30] == 0 && r[31] == 0 && r[2] == 0xee && mcu_check_frame(r, ERP_REPLY));
+    send(0, ERP_POWER_OFF, true, 1 * S);
+    erp_reply(&e, r);
+    CHECK(e.state == ERP_POWERING_OFF && r[27] == 0 && r[32] == 0);
+    send(0, 0, true, 1 * S + 1);
+    CHECK(e.count[ERP_COUNT_ACCEPTED] == 1);
+    /* the update: the link off for good, flagged */
+    erp_init(&e, 0, 0);
+    frame(0, 0, true);
+    f[ERP_UPDATE_AT] = ERP_UPDATE;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 1 * S);
+    erp_reply(&e, r);
+    CHECK(e.state == ERP_UPDATING && e.fault && r[27] == 0 && !erp_standby_light(&e));
+    send(0, ERP_POWER_OFF, true, 2 * S);
+    CHECK(e.state == ERP_UPDATING && e.supply);
+}
+
 /* A test's start in another state; the light blocks told dark when all zero. */
 static void placed_and_lights_dark(void)
 {
@@ -296,6 +328,7 @@ static void the_reply(void)
     erp_init(&e, 0, 0);
     erp_reply(&e, r);
     CHECK(r[27] == 1 && r[24] == 0 && r[28] == 1 && r[29] == 0 && mcu_check_frame(r, ERP_REPLY));
+    send(0, 0, true, 0);
     erp_set_switch(&e, false, 1);
     erp_set_key(&e, true);
     erp_reply(&e, r);
@@ -306,6 +339,7 @@ static void the_reply(void)
         uint8_t in[ERP_INPUTS] = { 0 };
 
         in[2] = 0x12, in[3] = 0x34, in[7] = 0x80, in[27] = 1;
+        erp_init(&e, 0, 0);
         erp_set_inputs(&e, in, 2);
         erp_reply(&e, r);
         CHECK(r[2] == 0x12 && r[3] == 0x34 && r[7] == 0x80 && r[27] == 1 && r[24] == 0 && e.power_switch && !e.key);
@@ -345,6 +379,7 @@ int main(void)
     RUN(woken_from_standby);
     RUN(placed_and_lights_dark);
     RUN(the_standby_light_and_mode);
+    RUN(the_link_off);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);
     return check_report("erp");

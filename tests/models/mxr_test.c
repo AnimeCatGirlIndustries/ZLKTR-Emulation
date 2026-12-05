@@ -65,9 +65,27 @@ static void the_7_s_and_the_start_flag(void)
 {
     mxr_reset(&m, 0, MXR_ARM_NS);
     send(0x20, 1, true, 1000 * MS);
-    CHECK(m.state == MXR_WAITING && m.start_flag && mxr_next(&m) == MXR_ARM_NS);
+    CHECK(m.state == MXR_WAITING && mxr_next(&m) == MXR_ARM_NS);
     mxr_advance(&m, MXR_ARM_NS);
     CHECK(m.state == MXR_RUNNING);
+    /* the flag gone from the last frame before the 7 s end: armed, not running */
+    mxr_reset(&m, 0, MXR_ARM_NS);
+    send(0x20, 1, true, 1000 * MS);
+    send(0x00, 2, true, 2000 * MS);
+    mxr_advance(&m, MXR_ARM_NS);
+    CHECK(m.state == MXR_ARMED);
+    /* on-air and effects bytes only while running */
+    {
+        uint8_t in[MXR_REPLY_CHECKED] = { 0 };
+
+        in[24] = 0x0f, in[30] = 0x55;
+        mxr_set_inputs(&m, in);
+        mxr_reply(&m, r);
+        CHECK(r[24] == 0 && r[30] == 0);
+        send(0x20, 3, true, MXR_ARM_NS + 1);
+        mxr_reply(&m, r);
+        CHECK(m.state == MXR_RUNNING && r[24] == 0x0f && r[30] == 0x55);
+    }
     mxr_reset(&m, 0, MXR_ARM_NS);
     mxr_advance(&m, MXR_ARM_NS);
     CHECK(m.state == MXR_ARMED);

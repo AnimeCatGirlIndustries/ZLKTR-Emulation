@@ -58,8 +58,8 @@ estimate = 1
 
 [[task]]
 id = "emulator.mcu-models"
-title = "Microcontroller models that replay what the real ones said"
-state = "blocked"
+title = "The five microcontrollers modelled as their firmware behaves on the link, to xz-linux's mculink spec (erp.c, pnl.c, mxr.c, jog.c)"
+state = "done"
 phase = "bring-up"
 needs = ["bench.bus-captures"]
 blocked_by = "bus captures from the unit"
@@ -170,8 +170,8 @@ estimate = 2
 
 [[task]]
 id = "emulator.mcu-scripted"
-title = "Scripted microcontroller peers: frames at the stock period, and each fault on demand (silent, line stuck, flooding)"
-state = "todo"
+title = "Superseded by the firmware models (emulator.mcu-models): a far end stands only inputs"
+state = "done"
 phase = "before-unit"
 needs = ["emulator.check-table"]
 estimate = 3
@@ -251,8 +251,8 @@ estimate = 5
 
 [[task]]
 id = "emulator.power-controller"
-title = "The rest of the power microcontroller in the machine: its reset of the SoC when the switch goes on again, the common reset of the other four, a power-up order (the switch and the last frame are modelled: emulator.power-switch)"
-state = "todo"
+title = "The power controller from its firmware: the mute line, its states and timers, the supply, standby and its wake, a switch flick"
+state = "done"
 phase = "bring-up"
 # also waits on the kernel project's mculink.power-controller (xz-linux, xz/docs)
 estimate = 3

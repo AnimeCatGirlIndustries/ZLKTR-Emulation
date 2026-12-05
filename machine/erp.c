@@ -14,6 +14,7 @@ const char *const erp_state_name[] = {
     [ERP_RUNNING] = "running",
     [ERP_POWERING_OFF] = "powering-off",
     [ERP_STANDBY] = "standby",
+    [ERP_UPDATING] = "update",
 };
 
 const char *const erp_count_name[ERP_COUNT_KINDS] = {
@@ -139,7 +140,8 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
     uint8_t command;
 
     erp_advance(e, now);
-    if (!e->supply) {
+    if (!e->supply || e->state == ERP_POWERING_OFF || e->state == ERP_UPDATING) {
+        /* ending or in the update, the link is off */
         return;
     }
     if (e->deaf) {
@@ -162,8 +164,8 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
     if (frame[ERP_UPDATE_AT] == ERP_UPDATE) {
         e->count[ERP_COUNT_UPDATES]++;
         e->fault = true;
-    }
-    if (e->state == ERP_POWERING_OFF) {
+        e->state = ERP_UPDATING;
+        e->switch_off_at = ERP_NEVER;
         return;
     }
     if (e->state == ERP_RUNNING_MUTED) {
@@ -267,6 +269,9 @@ void erp_place(Erp *e, ErpState state, int64_t now)
 
 bool erp_standby_light(const Erp *e)
 {
+    if (e->state == ERP_UPDATING) {
+        return false;
+    }
     if (!e->supply) {
         return e->power_switch;
     }
@@ -296,9 +301,15 @@ void erp_reply(const Erp *e, uint8_t reply[ERP_REPLY])
     uint16_t crc;
 
     memset(reply, 0, ERP_REPLY);
+    if (e->state == ERP_POWERING_OFF || e->state == ERP_UPDATING) {
+        /* the link off: nothing is answered */
+        return;
+    }
     memcpy(reply, e->inputs, ERP_INPUTS);
+    reply[26] = 0;
     reply[28] = 0x01;
     reply[29] = 0x00;
+    reply[30] = reply[31] = 0;
     crc = mcu_check_crc(reply, 32);
     reply[32] = crc >> 8;
     reply[33] = crc & 0xff;
