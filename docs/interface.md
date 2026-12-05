@@ -187,4 +187,6 @@ checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
 (`tag`, `commit`, `qemu_sha256`). A caller that pins a tag starts that entry's own command,
 `/Volumes/PMD/build/emulator/TAG/.venv/bin/xz-emu`, with `XZII_SERVICES` naming
 xzii-services' checkout (an entry is not beside it), and is then independent of what the main
-checkout holds. The main checkout's build is the work in hand.
+checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
+its release asset's SHA-256 and its build.json's `commit`, which a caller pins. The main
+checkout's build is the work in hand.
