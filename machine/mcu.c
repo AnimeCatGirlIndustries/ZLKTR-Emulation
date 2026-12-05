@@ -64,6 +64,14 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 #define XZ_MCU_OUT 64
 #define XZ_MCU_OUTBOX (1024 * 1024)
 #define XZ_MCU_FRAME 256
+/*
+ * A polled microcontroller re-arms its port only after it has seen its select high three
+ * times in its scan (about 120 us each: the firmware harness, xz-linux's run
+ * 20261205-erp-zero-replies); a transfer begun before that is not taken and is answered with
+ * zeros. The unit's power controller missed polls begun under 0.85 ms after the last ended;
+ * 3 x 120 us is the firmware's least, its DMA handler's own time not counted.
+ */
+#define XZ_MCU_REARM_NS 360000
 
 struct XzMcuState {
     SSIPeripheral parent_obj;
@@ -93,6 +101,11 @@ struct XzMcuState {
                                      * controller's start-up time long over; else a cold start */
     uint8_t calibration;            /* a jog's calibration pair, as saved in its flash */
     bool dsp_held;                  /* the mixer has put the DSP in reset: the sound clocks held */
+    int64_t released_ns;            /* a polled one: when its select last went high */
+    bool missed;                    /* this select period began before it had re-armed */
+    uint32_t missed_periods;
+    uint32_t lost;                  /* a gated one: bytes clocked while its port was not armed */
+    int64_t lost_ns;                /* when the last of them was */
     uint32_t hold_us;               /* the gated links' hold after a frame; 0: the firmware's */
     uint8_t mxr_reply[MXR_FRAME];
     bool jog;
@@ -328,6 +341,9 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         return 0;
     }
     if (s->reply_len) {
+        if (s->missed) {
+            return 0;
+        }
         miso = s->pos < s->reply_len ? s->reply[s->pos] : 0;
         if (s->pos < XZ_MCU_FRAME) {
             s->in[s->pos] = val;
@@ -340,6 +356,8 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
          * line is high the port is not armed and what is clocked is lost, which also puts
          * the link back in step after a short or bad frame */
         if (s->pos == 0 && !jog_ready(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL))) {
+            s->lost++;
+            s->lost_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
             return 0;
         }
         if (s->pos == 0) {
@@ -363,6 +381,8 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         /* framed by its DMA's count: 96 bytes, whatever the transfers' lengths; while its
          * line is high the port is not armed (as a jog's) */
         if (s->pos == 0 && !mxr_ready(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL))) {
+            s->lost++;
+            s->lost_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
             return 0;
         }
         if (s->pos == 0) {
@@ -392,10 +412,19 @@ static void xz_mcu_cs(void *opaque, int n, int level)
 
     s->selected = !level;
     if (s->reply_len) {
+        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
         if (level) {
-            xz_mcu_period(s);
+            if (s->missed) {
+                s->missed_periods++;
+                s->pos = 0;
+            } else {
+                xz_mcu_period(s);
+            }
+            s->released_ns = now;
         } else {
             s->pos = 0;
+            s->missed = s->released_ns && now - s->released_ns < XZ_MCU_REARM_NS;
         }
         return;
     }
@@ -737,6 +766,11 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     /* for a test: select periods seen, and last frames among them */
     object_property_add_uint32_ptr(OBJECT(dev), "periods", &s->periods, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(OBJECT(dev), "last-frames", &s->last_frames, OBJ_PROP_FLAG_READ);
+    /* a polled one: select periods begun before it had re-armed; a gated one: bytes clocked
+     * while its port was not armed, and when the last was (the machine's time in ns) */
+    object_property_add_uint32_ptr(OBJECT(dev), "missed", &s->missed_periods, OBJ_PROP_FLAG_READ);
+    object_property_add_uint32_ptr(OBJECT(dev), "lost", &s->lost, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(OBJECT(dev), "lost-ns", (uint64_t *)&s->lost_ns, OBJ_PROP_FLAG_READ);
     s->power_controller = s->firmware && !strcmp(s->firmware, "power");
     s->panel = s->firmware && !strcmp(s->firmware, "panel");
     s->mixer = s->firmware && !strcmp(s->firmware, "mixer");

@@ -148,6 +148,7 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
 | the power controller took the supply (an accepted power-off frame, 310 ms on; or the switch off for 100 s): the machine stops, as a unit in standby, until reset and continued; nothing else on the machine raises a shutdown | `query-status` gives `status` `shutdown`; the event `SHUTDOWN` with `guest` true and `reason` `guest-shutdown` |
+| each microcontroller: `periods` (select periods or frames), `missed` (the power controller's and the panel's select periods begun before they had re-armed, about 0.36 ms after the last ended, answered with zeros), `lost` and `lost-ns` (the mixer's and jogs' bytes clocked while their ports were not armed, and when the last was, in the machine's time), read | `qom-get` on `/machine/mcu-NAME` |
 | the panel: `accepted`, `refused`, read; `write` (the power controller's line into it), read and set | `qom-get`, `qom-set` on `/machine/mcu-panel` |
 | the mixer: `state` (`waiting`, `armed`, `running`, `standby-asked`, `standby-prepared`, `standby-done`, `test`), `prepared`, `accepted`, `refused`, `bodies` (frames whose counter moved), read | `qom-get` on `/machine/mcu-mixer` |
 | each jog: `lights` (bit 0 PLAY, 1 CUE, 2 LOOP IN, 3 LOOP OUT), `ring`, `backlight` (0 off, 1 to 16, 0x80 the screen saver's level), `display-dark` (since a standby request), `accepted`, `refused`, read | `qom-get` on `/machine/mcu-jog-l`, `/machine/mcu-jog-r` |
@@ -171,8 +172,10 @@ three files is told to xz-uboot first, and not made while a campaign of its runs
 
 `build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/`, and gives
 each checkout (a worktree too) its own tree there, so checkouts never share one; QEMU's
-configure refuses a path with a space or a colon. The machine's files are copied into
-`hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
+configure refuses a path with a space or a colon. The tree holds `patches/` applied as a series
+and records it (`.xz-patches`); when the series changes the tree is made again from the release
+and the whole series applied to it, since a patch may change what an earlier one did. The
+machine's files are copied into `hw/arm/xdj-xz/` only when they differ, so a rebuild compiles only what changed. The binary is
 replaced, not overwritten: macOS kills a signed binary rewritten in place.
 
 

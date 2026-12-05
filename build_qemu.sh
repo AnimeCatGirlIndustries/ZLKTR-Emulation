@@ -23,6 +23,14 @@ if [ ! -d "$PRISTINE" ]; then
     curl -fsSL -o "$ROOT/qemu-$VERSION.tar.xz" "https://download.qemu.org/qemu-$VERSION.tar.xz"
   tar -C "$ROOT/pristine" -xf "$ROOT/qemu-$VERSION.tar.xz"
 fi
+# The tree is QEMU's release with the machine hooked in and patches/ applied, the series
+# recorded in the tree (.xz-patches: each patch's SHA-256, in order). A tree whose series is
+# not the checkout's is made again from the release: a patch may change what an earlier one
+# changed, so a series is applied whole to a fresh tree, never patch by patch over an old one.
+SERIES=$(for p in "$HERE"/patches/*.patch; do [ -f "$p" ] && shasum -a 256 "$p" | cut -d' ' -f1; done)
+if [ -d "$SRC" ] && [ "$(cat "$SRC/.xz-patches" 2>/dev/null)" != "$SERIES" ]; then
+  rm -rf "$SRC"
+fi
 if [ ! -d "$SRC" ]; then
   # a copy-on-write clone where the file system has them (APFS), a plain copy elsewhere
   cp -cR "$PRISTINE" "$SRC" 2>/dev/null || cp -R "$PRISTINE" "$SRC"
@@ -31,21 +39,19 @@ if [ ! -d "$SRC" ]; then
   printf "subdir('xdj-xz')\n" >> "$SRC/hw/arm/meson.build"
   awk '{print} /^config SABRELITE$/ {print "    select VIRTIO_MMIO"}' "$SRC/hw/arm/Kconfig" > "$SRC/hw/arm/Kconfig.new"
   mv -f "$SRC/hw/arm/Kconfig.new" "$SRC/hw/arm/Kconfig"
+  # Correct upstream device behavior through tracked patches, before compiling. git apply,
+  # not patch: BSD and GNU patch disagree on these files, git apply reads them the same
+  # everywhere. The ceiling keeps git from taking the tree for part of this checkout
+  for p in "$HERE"/patches/*.patch; do
+    [ -f "$p" ] || continue
+    if ! GIT_CEILING_DIRECTORIES="$WORK" git -C "$SRC" apply -p1 "$p"; then
+      echo "QEMU patch does not match source: $p" >&2
+      rm -rf "$SRC"
+      exit 1
+    fi
+  done
+  printf '%s\n' "$SERIES" > "$SRC/.xz-patches"
 fi
-# Correct upstream device behavior through tracked patches, before compiling.
-# Refuse a different source context; an already-applied patch must reverse cleanly.
-# git apply, not patch: BSD and GNU patch disagree on these files, git apply reads them the
-# same everywhere. The ceiling keeps git from taking the tree for part of this checkout
-apply() { GIT_CEILING_DIRECTORIES="$WORK" git -C "$SRC" apply -p1 "$@"; }
-for p in "$HERE"/patches/*.patch; do
-  [ -f "$p" ] || continue
-  if apply --check "$p" >/dev/null 2>&1; then
-    apply "$p"
-  elif ! apply --check -R "$p" >/dev/null 2>&1; then
-    echo "QEMU patch does not match source: $p" >&2
-    exit 1
-  fi
-done
 # the machine: the board and one file per device model, with a meson.build listing every .c
 # file, so a new model is a new file and nothing else
 # (a file is copied only when its contents differ, and the list rewritten only when it
