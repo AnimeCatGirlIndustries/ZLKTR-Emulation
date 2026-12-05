@@ -95,15 +95,15 @@ static void byte_109_is_read_while_muted(void)
     CHECK(e.line_high && e.state == ERP_RUNNING);
 }
 
-/* The 10 s timer not yet out: the request waits for it (assumed), then the 2000 ms. */
+/* The 10 s timer not yet out: the request is kept and its 2000 ms start a main-loop step after the timer's end (the firmware harness, runs c6_wait and c5_on) */
 static void the_10_s_timer_holds_the_unmute(void)
 {
     erp_init(&e, 0, ERP_HOLD_NS);
     send(1, 0, true, 1 * S);
     CHECK(e.state == ERP_RUNNING_MUTED && e.asked && erp_next(&e) == 10 * S);
     erp_advance(&e, 11 * S);
-    CHECK(e.state == ERP_UNMUTING && e.unmute_at == 12 * S && !e.line_high);
-    erp_advance(&e, 12 * S);
+    CHECK(e.state == ERP_UNMUTING && e.unmute_at == 10 * S + ERP_STEP_NS + ERP_UNMUTE_NS && !e.line_high);
+    erp_advance(&e, 10 * S + ERP_STEP_NS + ERP_UNMUTE_NS);
     CHECK(e.line_high);
 }
 
@@ -208,7 +208,7 @@ static void the_supply_back(void)
     send(1, 0, true, 6 * S);
     erp_advance(&e, 5 * S + ERP_ARM_NS + ERP_HOLD_NS);
     CHECK(!e.line_high && e.state == ERP_UNMUTING);
-    erp_advance(&e, 5 * S + ERP_ARM_NS + ERP_HOLD_NS + ERP_UNMUTE_NS);
+    erp_advance(&e, 5 * S + ERP_ARM_NS + ERP_HOLD_NS + ERP_STEP_NS + ERP_UNMUTE_NS);
     CHECK(e.line_high);
     send(1, ERP_POWER_OFF, true, 18 * S);
     CHECK(e.state == ERP_POWERING_OFF);

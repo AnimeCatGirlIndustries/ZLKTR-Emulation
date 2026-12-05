@@ -19,7 +19,8 @@
  *   - the mute line (high: mute off) is low from the start. Running muted, with a 10 s timer
  *     from when the controller released the SoC's reset (T_settle; nothing stops it), each
  *     accepted frame sets or clears a request flag from byte 109 bit 0. With the flag set and
- *     the timer out the release is pending: a 2000 ms timer (T_unmute), during which byte 109
+ *     the timer out the release is pending: a 2000 ms timer (T_unmute; for a request held from
+ *     before the timer's end, from 0.24 s after it, the main loop's next step), during which byte 109
  *     is no longer read, and then the line goes high, released;
  *   - released, no frame lowers the line but the power-down: an accepted byte 111 of 0x53
  *     ends the run whatever the switch says (with the switch on the controller ends in
@@ -97,6 +98,8 @@
 #define ERP_ARM_NS (440 * ERP_MS)           /* from the SoC's reset released to the 10 s timer */
 #define ERP_HOLD_NS (10000 * ERP_MS)        /* the 10 s timer */
 #define ERP_UNMUTE_NS (2000 * ERP_MS)       /* from the request to the line high */
+#define ERP_STEP_NS (240 * ERP_MS)          /* a request held from before the 10 s: its 2000 ms
+                                             * start a main-loop step after the timer's end */
 #define ERP_MUTE_NS (8 * ERP_MS)            /* from an accepted power-down to the line low */
 #define ERP_OFF_NS (310 * ERP_MS)           /* from the line low to the supply off */
 #define ERP_DOWN_MS 1350                    /* from the supply off to the SoC's reset released,

@@ -87,7 +87,9 @@ static void erp_try_unmute(Erp *e, int64_t now)
     if (e->state == ERP_RUNNING_MUTED && e->asked && now >= e->hold_until) {
         e->asked = false;
         e->state = ERP_UNMUTING;
-        e->unmute_at = (now > e->hold_until ? now : e->hold_until) + ERP_UNMUTE_NS;
+        /* a request made after the timer's end: 2000 ms from it; one held from before: from
+         * the main loop's next step after the end (the firmware harness: +0.24 s) */
+        e->unmute_at = (now > e->hold_until ? now : e->hold_until + ERP_STEP_NS) + ERP_UNMUTE_NS;
     }
 }
 
