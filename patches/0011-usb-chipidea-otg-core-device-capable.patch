@@ -1,0 +1,68 @@
+Subject: [PATCH] usb/chipidea: the i.MX6 OTG core reports itself device capable
+
+QEMU's ChipIdea controller answered DCCPARAMS (offset 0x124) with Host Capable alone on every
+instance. The i.MX6's OTG core reads 0000_0188h: host and device capable, 8 endpoints (i.MX
+6Dual/6Quad Reference Manual, Rev. 2, 65.6.17; the register exists only in the OTG core). Linux's
+ci_hdrc, with the OTG node's dr_mode "peripheral", found no supported role and said "no supported
+roles" at error level, which the unit never does. The SoC model marks its first controller as the
+OTG core, which now answers as the manual gives; the three host controllers are unchanged. Only
+the register: the device side is still not emulated.
+
+--- a/include/hw/usb/chipidea.h
++++ b/include/hw/usb/chipidea.h
+@@ -9,6 +9,7 @@
+     EHCISysBusState parent_obj;
+ 
+     MemoryRegion iomem[3];
++    bool otg;                   /* the OTG core: device capable as well */
+ };
+ 
+ #define TYPE_CHIPIDEA "usb-chipidea"
+--- a/hw/usb/chipidea.c
++++ b/hw/usb/chipidea.c
+@@ -18,6 +18,8 @@
+     CHIPIDEA_USBx_DCIVERSION   = 0x000,
+     CHIPIDEA_USBx_DCCPARAMS    = 0x004,
+     CHIPIDEA_USBx_DCCPARAMS_HC = BIT(8),
++    CHIPIDEA_USBx_DCCPARAMS_DC = BIT(7),
++    CHIPIDEA_USBx_DCCPARAMS_DEN_OTG = 8,
+ };
+ 
+ static uint64_t chipidea_read(void *opaque, hwaddr offset,
+@@ -51,6 +53,8 @@
+ static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
+                                  unsigned size)
+ {
++    ChipideaState *ci = CHIPIDEA(opaque);
++
+     switch (offset) {
+     case CHIPIDEA_USBx_DCIVERSION:
+         return 0x1;
+@@ -61,6 +65,16 @@
+          * but there doesn't seem to be much point in doing so, since
+          * we don't emulate that part.
+          */
++        if (ci->otg) {
++            /*
++             * The i.MX6 OTG core reports itself host and device capable with 8
++             * endpoints (i.MX 6Dual/6Quad Reference Manual, Rev. 2, 65.6.17:
++             * reset value 0000_0188h). Only the register: the device side is
++             * not emulated.
++             */
++            return CHIPIDEA_USBx_DCCPARAMS_HC | CHIPIDEA_USBx_DCCPARAMS_DC |
++                   CHIPIDEA_USBx_DCCPARAMS_DEN_OTG;
++        }
+         return CHIPIDEA_USBx_DCCPARAMS_HC;
+     }
+ 
+--- a/hw/arm/fsl-imx6.c
++++ b/hw/arm/fsl-imx6.c
+@@ -349,6 +349,8 @@
+             FSL_IMX6_USB_HOST3_IRQ,
+         };
+ 
++        /* the first is the OTG core, host and device capable */
++        s->usb[i].otg = (i == 0);
+         sysbus_realize(SYS_BUS_DEVICE(&s->usb[i]), &error_abort);
+         sysbus_mmio_map(SYS_BUS_DEVICE(&s->usb[i]), 0,
+                         FSL_IMX6_USBOH3_USB_ADDR + i * 0x200);
