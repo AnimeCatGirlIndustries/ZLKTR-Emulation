@@ -79,7 +79,7 @@ void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
 
     if (mcu_check_crc(frame, JOG_CHECKED) != (uint16_t)(frame[JOG_CHECKED] << 8 | frame[JOG_CHECKED + 1])) {
         j->refused++;
-        j->busy_until = now + JOG_REARM_NS;
+        j->busy_until = now + (j->busy_ns > JOG_REARM_NS ? j->busy_ns : JOG_REARM_NS);
         return;
     }
     j->accepted++;
@@ -98,7 +98,7 @@ void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
         memcpy(j->armed, j->built, JOG_REPLY);
     }
     jog_build(j, frame);
-    j->busy_until = now + (rose6 ? JOG_REARM_NS : j->busy_ns);
+    j->busy_until = now + (rose6 && JOG_REARM_NS > j->busy_ns ? JOG_REARM_NS : j->busy_ns);
 }
 
 void jog_reply(Jog *j, uint8_t reply[JOG_FRAME])

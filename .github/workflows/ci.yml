@@ -9,6 +9,11 @@ on:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "the tag the speed probe compares with"
+        default: "v20261205-3"
 
 permissions:
   contents: read
@@ -50,6 +55,29 @@ jobs:
 
       - name: QEMU with the machine
         run: .venv/bin/xz-emu build
+
+      # The machine's own speed against a baseline tag, on this runner (tests/speed/run.sh):
+      # ZLKTR-Linux's latest utility kernel with an initramfs holding only a timing loop
+      - name: The machine's speed
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XZII_HOLDER: ci
+          BASELINE: ${{ github.event.inputs.baseline || 'v20261205-3' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
+          git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
+          (cd "$RUNNER_TEMP/services" && uv sync -q)
+          export XZII_SERVICES="$RUNNER_TEMP/services"
+          mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/kernel"
+          gh release download "$BASELINE" --repo "$GITHUB_REPOSITORY" -p '*linux-arm64.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/base"
+          (cd "$RUNNER_TEMP/base" && uv sync -q)
+          gh release download --repo AnimeCatGirlIndustries/ZLKTR-Linux -p utility.tar.gz -O - | tar -xz -C "$RUNNER_TEMP/kernel"
+          sh tests/speed/run.sh "$RUNNER_TEMP/kernel/utility" \
+            "$RUNNER_TEMP/base/.venv/bin/xz-emu" \
+            "$PWD/.venv/bin/xz-emu" \
+            "$PWD/.venv/bin/xz-emu --link-hold-us 10000" \
+            "$PWD/.venv/bin/xz-emu --link-hold-us 20000" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: The release asset
         if: startsWith(github.ref, 'refs/tags/v')

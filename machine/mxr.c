@@ -81,7 +81,7 @@ void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now)
     mxr_advance(m, now);
     if (mcu_check_crc(frame, MXR_CHECKED) != (uint16_t)(frame[MXR_CHECKED] << 8 | frame[MXR_CHECKED + 1])) {
         m->refused++;
-        m->busy_until = now + MXR_REARM_NS;
+        m->busy_until = now + (m->busy_ns > MXR_REARM_NS ? m->busy_ns : MXR_REARM_NS);
         return;
     }
     m->accepted++;
@@ -100,7 +100,7 @@ void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now)
     }
     memcpy(m->last, frame, 10);
     m->have_last = true;
-    m->busy_until = now + (rose6 ? MXR_REARM_NS : m->busy_ns);
+    m->busy_until = now + (rose6 && MXR_REARM_NS > m->busy_ns ? MXR_REARM_NS : m->busy_ns);
 
     if (m->state == MXR_TEST || m->state == MXR_STANDBY_DONE) {
         return;
