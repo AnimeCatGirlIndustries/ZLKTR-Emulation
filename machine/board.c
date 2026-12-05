@@ -68,8 +68,8 @@ static const struct {
     { "power", 4, 1, 16, 3, 20, 0, true, 36, "power" },
     { "panel", 4, 5, 16, 5, 21, 1, true, 20, "panel" },
     { "mixer", 5, 1, 12, 0, 0, 0, false, 0, "mixer" },
-    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, NULL },
-    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, NULL },
+    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, "jog" },
+    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, "jog" },
 };
 
 /* virtio-mmio, in a reserved part of the SoC's map, on interrupts of blocks QEMU's SoC

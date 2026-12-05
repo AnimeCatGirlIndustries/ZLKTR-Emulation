@@ -19,6 +19,7 @@
 #include "erp.h"
 #include "pnl.h"
 #include "mxr.h"
+#include "jog.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qapi/visitor.h"
@@ -104,6 +105,9 @@ struct XzMcuState {
     QEMUTimer *mxr_timer;
     uint32_t arm_ms;                /* the mixer's 7 s left at the machine's start */
     uint8_t mxr_reply[MXR_FRAME];
+    bool jog;
+    Jog jg;
+    uint8_t jog_reply[JOG_FRAME];
     uint32_t supply_seen;           /* the supply's cycles as of this device's last reset */
     Erp erp;
     QEMUTimer *erp_timer;
@@ -122,6 +126,18 @@ static void xz_mcu_update_ready(XzMcuState *s)
 {
     bool queued = !fifo8_is_empty(&s->miso);
 
+    if (s->jog) {
+        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+        int64_t next = jog_next(&s->jg, now);
+
+        qemu_set_irq(s->ready, !jog_ready(&s->jg, now));
+        if (next == INT64_MAX) {
+            timer_del(s->mxr_timer);
+        } else {
+            timer_mod(s->mxr_timer, next);
+        }
+        return;
+    }
     if (s->mixer) {
         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
         int64_t next = mxr_next(&s->mxr);
@@ -145,7 +161,9 @@ static void xz_mxr_timer(void *opaque)
 {
     XzMcuState *s = opaque;
 
-    mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    if (s->mixer) {
+        mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    }
     xz_mcu_update_ready(s);
 }
 
@@ -287,6 +305,25 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         s->pos++;
         return miso;
     }
+    if (s->jog) {
+        /* framed by its DMA's count: 148 bytes, whatever the transfers' lengths */
+        if (s->pos == 0) {
+            jog_reply(&s->jg, s->jog_reply);
+        }
+        miso = s->jog_reply[s->pos];
+        s->in[s->pos++] = val;
+        if (s->pos == JOG_FRAME) {
+            s->pos = 0;
+            s->periods++;
+            jog_frame(&s->jg, s->in, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_mcu_update_ready(s);
+        }
+        s->out[s->out_len++] = val;
+        if (s->out_len >= 4 && (s->out_len % 4) == 0) {
+            xz_mcu_flush(s);
+        }
+        return miso;
+    }
     if (s->mixer) {
         /* framed by its DMA's count: 96 bytes, whatever the transfers' lengths */
         if (s->pos == 0) {
@@ -349,6 +386,9 @@ static int xz_mcu_can_receive(void *opaque)
     if (s->mixer) {
         return MXR_FRAME - s->next_len;
     }
+    if (s->jog) {
+        return JOG_FRAME - s->next_len;
+    }
     return fifo8_num_free(&s->miso);
 }
 
@@ -370,6 +410,17 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
                 erp_set_inputs(&s->erp, s->next, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
                 xz_erp_update(s);
             }
+        }
+        return;
+    }
+    if (s->jog) {
+        /* a far end's whole reply, 148 bytes as the transfer is: its first 20 bytes are the
+         * jog's inputs, queued one a frame */
+        memcpy(s->next + s->next_len, buf, size);
+        s->next_len += size;
+        if (s->next_len == JOG_FRAME) {
+            s->next_len = 0;
+            jog_set_inputs(&s->jg, s->next);
         }
         return;
     }
@@ -404,6 +455,11 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         s->restarting = false;
         s->supply_seen = xz_supply_cycles;
         xz_erp_update(s);
+    }
+    if (s->jog && s->supply_seen != xz_supply_cycles) {
+        s->supply_seen = xz_supply_cycles;
+        s->pos = 0;
+        jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), JOG_START_NS);
     }
     if (s->mixer && s->supply_seen != xz_supply_cycles) {
         s->supply_seen = xz_supply_cycles;
@@ -601,6 +657,25 @@ static bool xz_mxr_get_prepared(Object *obj, Error **errp)
     return s->mxr.prepared;
 }
 
+/* what a jog's header drives: lights (bit 0 PLAY, 1 CUE, 2 LOOP IN, 3 LOOP OUT), backlight */
+static void xz_jog_get_u8(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+    uint8_t value = !strcmp(name, "lights") ? jog_lights(&s->jg) : jog_backlight(&s->jg);
+
+    visit_type_uint8(v, name, &value, errp);
+}
+
+static bool xz_jog_get_ring(Object *obj, Error **errp)
+{
+    return jog_ring(&XZ_MCU(obj)->jg);
+}
+
+static bool xz_jog_get_dark(Object *obj, Error **errp)
+{
+    return XZ_MCU(obj)->jg.standby;
+}
+
 /* the level of the power controller's line into the panel (ERP_PNL_WRITE), for a test */
 static bool xz_pnl_get_write(Object *obj, Error **errp)
 {
@@ -629,7 +704,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     s->power_controller = s->firmware && !strcmp(s->firmware, "power");
     s->panel = s->firmware && !strcmp(s->firmware, "panel");
     s->mixer = s->firmware && !strcmp(s->firmware, "mixer");
-    if (s->firmware && !s->power_controller && !s->panel && !s->mixer) {
+    s->jog = s->firmware && !strcmp(s->firmware, "jog");
+    if (s->firmware && !s->power_controller && !s->panel && !s->mixer && !s->jog) {
         error_setg(errp, "xz-mcu: no firmware model named %s", s->firmware);
         return;
     }
@@ -645,6 +721,20 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->mxr.accepted, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->mxr.refused, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "bodies", &s->mxr.bodies, OBJ_PROP_FLAG_READ);
+    }
+    if (s->jog) {
+        if (s->reply_len || s->has_cs) {
+            error_setg(errp, "xz-mcu: a jog is a gated device with no chip select");
+            return;
+        }
+        jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * JOG_MS);
+        s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
+        object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->jg.accepted, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->jg.refused, OBJ_PROP_FLAG_READ);
+        object_property_add(OBJECT(dev), "lights", "uint8", xz_jog_get_u8, NULL, NULL, NULL);
+        object_property_add(OBJECT(dev), "backlight", "uint8", xz_jog_get_u8, NULL, NULL, NULL);
+        object_property_add_bool(OBJECT(dev), "ring", xz_jog_get_ring, NULL);
+        object_property_add_bool(OBJECT(dev), "display-dark", xz_jog_get_dark, NULL);
     }
     if (s->panel) {
         if (s->reply_len != PNL_FRAME) {

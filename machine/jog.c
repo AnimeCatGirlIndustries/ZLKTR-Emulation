@@ -1,0 +1,136 @@
+/*
+ * A jog microcontroller on its link: jog.h says what it does and from where.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "jog.h"
+#include "mcu_check.h"
+
+static void jog_stamp(uint8_t reply[JOG_REPLY])
+{
+    uint16_t crc = mcu_check_crc(reply, JOG_REPLY_CHECKED);
+
+    reply[20] = crc >> 8;
+    reply[21] = crc & 0xff;
+    reply[22] = reply[23] = 0;
+}
+
+void jog_reset(Jog *j, int64_t now, int64_t start_ns)
+{
+    memset(j, 0, sizeof(*j));
+    j->running_at = now + (start_ns > 0 ? start_ns : 0);
+    /* the firmware's own defaults until a far end stands its inputs: the calibration pair 4
+     * and 4 (what it reports for a pair out of range), the version 04 08 */
+    j->inputs[2] = 0x44;
+    j->inputs[16] = 0x04;
+    j->inputs[17] = 0x08;
+    /* the buffer filled at its start: the version low byte first */
+    j->armed[2] = 0x44;
+    j->armed[16] = 0x08;
+    j->armed[17] = 0x04;
+    jog_stamp(j->armed);
+}
+
+bool jog_ready(const Jog *j, int64_t now)
+{
+    return now >= j->running_at && now >= j->busy_until;
+}
+
+int64_t jog_next(const Jog *j, int64_t now)
+{
+    if (now < j->running_at) {
+        return j->running_at;
+    }
+    if (now < j->busy_until) {
+        return j->busy_until;
+    }
+    return INT64_MAX;
+}
+
+static void jog_build(Jog *j, const uint8_t frame[JOG_FRAME])
+{
+    uint8_t *r = j->built;
+
+    if (j->queued) {
+        memcpy(j->inputs, j->queue[j->queue_head], JOG_REPLY_CHECKED);
+        j->queue_head = (j->queue_head + 1) % JOG_QUEUE;
+        j->queued--;
+    }
+    memset(r, 0, JOG_REPLY);
+    memcpy(r, j->inputs, JOG_REPLY_CHECKED);
+    r[0] = (frame[0] & (0x80 | 0x40 | 0x04 | 0x01)) | (j->test ? 0x10 : 0);
+    r[1] = (r[1] & ~7) | (j->test ? j->test_number : 0);
+    jog_stamp(r);
+    j->have_built = true;
+}
+
+void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
+{
+    bool rose6;
+
+    if (mcu_check_crc(frame, JOG_CHECKED) != (uint16_t)(frame[JOG_CHECKED] << 8 | frame[JOG_CHECKED + 1])) {
+        j->refused++;
+        j->busy_until = now + JOG_REARM_NS;
+        return;
+    }
+    j->accepted++;
+    rose6 = (frame[0] & 0x40) && !(j->have_last && (j->header[0] & 0x40));
+    if ((frame[0] & 0x10) && !j->test) {
+        j->test = true;
+        j->test_number = frame[1] & 7;
+    }
+    if (frame[0] & 0x80) {
+        j->standby = true;
+    }
+    memcpy(j->header, frame, sizeof(j->header));
+    j->have_last = true;
+    /* armed again with the reply it had before this frame: the one built from the last */
+    if (j->have_built) {
+        memcpy(j->armed, j->built, JOG_REPLY);
+    }
+    jog_build(j, frame);
+    j->busy_until = now + (rose6 ? JOG_REARM_NS : JOG_BUSY_NS);
+}
+
+void jog_reply(Jog *j, uint8_t reply[JOG_FRAME])
+{
+    memset(reply, 0, JOG_FRAME);
+    memcpy(reply, j->armed, JOG_REPLY);
+    j->replies++;
+}
+
+void jog_set_inputs(Jog *j, const uint8_t inputs[JOG_REPLY_CHECKED])
+{
+    if (j->queued == JOG_QUEUE) {
+        memcpy(j->queue[(j->queue_head + JOG_QUEUE - 1) % JOG_QUEUE], inputs, JOG_REPLY_CHECKED);
+        return;
+    }
+    memcpy(j->queue[(j->queue_head + j->queued) % JOG_QUEUE], inputs, JOG_REPLY_CHECKED);
+    j->queued++;
+}
+
+uint8_t jog_lights(const Jog *j)
+{
+    if (!j->have_last || (j->header[0] & 0x80)) {
+        return 0;
+    }
+    return j->header[6] & 0x0f;
+}
+
+bool jog_ring(const Jog *j)
+{
+    return j->have_last && !(j->header[0] & 0x80) && (j->header[5] & 0x0f) && (j->header[7] & 0x01);
+}
+
+uint8_t jog_backlight(const Jog *j)
+{
+    if (!j->have_last || (j->header[0] & 0x80) || j->standby || !(j->header[7] & 0x80)) {
+        return 0;
+    }
+    if (j->header[0] & 0x04) {
+        return 0x80;
+    }
+    return (j->header[5] >> 4) + 1;
+}
