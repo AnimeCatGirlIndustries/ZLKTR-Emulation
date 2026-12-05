@@ -63,6 +63,8 @@
 typedef struct {
     int64_t running_at;         /* the 6 s from its start */
     int64_t busy_until;
+    int64_t busy_ns;            /* the hold after an accepted frame: JOG_BUSY_NS unless a run
+                                 * chooses another (a departure from the unit, parity.md) */
     uint8_t inputs[JOG_REPLY_CHECKED];
     uint8_t queue[JOG_QUEUE][JOG_REPLY_CHECKED];
     uint32_t queued, queue_head;

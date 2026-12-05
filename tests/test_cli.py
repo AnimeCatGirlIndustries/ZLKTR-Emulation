@@ -237,3 +237,20 @@ def test_direct_without_an_initrd_places_no_ram_root(tmp_path, monkeypatch):
     assert "initrd" not in json.loads((tmp_path / "run" / "machine.json").read_text())["inputs"]
     p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "direct", "--help"], capture_output=True, text=True)
     assert "[--initrd INITRD]" in " ".join(p.stdout.split())
+
+
+def test_link_hold_is_the_firmwares_unless_a_run_chooses_another(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, None)
+    assert not any(part.startswith("xdj-xz-mcu.hold-us=") for part in machine.argv())
+    machine.link_hold_us = 2000
+    a = machine.argv()
+    assert a[a.index("xdj-xz-mcu.hold-us=2000") - 1] == "-global"
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
+    assert json.loads((tmp_path / "run" / "machine.json").read_text())["link_hold_us"] == 2000

@@ -21,6 +21,7 @@ void jog_reset(Jog *j, int64_t now, int64_t start_ns)
 {
     memset(j, 0, sizeof(*j));
     j->running_at = now + (start_ns > 0 ? start_ns : 0);
+    j->busy_ns = JOG_BUSY_NS;
     /* the firmware's own defaults until a far end stands its inputs: the calibration pair 4
      * and 4 (what it reports for a pair out of range), the version 04 08 */
     j->inputs[2] = 0x44;
@@ -91,7 +92,7 @@ void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
         memcpy(j->armed, j->built, JOG_REPLY);
     }
     jog_build(j, frame);
-    j->busy_until = now + (rose6 ? JOG_REARM_NS : JOG_BUSY_NS);
+    j->busy_until = now + (rose6 ? JOG_REARM_NS : j->busy_ns);
 }
 
 void jog_reply(Jog *j, uint8_t reply[JOG_FRAME])

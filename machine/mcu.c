@@ -90,6 +90,7 @@ struct XzMcuState {
     Mxr mxr;
     QEMUTimer *mxr_timer;
     uint32_t arm_ms;                /* the mixer's 7 s left at the machine's start */
+    uint32_t hold_us;               /* the gated links' hold after a frame; 0: the firmware's */
     uint8_t mxr_reply[MXR_FRAME];
     bool jog;
     Jog jg;
@@ -443,11 +444,17 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         s->supply_seen = xz_supply_cycles;
         s->pos = 0;
         jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), JOG_START_NS);
+        if (s->hold_us) {
+            s->jg.busy_ns = (int64_t)s->hold_us * 1000;
+        }
     }
     if (s->mixer && s->supply_seen != xz_supply_cycles) {
         s->supply_seen = xz_supply_cycles;
         s->pos = 0;
         mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), MXR_ARM_NS);
+        if (s->hold_us) {
+            s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
+        }
     }
     if (s->panel && s->supply_seen != xz_supply_cycles) {
         s->supply_seen = xz_supply_cycles;
@@ -697,6 +704,9 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             return;
         }
         mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * MXR_MS);
+        if (s->hold_us) {
+            s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
+        }
         s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
         object_property_add_str(OBJECT(dev), "state", xz_mxr_get_state, NULL);
         object_property_add_bool(OBJECT(dev), "prepared", xz_mxr_get_prepared, NULL);
@@ -710,6 +720,9 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             return;
         }
         jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * JOG_MS);
+        if (s->hold_us) {
+            s->jg.busy_ns = (int64_t)s->hold_us * 1000;
+        }
         s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->jg.accepted, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->jg.refused, OBJ_PROP_FLAG_READ);
@@ -753,6 +766,7 @@ static const Property xz_mcu_properties[] = {
     DEFINE_PROP_UINT32("reply-len", XzMcuState, reply_len, 0),
     DEFINE_PROP_STRING("firmware", XzMcuState, firmware),
     DEFINE_PROP_UINT32("arm-ms", XzMcuState, arm_ms, 0),
+    DEFINE_PROP_UINT32("hold-us", XzMcuState, hold_us, 0),
 };
 
 static void xz_mcu_class_init(ObjectClass *klass, const void *data)

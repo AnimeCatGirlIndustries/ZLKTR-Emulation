@@ -25,6 +25,7 @@ void mxr_reset(Mxr *m, int64_t now, int64_t arm_ns)
     m->armed_at = now + (arm_ns > 0 ? arm_ns : 0);
     m->standby_since = MXR_NEVER;
     m->first_reply = true;
+    m->busy_ns = MXR_BUSY_NS;
     mxr_advance(m, now);
 }
 
@@ -93,7 +94,7 @@ void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now)
     }
     memcpy(m->last, frame, 10);
     m->have_last = true;
-    m->busy_until = now + (rose6 ? MXR_REARM_NS : MXR_BUSY_NS);
+    m->busy_until = now + (rose6 ? MXR_REARM_NS : m->busy_ns);
 
     if (m->state == MXR_TEST || m->state == MXR_STANDBY_DONE) {
         return;

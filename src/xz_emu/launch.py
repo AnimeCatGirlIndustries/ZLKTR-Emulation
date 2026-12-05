@@ -47,6 +47,7 @@ class Launch:
     nand_fault: str | None = None
     # the sound path's far end's rate, in millihertz: the unit's 44,100,400 when not given
     sound_rate: int | None = None
+    link_hold_us: int | None = None
     # two machines on one wire: the socket both name, and whether this one listens on it (the
     # first started) or connects to it. The guest of the one that listens takes 10.0.2.15 from
     # its own router, the other's 10.0.2.16: distinct, on one segment
@@ -126,6 +127,8 @@ class Launch:
             a += ["-global", f"xdj-xz-gpmi.fault={self.nand_fault}"]
         if self.sound_rate is not None:
             a += ["-global", f"xdj-xz-sound.rate-millihertz={self.sound_rate}"]
+        if self.link_hold_us is not None:
+            a += ["-global", f"xdj-xz-mcu.hold-us={self.link_hold_us}"]
         if self.gpu_logs is not None:
             for core in ("gpu2d", "gpu3d"):
                 a += ["-chardev", f"file,id={core},path={self.gpu_logs / (core + '.log')}"]

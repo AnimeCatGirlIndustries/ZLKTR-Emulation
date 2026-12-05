@@ -90,6 +90,8 @@ typedef struct {
     uint8_t queue[MXR_QUEUE][MXR_REPLY_CHECKED];
     uint32_t queued, queue_head;
     int64_t busy_until;         /* the ready line high until then */
+    int64_t busy_ns;            /* the hold after an accepted frame: MXR_BUSY_NS unless a run
+                                 * chooses another (a departure from the unit, parity.md) */
     uint32_t accepted, refused, bodies;
 } Mxr;
 
