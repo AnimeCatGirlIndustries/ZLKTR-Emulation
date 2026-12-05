@@ -36,6 +36,7 @@ run rtl8309 rtl8309
 run mcu_frames mcu_frames
 run erp erp mcu_check
 run pnl pnl mcu_check
+run mxr mxr mcu_check
 run ipu ipu
 run pwm pwm
 run sound sound

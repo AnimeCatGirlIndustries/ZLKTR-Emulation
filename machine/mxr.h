@@ -1,0 +1,112 @@
+/*
+ * The mixer microcontroller (MIXER, an SH7269) as its firmware behaves on its link to the
+ * SoC, with no QEMU in it. Source: xz-linux's xz/docs/mculink/spec/mixer.md (branch
+ * xdj-xz/7.3, 06a087102d2a), from static reads of its firmware and the stock host program
+ * and traced stock starts:
+ *   - 96 bytes both ways, one DMA each; the reply is its first 54 bytes, 54 to 95 zeros. The
+ *     check, CRC-16/X-25 high byte first: sent over 0 to 91 at 92 and 93, reply over 0 to 51
+ *     at 52 and 53;
+ *   - the ready line (low: ready) goes high at the 96th byte and low again when the next
+ *     reply is built: 13 to 81 us on the unit. A frame whose check fails (zeros among them)
+ *     is dropped whole and the line stays high 2 ms; a frame whose byte 0 bit 6 rose is used,
+ *     then the same 2 ms. A shorter transfer leaves the frame open: the next transfer's bytes
+ *     complete it, it fails its check, and the 2 ms put the link back in step;
+ *   - an accepted frame's bytes 0 to 7 are taken; bytes 10 to 91 only when its counter (8 to
+ *     9) differs from the last accepted frame's;
+ *   - its states: waiting for 7,000 ms from its start, armed, then running once an accepted
+ *     frame has byte 0 bit 5 (the start-up flag; kept but not acted on while waiting). Byte
+ *     0 bit 7 (the standby request) in any of those starts standby: "prepared" after 11 ms
+ *     with the bit still set, shown for good in reply byte 0 bit 7 (and bit 0 a reply later);
+ *     "done" after 71 ms more with it still set: the DSP held in reset, no sound. Taking the
+ *     bit away stops the count, which starts again at the next request; nothing is undone.
+ *     Byte 0 bit 4 rising (not in "done") enters test mode: reply byte 0 bit 4 set, bit 3
+ *     clear, byte 1 bits 2 to 0 the frame's. Only a reset leaves "done" or test mode;
+ *   - nothing times out on silence; it is reset by the main supply's return, not by the SoC.
+ * The reply's other fields are the mixer's inputs (keys, switches, the selector, the on-air
+ * flags, versions): the caller stands them (mxr_set_inputs, as the far end's whole replies,
+ * queued one an exchange); bit 6 echoes the last accepted frame's.
+ *
+ * Not modelled: the 24 start-up steps (the model is waiting from its reset), the DSP and its
+ * parameters, the converters, the meters and the idle flag's own logic (byte 0 bit 3 is the
+ * caller's, held clear in test mode and in the first reply after a reset), the attenuators,
+ * the panel link. The QEMU device has no wire time: it holds the line high for the frame's
+ * time on the wire at 2.5 MHz as well as the work (MXR_BUSY_NS), an assumption standing for
+ * what the SPI controller's model does not take.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifndef HW_ARM_XDJ_XZ_MXR_H
+#define HW_ARM_XDJ_XZ_MXR_H
+
+#ifdef XZ_HOST_TEST
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#else
+#include "qemu/osdep.h"
+#endif
+
+#define MXR_FRAME 96
+#define MXR_CHECKED 92
+#define MXR_REPLY 54
+#define MXR_REPLY_CHECKED 52
+#define MXR_MS 1000000LL
+#define MXR_ARM_NS (7000 * MXR_MS)
+#define MXR_PREPARED_NS (11 * MXR_MS)
+#define MXR_DONE_NS (71 * MXR_MS)
+#define MXR_REARM_NS (2 * MXR_MS)
+#define MXR_BUSY_NS 357000LL        /* 96 bytes at 2.5 MHz, 307 us, and 50 us of work */
+#define MXR_QUEUE 64
+#define MXR_NEVER INT64_MAX
+
+typedef enum {
+    MXR_WAITING,
+    MXR_ARMED,
+    MXR_RUNNING,
+    MXR_STANDBY_ASKED,
+    MXR_STANDBY_PREPARED,
+    MXR_STANDBY_DONE,
+    MXR_TEST,
+} MxrState;
+
+extern const char *const mxr_state_name[];
+
+typedef struct {
+    MxrState state;
+    int64_t armed_at;           /* the 7,000 ms from its start */
+    int64_t standby_since;      /* the request's continuous run, or MXR_NEVER */
+    bool prepared;              /* reply byte 0 bit 7, for good */
+    uint32_t replies_since_prepared;
+    bool start_flag;            /* byte 0 bit 5 seen while waiting */
+    bool have_last;
+    uint8_t last[MXR_FRAME];    /* the last accepted frame */
+    uint16_t counter;
+    bool first_reply;           /* the first reply after a reset: idle flag clear */
+    uint8_t test_number;
+    uint8_t inputs[MXR_REPLY_CHECKED];
+    uint8_t queue[MXR_QUEUE][MXR_REPLY_CHECKED];
+    uint32_t queued, queue_head;
+    int64_t busy_until;         /* the ready line high until then */
+    uint32_t accepted, refused, bodies;
+} Mxr;
+
+/* The main supply coming: waiting, with `arm_ns` of its 7,000 ms left (0: armed already). */
+void mxr_reset(Mxr *m, int64_t now, int64_t arm_ns);
+/* A whole 96-byte transfer ended at `now`. */
+void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now);
+/* The timers brought to `now`. */
+void mxr_advance(Mxr *m, int64_t now);
+/* When a timer next does something, or MXR_NEVER. */
+int64_t mxr_next(const Mxr *m);
+/* Whether the line is low (ready) at `now`. */
+bool mxr_ready(const Mxr *m, int64_t now);
+/* The far end's inputs, a whole reply's first 52 bytes, used from the next exchange on;
+ * several queue, one an exchange, the last standing. */
+void mxr_set_inputs(Mxr *m, const uint8_t inputs[MXR_REPLY_CHECKED]);
+/* The reply for the exchange that starts now (consumes one queued input). */
+void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME]);
+
+#endif

@@ -1,0 +1,161 @@
+/*
+ * Host tests of the mixer microcontroller on its link (machine/mxr.c), row by row of mxr.h:
+ * the check and the 2 ms re-arm, the counter, the 7 s and the start-up flag, the standby
+ * request's "prepared" at 11 ms and "done" 71 ms later, the request taken away, test mode,
+ * the inputs and the reply.
+ *
+ * Copyright (c) the xzii authors
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <string.h>
+#include "mxr.h"
+#include "mcu_check.h"
+#include "check.h"
+
+#define MS MXR_MS
+static Mxr m;
+static uint8_t f[MXR_FRAME];
+static uint8_t r[MXR_FRAME];
+
+static void send(uint8_t flags, uint16_t counter, bool good, int64_t now)
+{
+    uint16_t crc;
+
+    memset(f, 0, sizeof(f));
+    f[0] = flags;
+    f[1] = 0x05;
+    f[8] = counter >> 8, f[9] = counter & 0xff;
+    f[20] = 0x77;
+    crc = mcu_check_crc(f, MXR_CHECKED);
+    f[92] = crc >> 8, f[93] = (crc & 0xff) ^ (good ? 0 : 1);
+    mxr_frame(&m, f, now);
+}
+
+/* A bad frame: dropped, the line high 2 ms; a good one: the line high for the busy time */
+static void the_check_and_the_line(void)
+{
+    mxr_reset(&m, 0, 0);
+    CHECK(m.state == MXR_ARMED && mxr_ready(&m, 0));
+    send(0, 1, false, 10 * MS);
+    CHECK(m.refused == 1 && !m.have_last && !mxr_ready(&m, 12 * MS - 1) && mxr_ready(&m, 12 * MS));
+    send(0, 1, true, 20 * MS);
+    CHECK(m.accepted == 1 && !mxr_ready(&m, 20 * MS + MXR_BUSY_NS - 1) && mxr_ready(&m, 20 * MS + MXR_BUSY_NS));
+    /* bit 6 rising: used, then 2 ms */
+    send(0x40, 2, true, 30 * MS);
+    CHECK(!mxr_ready(&m, 31 * MS) && mxr_ready(&m, 32 * MS));
+    mxr_reply(&m, r);
+    CHECK((r[0] & 0x40) && mcu_check_frame(r, 56));
+}
+
+/* Bytes 10 to 91 only when the counter moves */
+static void the_counter(void)
+{
+    mxr_reset(&m, 0, 0);
+    send(0, 7, true, 1 * MS);
+    CHECK(m.bodies == 1 && m.last[20] == 0x77);
+    send(0, 7, true, 2 * MS);
+    CHECK(m.bodies == 1);
+    send(0, 8, true, 3 * MS);
+    CHECK(m.bodies == 2);
+}
+
+/* 7 s from its start before it is armed; the start-up flag seen while waiting is kept */
+static void the_7_s_and_the_start_flag(void)
+{
+    mxr_reset(&m, 0, MXR_ARM_NS);
+    send(0x20, 1, true, 1000 * MS);
+    CHECK(m.state == MXR_WAITING && m.start_flag && mxr_next(&m) == MXR_ARM_NS);
+    mxr_advance(&m, MXR_ARM_NS);
+    CHECK(m.state == MXR_RUNNING);
+    mxr_reset(&m, 0, MXR_ARM_NS);
+    mxr_advance(&m, MXR_ARM_NS);
+    CHECK(m.state == MXR_ARMED);
+    send(0x20, 1, true, MXR_ARM_NS + 1);
+    CHECK(m.state == MXR_RUNNING);
+    /* clearing it does nothing */
+    send(0, 2, true, MXR_ARM_NS + 2);
+    CHECK(m.state == MXR_RUNNING);
+}
+
+/* The standby request: prepared after 11 ms with it set, done 71 ms later */
+static void standby(void)
+{
+    mxr_reset(&m, 0, 0);
+    send(0x20, 1, true, 1 * MS);
+    send(0xa0, 2, true, 100 * MS);
+    CHECK(m.state == MXR_STANDBY_ASKED && !m.prepared && mxr_next(&m) == 111 * MS);
+    send(0xa0, 3, true, 105 * MS);
+    mxr_advance(&m, 111 * MS);
+    CHECK(m.state == MXR_STANDBY_PREPARED && m.prepared);
+    mxr_reply(&m, r);
+    CHECK((r[0] & 0x80) && !(r[0] & 0x01) && mcu_check_frame(r, 56));
+    mxr_reply(&m, r);
+    CHECK((r[0] & 0x80) && (r[0] & 0x01));
+    mxr_advance(&m, 182 * MS);
+    CHECK(m.state == MXR_STANDBY_DONE);
+    /* done: frames still answered, nothing changes */
+    send(0x20, 4, true, 300 * MS);
+    CHECK(m.state == MXR_STANDBY_DONE && m.accepted == 4);
+}
+
+/* The request taken away before prepared: the count stops and starts again at the next */
+static void standby_taken_away(void)
+{
+    mxr_reset(&m, 0, 0);
+    send(0x80, 1, true, 10 * MS);
+    send(0x00, 2, true, 15 * MS);
+    mxr_advance(&m, 50 * MS);
+    CHECK(m.state == MXR_STANDBY_ASKED && !m.prepared);
+    send(0x80, 3, true, 60 * MS);
+    mxr_advance(&m, 70 * MS);
+    CHECK(!m.prepared);
+    mxr_advance(&m, 71 * MS);
+    CHECK(m.prepared);
+}
+
+/* Bit 4 rising: test mode, left only by a reset */
+static void test_mode(void)
+{
+    uint8_t in[MXR_REPLY_CHECKED] = { 0 };
+
+    mxr_reset(&m, 0, 0);
+    in[0] = 0x08;
+    mxr_set_inputs(&m, in);
+    send(0x10, 1, true, 1 * MS);
+    CHECK(m.state == MXR_TEST && m.test_number == 5);
+    mxr_reply(&m, r);
+    CHECK((r[0] & 0x10) && !(r[0] & 0x08) && (r[1] & 7) == 5);
+    send(0x80, 2, true, 2 * MS);
+    CHECK(m.state == MXR_TEST);
+}
+
+/* The inputs: queued one an exchange, the last standing; the first reply's idle flag clear */
+static void inputs_and_reply(void)
+{
+    uint8_t a[MXR_REPLY_CHECKED] = { 0 }, b[MXR_REPLY_CHECKED] = { 0 };
+
+    mxr_reset(&m, 0, 0);
+    a[0] = 0x08, a[17] = 0x10, a[48] = 0x01, a[49] = 0x16;
+    b[0] = 0x08, b[17] = 0x00, b[48] = 0x01, b[49] = 0x16;
+    mxr_set_inputs(&m, a);
+    mxr_set_inputs(&m, b);
+    mxr_reply(&m, r);
+    CHECK(r[17] == 0x10 && r[0] == 0x00 && r[48] == 1 && r[49] == 0x16 && mcu_check_frame(r, 56));
+    mxr_reply(&m, r);
+    CHECK(r[17] == 0x00 && r[0] == 0x08);
+    mxr_reply(&m, r);
+    CHECK(r[17] == 0x00 && r[54] == 0 && r[95] == 0);
+}
+
+int main(void)
+{
+    RUN(the_check_and_the_line);
+    RUN(the_counter);
+    RUN(the_7_s_and_the_start_flag);
+    RUN(standby);
+    RUN(standby_taken_away);
+    RUN(test_mode);
+    RUN(inputs_and_reply);
+    return check_report("mxr");
+}

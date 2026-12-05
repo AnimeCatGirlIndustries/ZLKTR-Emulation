@@ -18,6 +18,7 @@
 #include "mcu_check.h"
 #include "erp.h"
 #include "pnl.h"
+#include "mxr.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qapi/visitor.h"
@@ -98,6 +99,11 @@ struct XzMcuState {
     bool power_controller;
     bool panel;
     Pnl pnl;
+    bool mixer;
+    Mxr mxr;
+    QEMUTimer *mxr_timer;
+    uint32_t arm_ms;                /* the mixer's 7 s left at the machine's start */
+    uint8_t mxr_reply[MXR_FRAME];
     uint32_t supply_seen;           /* the supply's cycles as of this device's last reset */
     Erp erp;
     QEMUTimer *erp_timer;
@@ -116,7 +122,31 @@ static void xz_mcu_update_ready(XzMcuState *s)
 {
     bool queued = !fifo8_is_empty(&s->miso);
 
+    if (s->mixer) {
+        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+        int64_t next = mxr_next(&s->mxr);
+
+        /* low: ready */
+        qemu_set_irq(s->ready, !mxr_ready(&s->mxr, now));
+        if (!mxr_ready(&s->mxr, now) && s->mxr.busy_until < next) {
+            next = s->mxr.busy_until;
+        }
+        if (next == MXR_NEVER) {
+            timer_del(s->mxr_timer);
+        } else {
+            timer_mod(s->mxr_timer, next);
+        }
+        return;
+    }
     qemu_set_irq(s->ready, queued == s->active_high);
+}
+
+static void xz_mxr_timer(void *opaque)
+{
+    XzMcuState *s = opaque;
+
+    mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    xz_mcu_update_ready(s);
 }
 
 /* Hand the peer what it will take now; what it will not take waits for it to read. */
@@ -257,6 +287,25 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         s->pos++;
         return miso;
     }
+    if (s->mixer) {
+        /* framed by its DMA's count: 96 bytes, whatever the transfers' lengths */
+        if (s->pos == 0) {
+            mxr_reply(&s->mxr, s->mxr_reply);
+        }
+        miso = s->mxr_reply[s->pos];
+        s->in[s->pos++] = val;
+        if (s->pos == MXR_FRAME) {
+            s->pos = 0;
+            s->periods++;
+            mxr_frame(&s->mxr, s->in, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_mcu_update_ready(s);
+        }
+        s->out[s->out_len++] = val;
+        if (s->out_len >= 4 && (s->out_len % 4) == 0) {
+            xz_mcu_flush(s);
+        }
+        return miso;
+    }
     if (!fifo8_is_empty(&s->miso)) {
         miso = fifo8_pop(&s->miso);
         if (fifo8_is_empty(&s->miso)) {
@@ -297,6 +346,9 @@ static int xz_mcu_can_receive(void *opaque)
     if (s->reply_len) {
         return s->reply_len - s->next_len;
     }
+    if (s->mixer) {
+        return MXR_FRAME - s->next_len;
+    }
     return fifo8_num_free(&s->miso);
 }
 
@@ -321,6 +373,17 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
         }
         return;
     }
+    if (s->mixer) {
+        /* a far end's whole reply, 96 bytes as the transfer is: its first 52 bytes are the
+         * mixer's inputs, queued one an exchange */
+        memcpy(s->next + s->next_len, buf, size);
+        s->next_len += size;
+        if (s->next_len == MXR_FRAME) {
+            s->next_len = 0;
+            mxr_set_inputs(&s->mxr, s->next);
+        }
+        return;
+    }
     fifo8_push_all(&s->miso, buf, size);
     xz_mcu_update_ready(s);
 }
@@ -341,6 +404,11 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         s->restarting = false;
         s->supply_seen = xz_supply_cycles;
         xz_erp_update(s);
+    }
+    if (s->mixer && s->supply_seen != xz_supply_cycles) {
+        s->supply_seen = xz_supply_cycles;
+        s->pos = 0;
+        mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), MXR_ARM_NS);
     }
     if (s->panel && s->supply_seen != xz_supply_cycles) {
         s->supply_seen = xz_supply_cycles;
@@ -517,6 +585,22 @@ static void xz_erp_properties(XzMcuState *s)
     }
 }
 
+static char *xz_mxr_get_state(Object *obj, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+
+    mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    return g_strdup(mxr_state_name[s->mxr.state]);
+}
+
+static bool xz_mxr_get_prepared(Object *obj, Error **errp)
+{
+    XzMcuState *s = XZ_MCU(obj);
+
+    mxr_advance(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+    return s->mxr.prepared;
+}
+
 /* the level of the power controller's line into the panel (ERP_PNL_WRITE), for a test */
 static bool xz_pnl_get_write(Object *obj, Error **errp)
 {
@@ -544,9 +628,23 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     object_property_add_uint32_ptr(OBJECT(dev), "last-frames", &s->last_frames, OBJ_PROP_FLAG_READ);
     s->power_controller = s->firmware && !strcmp(s->firmware, "power");
     s->panel = s->firmware && !strcmp(s->firmware, "panel");
-    if (s->firmware && !s->power_controller && !s->panel) {
+    s->mixer = s->firmware && !strcmp(s->firmware, "mixer");
+    if (s->firmware && !s->power_controller && !s->panel && !s->mixer) {
         error_setg(errp, "xz-mcu: no firmware model named %s", s->firmware);
         return;
+    }
+    if (s->mixer) {
+        if (s->reply_len || s->has_cs) {
+            error_setg(errp, "xz-mcu: the mixer is a gated device with no chip select");
+            return;
+        }
+        mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), (int64_t)s->arm_ms * MXR_MS);
+        s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
+        object_property_add_str(OBJECT(dev), "state", xz_mxr_get_state, NULL);
+        object_property_add_bool(OBJECT(dev), "prepared", xz_mxr_get_prepared, NULL);
+        object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->mxr.accepted, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->mxr.refused, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "bodies", &s->mxr.bodies, OBJ_PROP_FLAG_READ);
     }
     if (s->panel) {
         if (s->reply_len != PNL_FRAME) {
@@ -582,6 +680,7 @@ static const Property xz_mcu_properties[] = {
     DEFINE_PROP_BOOL("active-high", XzMcuState, active_high, false),
     DEFINE_PROP_UINT32("reply-len", XzMcuState, reply_len, 0),
     DEFINE_PROP_STRING("firmware", XzMcuState, firmware),
+    DEFINE_PROP_UINT32("arm-ms", XzMcuState, arm_ms, 0),
 };
 
 static void xz_mcu_class_init(ObjectClass *klass, const void *data)
