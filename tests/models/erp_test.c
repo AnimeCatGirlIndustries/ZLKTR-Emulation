@@ -149,11 +149,17 @@ static void the_switch_off_for_100_s(void)
     CHECK(e.supply && !e.line_high && e.state == ERP_POWERING_OFF);
     erp_advance(&e, 310 * S + ERP_OFF_NS);
     CHECK(!e.supply && e.state == ERP_STANDBY && !e.restart);
-    /* off before any frame was accepted: the run ends at once */
+    /* off before any whole transfer: the run ends at once; a refused frame counts as one,
+     * a short transfer does not */
+    erp_init(&e, 0, 0);
+    frame(0, 0, true);
+    erp_frame(&e, f, 40, 1 * S);
+    erp_set_switch(&e, false, 2 * S);
+    CHECK(e.state == ERP_POWERING_OFF);
     erp_init(&e, 0, 0);
     send(0, 0, false, 1 * S);
     erp_set_switch(&e, false, 2 * S);
-    CHECK(e.state == ERP_POWERING_OFF);
+    CHECK(e.state == ERP_RUNNING_MUTED && e.switch_off_at == 2 * S + ERP_SWITCH_OFF_NS);
     /* back on during the 100 s: the run ends, to start again */
     erp_init(&e, 0, 0);
     send(0, 0, true, 1 * S);

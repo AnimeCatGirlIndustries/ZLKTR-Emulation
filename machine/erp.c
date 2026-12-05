@@ -65,6 +65,7 @@ static void erp_supply_off(Erp *e, int64_t now)
     e->state = ERP_STANDBY;
     e->switch_off_at = ERP_NEVER;
     e->latch = 0;
+    e->seen = false;
 }
 
 /* The run ends: the line low `mute_ns` on, the supply off T_down after that. */
@@ -146,6 +147,10 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
         e->deaf = false;
         return;
     }
+    if (n >= ERP_FRAME) {
+        /* a whole transfer, whatever its check: what the switch's rule counts */
+        e->seen = true;
+    }
     if (n < ERP_CHECKED + 2 ||
         mcu_check_crc(frame, ERP_CHECKED) != (uint16_t)(frame[ERP_CHECKED] << 8 | frame[ERP_CHECKED + 1])) {
         e->count[ERP_COUNT_REFUSED]++;
@@ -161,7 +166,6 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
     if (e->state == ERP_POWERING_OFF) {
         return;
     }
-    e->seen = true;
     if (e->state == ERP_RUNNING_MUTED) {
         e->asked = frame[ERP_UNMUTE_AT] & 1;
     }

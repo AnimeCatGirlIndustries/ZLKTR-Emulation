@@ -29,7 +29,8 @@
  *     taken (its receiver is off until the first chip select); the 10 s timer starts 0.44 s
  *     after the release, so the earliest release is about 12.44 s after it;
  *   - the switch going off while running starts a 100 s timer (T_host) whose end is the end
- *     of the run; with no frame accepted since the start it ends at once. The switch back on
+ *     of the run; with no whole 116-byte transfer completed since the start (whatever its
+ *     check; the first after arming is not taken and does not count) it ends at once. The switch back on
  *     during those 100 s ends the run too, and the controller starts again by itself;
  *   - nothing times out on silence; the SoC's reset is not seen (the controller is on the
  *     standby rail);
@@ -132,7 +133,7 @@ typedef struct {
     int64_t unmute_at;      /* while unmuting */
     int64_t off_at;         /* while powering off */
     int64_t switch_off_at;  /* the switch's 100 s, or ERP_NEVER */
-    bool seen;              /* a frame accepted since the run started */
+    bool seen;              /* a whole transfer since the run started, whatever its check */
     bool deaf;              /* the link just armed: the next frame is not taken */
     int64_t mute_at;        /* while powering off: the line low at or after this */
     bool restart;           /* the run ends in a start again, not standby; or, in standby,
