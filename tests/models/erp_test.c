@@ -165,8 +165,8 @@ static void the_switch_off_for_100_s(void)
     send(0, 0, true, 1 * S);
     erp_set_switch(&e, false, 2 * S);
     erp_set_switch(&e, true, 50 * S);
-    CHECK(e.state == ERP_POWERING_OFF && e.restart);
-    erp_advance(&e, 50 * S + ERP_OFF_NS);
+    CHECK(e.state == ERP_POWERING_OFF && e.restart && erp_next(&e) == 50 * S + ERP_MUTE_NS + ERP_OFF_NS);
+    erp_advance(&e, 50 * S + ERP_MUTE_NS + ERP_OFF_NS);
     CHECK(!e.supply && e.restart);
     erp_power_up(&e, 51 * S);
     CHECK(e.supply && !e.restart && e.state == ERP_RUNNING_MUTED);

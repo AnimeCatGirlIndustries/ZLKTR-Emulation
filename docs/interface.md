@@ -43,7 +43,7 @@ under a short path. A start writes:
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |
-| `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there, and bytes written there go out on MISO |
+| `power`, `panel`, `mixer`, `jog-l`, `jog-r` | a socket per microcontroller: what the SoC clocks out arrives there; a whole reply written there stands the microcontroller's inputs (power: 36 bytes; mixer: 96; jogs: 148; the panel takes none), as "The microcontrollers" says |
 | `sound` | a socket for the sound path's far end, the mixer DSP's two links: once `capture` of `/machine/sound` is set, records of 20 bytes of what the links saw ([spec](spec/README.md), the sound path) |
 | `gpu2d.log`, `gpu3d.log` | with `--gpu-logs`: the graphics cores' operations |
 | `void.log` | with `boot`: every address the ROM touched that no model answers |
@@ -98,6 +98,29 @@ to 23), passed to the reply as they are. These two set the switch on and off:
 The reply the SoC gets is the controller's: those inputs, `01 00` at bytes 28 and 29, its check. What the SoC sends still reaches the peer, each select period's bytes when
 they differ from the period before.
 
+## The microcontrollers
+
+Each of the five behaves as its firmware does on its link, to xz-linux's
+`xz/docs/mculink/spec/` (power-controller.md, panel.md, mixer.md, jog.md): it answers by
+itself, builds its own reply and drives its own ready line, and is reset only when the main
+supply comes back, never by the SoC's reset. A far end on its socket stands what the
+microcontroller reads from the outside (keys, knobs, the wheel, versions) by writing whole
+replies; the microcontroller's own bits go over them.
+
+| Device | Reply | A far end's whole reply |
+|---|---|---|
+| power | the inputs, `01 00` at 28 and 29, its check | stands every input until the next |
+| panel | the echo of the last accepted frame's twelve bytes, one transfer late, `01 00`, the write line's bit (`write`), its check | not used: no control is on this link |
+| mixer | the inputs with byte 0 bit 7 (standby prepared, 11 ms into a standby request, for good), bit 6 (the frame's), bit 4 and byte 1 (test mode); the first reply's idle bit clear | one an exchange, queued, the last standing; its first 52 bytes |
+| jog-l, jog-r | built from each accepted frame and sent two transfers later: the inputs with byte 0 bits 7, 6, 2, 0 the frame's, bit 4 and byte 1 test mode; the version reversed in the first replies; nothing for 6 s after the supply comes | one a frame, queued, the last standing; its first 20 bytes |
+
+The mixer and the jogs have no chip select: a frame is their DMA's count of bytes (96, 148),
+so a short transfer leaves a frame open until the next completes it, wrongly. Their ready
+lines are low (ready) but for the processing after each frame, held for the frame's time on
+the wire at 2.5 MHz since QEMU's SPI moves bytes at once, and for 2 ms after a frame that fails
+its check. At a machine's start the mixer's 7 s and the jogs' 6 s are already over, as on a
+deck (`arm-ms` sets what is left).
+
 ## Over the monitor
 
 The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
@@ -117,6 +140,9 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the panel's enable line, GPIO5_IO19: bit 19 of GPIO5's data register, read | `human-monitor-command` with `xp /1wx 0x020ac000` |
 | the sound path's far end: `clock-1`, `clock-2` (true while a link's clock runs; false holds it), `capture`, `record-ramp`, read and set; `frames` (the far end's one clock) and its counters, read | `qom-get`, `qom-set` on `/machine/sound` |
 | the power controller took the supply (an accepted power-off frame, 310 ms on; or the switch off for 100 s): the machine stops, as a unit in standby, until reset and continued; nothing else on the machine raises a shutdown | `query-status` gives `status` `shutdown`; the event `SHUTDOWN` with `guest` true and `reason` `guest-shutdown` |
+| the panel: `accepted`, `refused`, read; `write` (the power controller's line into it), read and set | `qom-get`, `qom-set` on `/machine/mcu-panel` |
+| the mixer: `state` (`waiting`, `armed`, `running`, `standby-asked`, `standby-prepared`, `standby-done`, `test`), `prepared`, `accepted`, `refused`, `bodies` (frames whose counter moved), read | `qom-get` on `/machine/mcu-mixer` |
+| each jog: `lights` (bit 0 PLAY, 1 CUE, 2 LOOP IN, 3 LOOP OUT), `ring`, `backlight` (0 off, 1 to 16, 0x80 the screen saver's level), `display-dark` (since a standby request), `accepted`, `refused`, read | `qom-get` on `/machine/mcu-jog-l`, `/machine/mcu-jog-r` |
 | the power controller: `mute-line` (true: high, the outputs on), `supply`, `fault`, `lights-dark` (the last accepted frame's light blocks, bytes 0 to 103, all zero), `standby-light` (the last accepted frame's byte 104 bit 0; in standby, lit while the switch is on), `mode` (the last accepted frame's byte 108), `state` (`running-muted`, `unmuting`, `running`, `powering-off`, `standby`; set to `running-muted`, `running` or `standby` to place it, as at a machine started `--halted`), `mute-changes` (the line's latest 64 changes, `NS:1` or `NS:0` in the machine's time, oldest first), `last-frame` (the last accepted frame in hex), the counts `accepted`, `refused`, `releases`, `closings`, `updates` (frames asking for its firmware update: a fault), `blocked`, `last-frames` (accepted power-off frames), read; `switch`, `key`, `hold-ms` (the 10 s timer's milliseconds left), read and set | `qom-get`, `qom-set` on `/machine/mcu-power` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it), read | `qom-get` on `/machine` |
 | the wire to the other machine (with `--wire`): `cut`, read and set (true: no frame crosses either way; each machine's own network and SSH go on); `sent`, `received`, `dropped`, `refused`, read | `qom-get`, `qom-set` on `/objects/wire` |

@@ -51,9 +51,8 @@
  * Each panel bus: the ECSPI (1-based, as the SoC names them), the GPIO its ready or
  * request line reaches (bank 1-based, line), the GPIO chip select if it has one, and the
  * id of the chardev that is its far end (-chardev ...,id=mcu-power and so on; a bus
- * with no such chardev answers zeros and never raises its line). The power and panel
- * microcontrollers are polled: they answer every transfer with a reply the far end sets
- * (mcu.c).
+ * with no such chardev still answers, as its firmware model does) and the firmware model each
+ * has (mcu.c).
  */
 static const struct {
     const char *name;
@@ -61,15 +60,14 @@ static const struct {
     int ready_bank, ready_line;
     int cs_bank, cs_line;       /* 0: none */
     int cs_index;               /* the device tree's reg; QEMU wants it unique per bus */
-    bool active_high;           /* a request line (ERP, PNL), not a ready line */
     int reply_len;              /* a polled microcontroller's reply; 0: a pipe with a ready line */
     const char *firmware;       /* whose firmware's behaviour the device has (mcu.c); NULL: none */
 } xz_buses[] = {
-    { "power", 4, 1, 16, 3, 20, 0, true, 36, "power" },
-    { "panel", 4, 5, 16, 5, 21, 1, true, 20, "panel" },
-    { "mixer", 5, 1, 12, 0, 0, 0, false, 0, "mixer" },
-    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, "jog" },
-    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, "jog" },
+    { "power", 4, 1, 16, 3, 20, 0, 36, "power" },
+    { "panel", 4, 5, 16, 5, 21, 1, 20, "panel" },
+    { "mixer", 5, 1, 12, 0, 0, 0, 0, "mixer" },
+    { "jog-l", 3, 4, 24, 0, 0, 0, 0, "jog" },
+    { "jog-r", 2, 3, 24, 0, 0, 0, 0, "jog" },
 };
 
 /* virtio-mmio, in a reserved part of the SoC's map, on interrupts of blocks QEMU's SoC
@@ -355,7 +353,6 @@ static void xz_init(MachineState *machine)
         }
         qdev_prop_set_bit(dev, "has-cs", xz_buses[i].cs_bank != 0);
         qdev_prop_set_uint8(dev, "cs", xz_buses[i].cs_index);
-        qdev_prop_set_bit(dev, "active-high", xz_buses[i].active_high);
         qdev_prop_set_uint32(dev, "reply-len", xz_buses[i].reply_len);
         if (xz_buses[i].firmware) {
             qdev_prop_set_string(dev, "firmware", xz_buses[i].firmware);

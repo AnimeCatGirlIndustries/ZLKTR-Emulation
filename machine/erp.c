@@ -212,9 +212,10 @@ void erp_set_switch(Erp *e, bool on, int64_t now)
             erp_end(e, now, 0);
         }
     } else if (e->switch_off_at != ERP_NEVER) {
-        /* back on during the 100 s: the run ends and starts again */
+        /* back on during the 100 s: the controller gives itself the power-down command, and
+         * starts again once the supply has gone */
         e->restart = true;
-        erp_end(e, now, 0);
+        erp_end(e, now, ERP_MUTE_NS);
     }
 }
 

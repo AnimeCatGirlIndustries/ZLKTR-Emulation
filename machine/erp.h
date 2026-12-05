@@ -30,7 +30,12 @@
  *     after the release, so the earliest release is about 12.44 s after it;
  *   - the switch going off while running starts a 100 s timer (T_host) whose end is the end
  *     of the run; with no whole 116-byte transfer completed since the start (whatever its
- *     check; the first after arming is not taken and does not count) it ends at once. The switch back on
+ *     check; the first after arming is not taken and does not count) it ends at once. The
+ *     switch back on within the 100 s: the controller gives itself the power-down command
+ *     (the line low 8 ms after the switch, the supply off 310 ms after that), brings the
+ *     supply back about 1 s later and releases the SoC's reset about 1.35 s after the supply
+ *     went (the firmware harness: +317.5, +1327 and +1668 ms from the switch); a wake in
+ *     standby releases it about 0.35 s after the key or the switch. The switch back on
  *     during those 100 s ends the run too, and the controller starts again by itself;
  *   - nothing times out on silence; the SoC's reset is not seen (the controller is on the
  *     standby rail);
@@ -91,6 +96,9 @@
 #define ERP_UNMUTE_NS (2000 * ERP_MS)       /* from the request to the line high */
 #define ERP_MUTE_NS (8 * ERP_MS)            /* from an accepted power-down to the line low */
 #define ERP_OFF_NS (310 * ERP_MS)           /* from the line low to the supply off */
+#define ERP_DOWN_MS 1350                    /* from the supply off to the SoC's reset released,
+                                             * when it starts again by itself */
+#define ERP_WAKE_MS 350                     /* from a wake in standby to the reset released */
 #define ERP_SWITCH_OFF_NS (100000 * ERP_MS) /* the switch off with no 0x53 */
 #define ERP_LOG 64                          /* mute line changes kept */
 #define ERP_NEVER INT64_MAX

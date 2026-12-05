@@ -27,42 +27,31 @@
 #include "system/cpus.h"
 #include "xdj-xz.h"
 
-/* ---- a panel microcontroller: an SPI peripheral that is a byte pipe to a chardev ------
+/* ---- a panel microcontroller on its SPI bus, as its firmware behaves on the link ----
  *
- * The SoC is master and clocks bytes; the model knows nothing about frames. Bytes the
- * chardev's peer writes are queued and go out on MISO one per clocked byte (0x00 when the
- * queue is empty); every MOSI byte is written to the chardev. The "ready" output is asserted
- * while bytes are queued: low for the ready lines of the mixer and jog display buses, high
- * ("active-high") for the request lines of the power and panel microcontrollers, as the
- * schematic's pulls have them idle. The peer (the caller, at the socket's far end) owns framing,
- * CRC and timing, the way the microcontroller's firmware does.
+ * Each of the five has a firmware model (property "firmware"), a core with no QEMU in it,
+ * to xz-linux's xz/docs/mculink/spec/: "power" (erp.c), "panel" (pnl.c), "mixer" (mxr.c),
+ * "jog" (jog.c). This file puts them on the SPI bus, their ready or request lines and the
+ * run directory's socket (the chardev "mcu-NAME").
  *
- * "cs" is an input for the two devices that have a chip select (active low); the other
- * three have none on the board and are always selected.
+ * The power controller and the panel have a chip select ("cs", active low) and are polled
+ * by the SoC every 2 ms: a select period is a frame, answered from its first byte with the
+ * reply the model holds; their request lines never move, as on the unit. The mixer and the
+ * jogs have none: a frame is their DMA's count of bytes (96, 148), and their ready lines
+ * (low: ready) follow the model.
  *
- * A polled microcontroller ("reply-len" set: the power and panel ones, which the SoC asks
- * every 2 ms without looking at a line) is not a pipe: it answers every select period with
- * its present reply from the first byte, as the real one does, and zeros after it. The
- * peer sets the reply by writing reply-len bytes; until it has, the reply is zeros. Of
- * what the SoC sends, the peer is handed each select period's bytes only when they differ
- * from the period before, so a frame repeated 500 times a second is one message. The
- * request line is never raised: neither moves on the unit.
+ * The socket's peer is the outside world: a whole reply it writes stands the inputs of the
+ * power controller (36 bytes, valid check: the switch, keys, analogue words; properties
+ * "switch" and "key" move two of them), the mixer (96 bytes, one an exchange) or a jog (148
+ * bytes, one a frame); the panel takes none, since no control is on its link. Every byte the
+ * SoC sends goes to the peer: for the polled two, each select period's bytes when they differ
+ * from the period before, so a frame repeated 500 times a second is one message.
  *
- * The power controller (firmware "power") is its firmware (erp.c): it builds its own
- * reply, acts on each frame the SoC sends as erp.h says, and drives the audio outputs' mute
- * line and the SoC's supply. Its supply off stops the machine (a shutdown request; QEMU
- * runs with -no-shutdown, so it waits, as a unit in standby, for a reset and a continue);
- * the reset after it is the supply coming back. The switch back on during the switch's 100 s
- * makes the controller start again by itself: a reset of the machine instead of a stop. Any
- * other reset of the machine is the SoC's alone, which the controller does not see.
- *
- * The panel (firmware "panel") answers as its firmware does (pnl.c): its reply echoes the last
- * accepted frame, one transfer late; a peer's reply is not used, since no control is on this
- * link. Its state, like the power controller's, is reset only when the main supply comes back.
- * The controller's inputs are the outside world's: a peer writing a whole reply (36 bytes)
- * that passes the links' check stands all of them (its first 32 bytes: the switch, the keys,
- * the analogue words), and properties "switch" and "key" move those two. The reply is the
- * inputs with 01 00 at bytes 28 and 29 and its check.
+ * The power controller drives the audio outputs' mute line and the SoC's supply: its supply
+ * off stops the machine (a shutdown request; QEMU runs with -no-shutdown, so it waits, as a
+ * unit in standby); its return resets the machine, and in standby the second key or the
+ * switch brings it back and the machine runs again by itself. All five keep their state
+ * over the SoC's reset: they are reset only when the main supply comes back.
  *
  * Nothing here waits for the peer. What the SoC sent is queued (up to XZ_MCU_OUTBOX bytes)
  * and handed to the socket as the peer reads; a write that waited for a peer that was not
@@ -72,7 +61,6 @@
 
 OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 
-#define XZ_MCU_FIFO 4096
 #define XZ_MCU_OUT 64
 #define XZ_MCU_OUTBOX (1024 * 1024)
 #define XZ_MCU_FRAME 256
@@ -80,11 +68,9 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 struct XzMcuState {
     SSIPeripheral parent_obj;
     CharFrontend chr;
-    Fifo8 miso;
     uint8_t out[XZ_MCU_OUT];
     uint32_t out_len;
     qemu_irq ready;
-    bool active_high;
     bool has_cs;
     bool selected;
     /* a polled microcontroller */
@@ -112,6 +98,7 @@ struct XzMcuState {
     Erp erp;
     QEMUTimer *erp_timer;
     QEMUBH *erp_resume;
+    QEMUTimer *erp_restart;         /* host time: the machine is stopped meanwhile */
     bool restarting;                /* a reset asked for the supply's return */
     bool resume;                    /* and the machine to run after it */
     uint32_t last_frames;           /* accepted power-off commands */
@@ -124,8 +111,6 @@ struct XzMcuState {
 
 static void xz_mcu_update_ready(XzMcuState *s)
 {
-    bool queued = !fifo8_is_empty(&s->miso);
-
     if (s->jog) {
         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
         int64_t next = jog_next(&s->jg, now);
@@ -154,7 +139,8 @@ static void xz_mcu_update_ready(XzMcuState *s)
         }
         return;
     }
-    qemu_set_irq(s->ready, queued == s->active_high);
+    /* the polled two: their request lines never move */
+    qemu_set_irq(s->ready, 0);
 }
 
 static void xz_mxr_timer(void *opaque)
@@ -236,11 +222,17 @@ static void xz_erp_update(XzMcuState *s)
 
     erp_reply(&s->erp, s->reply);
     if (!s->erp.supply && s->erp.restart && !s->restarting) {
-        /* started again: the switch back on while the run ended, or in standby the second key
-         * or the switch; a stopped machine resumes after the reset */
+        /* started again: the switch back on while the run ended (the machine held off for
+         * the supply's absence), or in standby the second key or the switch; the machine is
+         * reset when the controller releases the SoC's reset, and runs after it */
+        bool running = runstate_is_running();
+
         s->restarting = true;
-        s->resume = !runstate_is_running();
-        qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+        if (running) {
+            qemu_system_vmstop_request_prepare();
+            qemu_system_vmstop_request(RUN_STATE_PAUSED);
+        }
+        timer_mod(s->erp_restart, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + (running ? ERP_DOWN_MS : ERP_WAKE_MS));
     } else if (!s->erp.supply && !s->erp.restart && runstate_is_running()) {
         qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
     }
@@ -249,6 +241,14 @@ static void xz_erp_update(XzMcuState *s)
     } else {
         timer_mod(s->erp_timer, next);
     }
+}
+
+static void xz_erp_restart(void *opaque)
+{
+    XzMcuState *s = opaque;
+
+    s->resume = true;
+    qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
 }
 
 static void xz_erp_timer(void *opaque)
@@ -343,18 +343,6 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         }
         return miso;
     }
-    if (!fifo8_is_empty(&s->miso)) {
-        miso = fifo8_pop(&s->miso);
-        if (fifo8_is_empty(&s->miso)) {
-            xz_mcu_update_ready(s);
-        }
-        qemu_chr_fe_accept_input(&s->chr);
-    }
-    s->out[s->out_len++] = val;
-    /* the stock drivers move 32-bit words: hand them on a word at a time */
-    if (s->out_len >= 4 && (s->out_len % 4) == 0) {
-        xz_mcu_flush(s);
-    }
     return miso;
 }
 
@@ -389,7 +377,7 @@ static int xz_mcu_can_receive(void *opaque)
     if (s->jog) {
         return JOG_FRAME - s->next_len;
     }
-    return fifo8_num_free(&s->miso);
+    return 0;
 }
 
 static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
@@ -403,8 +391,6 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
             s->next_len = 0;
             if (s->panel) {
                 /* the panel answers by its firmware: a peer's reply is not used */
-            } else if (!s->power_controller) {
-                memcpy(s->reply, s->next, s->reply_len);
             } else if (s->reply_len == ERP_REPLY && mcu_check_frame(s->next, ERP_REPLY)) {
                 /* the outside world, as a reply: every input the controller reports */
                 erp_set_inputs(&s->erp, s->next, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
@@ -435,15 +421,12 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
         }
         return;
     }
-    fifo8_push_all(&s->miso, buf, size);
-    xz_mcu_update_ready(s);
 }
 
 static void xz_mcu_reset_hold(Object *obj, ResetType type)
 {
     XzMcuState *s = XZ_MCU(obj);
 
-    fifo8_reset(&s->miso);
     s->out_len = 0;
     s->selected = false;
     /* the reply is the microcontroller's own state and outlives the SoC's reset */
@@ -695,7 +678,6 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         error_setg(errp, "xz-mcu: a polled microcontroller needs a chip select and a reply of at most %d bytes", XZ_MCU_FRAME);
         return;
     }
-    fifo8_create(&s->miso, XZ_MCU_FIFO);
     fifo8_create(&s->outbox, XZ_MCU_OUTBOX);
     object_property_add_uint32_ptr(OBJECT(dev), "dropped", &s->dropped, OBJ_PROP_FLAG_READ);
     /* for a test: select periods seen, and last frames among them */
@@ -705,8 +687,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     s->panel = s->firmware && !strcmp(s->firmware, "panel");
     s->mixer = s->firmware && !strcmp(s->firmware, "mixer");
     s->jog = s->firmware && !strcmp(s->firmware, "jog");
-    if (s->firmware && !s->power_controller && !s->panel && !s->mixer && !s->jog) {
-        error_setg(errp, "xz-mcu: no firmware model named %s", s->firmware);
+    if (!s->power_controller && !s->panel && !s->mixer && !s->jog) {
+        error_setg(errp, "xz-mcu: no firmware model named %s", s->firmware ? s->firmware : "(none)");
         return;
     }
     if (s->mixer) {
@@ -756,6 +738,7 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         erp_reply(&s->erp, s->reply);
         s->erp_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_erp_timer, s);
         s->erp_resume = qemu_bh_new(xz_erp_resume, s);
+        s->erp_restart = timer_new_ms(QEMU_CLOCK_REALTIME, xz_erp_restart, s);
         xz_erp_properties(s);
     }
     qdev_init_gpio_out_named(DEVICE(dev), &s->ready, "ready", 1);
@@ -767,7 +750,6 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
 static const Property xz_mcu_properties[] = {
     DEFINE_PROP_CHR("chardev", XzMcuState, chr),
     DEFINE_PROP_BOOL("has-cs", XzMcuState, has_cs, false),
-    DEFINE_PROP_BOOL("active-high", XzMcuState, active_high, false),
     DEFINE_PROP_UINT32("reply-len", XzMcuState, reply_len, 0),
     DEFINE_PROP_STRING("firmware", XzMcuState, firmware),
     DEFINE_PROP_UINT32("arm-ms", XzMcuState, arm_ms, 0),

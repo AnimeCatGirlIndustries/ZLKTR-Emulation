@@ -67,11 +67,13 @@ SPI device to the processor: the power controller, the panel, the mixer and the 
 displays. The machine models the wire, not the microcontrollers. Each link is a socket in the
 run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
 
-- The mixer and the jogs are byte pipes: what the processor sends comes out of the socket, and
-  bytes written to the socket go back to the processor, with the device's ready line asserted
-  while bytes wait.
-- The panel is polled by the driver and answers every transfer with the reply a test last
-  wrote to its socket.
+- The panel, the mixer and the jogs are modelled as their firmware behaves on the link
+  (`machine/pnl.c`, `mxr.c`, `jog.c`, to xz-linux's `xz/docs/mculink/spec/`): each checks
+  frames, answers by itself, drives its ready line, and for the mixer and the jogs runs its
+  start-up times and standby. The panel echoes the frame it was sent; the mixer acknowledges
+  a standby request ("prepared") after 11 ms; the jogs answer two transfers late and show the
+  lights the deck program sets. A test's whole replies on the sockets stand the inputs:
+  keys, knobs, the wheel.
 - The power controller is modelled as its firmware behaves on the link (`machine/erp.c`, from
   a read of the firmware): it builds its own reply from the power switch and the second key,
   ignores frames whose checksum fails, and drives the audio outputs' mute line: muted at start,
@@ -80,7 +82,7 @@ run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
   unit in standby, until it is reset and continued over the monitor. The mute line, its changes
   with their times, and the controller's state are readable over the monitor.
 
-Apart from the power controller, nothing on the far end behaves like a microcontroller: a test supplies the frames. No control
+What the microcontrollers read from the outside (keys, faders, the wheel) a test supplies. No control
 can be pressed by name, and nothing draws or checks the jog displays (tasks
 `emulator.mcu-models`, `mculink.frame-layouts`).
 
