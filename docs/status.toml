@@ -435,3 +435,9 @@ phase = "before-unit"
 needs = ["emulator.split"]
 estimate = 1
 
+
+[[task]]
+id = "emulator.stick-node-lingers"
+title = "After a stick's pull (device_del, then blockdev-del of its throttle, raw and file nodes, each answered {}), a node named as the file node can still exist: a blockdev-add of the same node-name is refused as a duplicate for more than five seconds (zlktr-xz, GitHub run 47522983281 on v20261205-3, about one start in five there; 10 to 125 ms here). The throttle group's object-del succeeds, so the upper nodes went; something holds the file node, a request still in flight from the guest's last reads being the likely holder (not yet shown). QEMU's block layer, not a model of the deck; callers use fresh node names for each plug meanwhile. Next: reproduce in a loop of plug, read, pull and find the reference"
+state = "todo"
+phase = "before-unit"
