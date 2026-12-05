@@ -412,6 +412,12 @@ static void xz_mcu_cs(void *opaque, int n, int level)
 {
     XzMcuState *s = XZ_MCU(opaque);
 
+    /* an edge, not a write: QEMU's i.MX GPIO drives every output line of its bank again on
+     * each write of the bank's data or direction register, a level the line already had among
+     * them, which is no select period (the device sees its pin, not the SoC's writes) */
+    if (s->selected == !level) {
+        return;
+    }
     s->selected = !level;
     if (s->reply_len) {
         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
