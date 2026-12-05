@@ -63,13 +63,13 @@ static const struct {
     int cs_index;               /* the device tree's reg; QEMU wants it unique per bus */
     bool active_high;           /* a request line (ERP, PNL), not a ready line */
     int reply_len;              /* a polled microcontroller's reply; 0: a pipe with a ready line */
-    bool power_controller;
+    const char *firmware;       /* whose firmware's behaviour the device has (mcu.c); NULL: none */
 } xz_buses[] = {
-    { "power", 4, 1, 16, 3, 20, 0, true, 36, true },
-    { "panel", 4, 5, 16, 5, 21, 1, true, 20, false },
-    { "mixer", 5, 1, 12, 0, 0, 0, false, 0, false },
-    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, false },
-    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, false },
+    { "power", 4, 1, 16, 3, 20, 0, true, 36, "power" },
+    { "panel", 4, 5, 16, 5, 21, 1, true, 20, "panel" },
+    { "mixer", 5, 1, 12, 0, 0, 0, false, 0, NULL },
+    { "jog-l", 3, 4, 24, 0, 0, 0, false, 0, NULL },
+    { "jog-r", 2, 3, 24, 0, 0, 0, false, 0, NULL },
 };
 
 /* virtio-mmio, in a reserved part of the SoC's map, on interrupts of blocks QEMU's SoC
@@ -357,7 +357,9 @@ static void xz_init(MachineState *machine)
         qdev_prop_set_uint8(dev, "cs", xz_buses[i].cs_index);
         qdev_prop_set_bit(dev, "active-high", xz_buses[i].active_high);
         qdev_prop_set_uint32(dev, "reply-len", xz_buses[i].reply_len);
-        qdev_prop_set_bit(dev, "power-controller", xz_buses[i].power_controller);
+        if (xz_buses[i].firmware) {
+            qdev_prop_set_string(dev, "firmware", xz_buses[i].firmware);
+        }
         object_property_add_child(OBJECT(machine), id, OBJECT(dev));
         qdev_realize_and_unref(dev, BUS(bus), &error_fatal);
         qdev_connect_gpio_out_named(dev, "ready", 0,

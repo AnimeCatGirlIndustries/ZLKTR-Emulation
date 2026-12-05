@@ -17,6 +17,7 @@
 #include "qemu/fifo8.h"
 #include "mcu_check.h"
 #include "erp.h"
+#include "pnl.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qapi/visitor.h"
@@ -45,13 +46,17 @@
  * from the period before, so a frame repeated 500 times a second is one message. The
  * request line is never raised: neither moves on the unit.
  *
- * The power controller ("power-controller") is its firmware (erp.c): it builds its own
+ * The power controller (firmware "power") is its firmware (erp.c): it builds its own
  * reply, acts on each frame the SoC sends as erp.h says, and drives the audio outputs' mute
  * line and the SoC's supply. Its supply off stops the machine (a shutdown request; QEMU
  * runs with -no-shutdown, so it waits, as a unit in standby, for a reset and a continue);
  * the reset after it is the supply coming back. The switch back on during the switch's 100 s
  * makes the controller start again by itself: a reset of the machine instead of a stop. Any
  * other reset of the machine is the SoC's alone, which the controller does not see.
+ *
+ * The panel (firmware "panel") answers as its firmware does (pnl.c): its reply echoes the last
+ * accepted frame, one transfer late; a peer's reply is not used, since no control is on this
+ * link. Its state, like the power controller's, is reset only when the main supply comes back.
  * The controller's inputs are the outside world's: a peer writing a whole reply (36 bytes)
  * that passes the links' check stands all of them (its first 32 bytes: the switch, the keys,
  * the analogue words), and properties "switch" and "key" move those two. The reply is the
@@ -89,7 +94,11 @@ struct XzMcuState {
     uint8_t in[XZ_MCU_FRAME];       /* what the SoC sent this period, and the period before */
     uint8_t last_in[XZ_MCU_FRAME];
     uint32_t last_in_len;
+    char *firmware;                 /* "power", "panel" or none */
     bool power_controller;
+    bool panel;
+    Pnl pnl;
+    uint32_t supply_seen;           /* the supply's cycles as of this device's last reset */
     Erp erp;
     QEMUTimer *erp_timer;
     QEMUBH *erp_resume;
@@ -165,9 +174,17 @@ static void xz_mcu_flush(XzMcuState *s)
 
 /* The power controller's timers and supply: its next deadline set, and the supply's loss
  * made the machine's stop. */
+/* How many times the main supply has gone: the controllers on the standby rail reset only
+ * when it comes back, not with the SoC */
+static uint32_t xz_supply_cycles;
+
 static void xz_erp_update(XzMcuState *s)
 {
     int64_t next = erp_next(&s->erp);
+
+    if (!s->erp.supply && s->supply_seen == xz_supply_cycles) {
+        xz_supply_cycles++;
+    }
 
     erp_reply(&s->erp, s->reply);
     if (!s->erp.supply && s->erp.restart && !s->restarting) {
@@ -207,6 +224,10 @@ static void xz_mcu_period(XzMcuState *s)
         memcpy(s->last_in, s->in, n);
         s->last_in_len = n;
         xz_mcu_send(s, s->in, n);
+    }
+    if (s->panel) {
+        pnl_frame(&s->pnl, s->in, n);
+        memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }
     if (s->power_controller) {
         uint32_t accepted = s->erp.count[ERP_COUNT_ACCEPTED];
@@ -288,7 +309,9 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
         s->next_len += size;
         if (s->next_len == s->reply_len) {
             s->next_len = 0;
-            if (!s->power_controller) {
+            if (s->panel) {
+                /* the panel answers by its firmware: a peer's reply is not used */
+            } else if (!s->power_controller) {
                 memcpy(s->reply, s->next, s->reply_len);
             } else if (s->reply_len == ERP_REPLY && mcu_check_frame(s->next, ERP_REPLY)) {
                 /* the outside world, as a reply: every input the controller reports */
@@ -316,7 +339,13 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         /* the reset after a supply off is the supply coming back */
         erp_power_up(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
         s->restarting = false;
+        s->supply_seen = xz_supply_cycles;
         xz_erp_update(s);
+    }
+    if (s->panel && s->supply_seen != xz_supply_cycles) {
+        s->supply_seen = xz_supply_cycles;
+        pnl_reset(&s->pnl);
+        memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }
 }
 
@@ -488,6 +517,17 @@ static void xz_erp_properties(XzMcuState *s)
     }
 }
 
+/* the level of the power controller's line into the panel (ERP_PNL_WRITE), for a test */
+static bool xz_pnl_get_write(Object *obj, Error **errp)
+{
+    return XZ_MCU(obj)->pnl.write;
+}
+
+static void xz_pnl_set_write(Object *obj, bool value, Error **errp)
+{
+    XZ_MCU(obj)->pnl.write = value;
+}
+
 static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
 {
     XzMcuState *s = XZ_MCU(dev);
@@ -502,6 +542,23 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     /* for a test: select periods seen, and last frames among them */
     object_property_add_uint32_ptr(OBJECT(dev), "periods", &s->periods, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(OBJECT(dev), "last-frames", &s->last_frames, OBJ_PROP_FLAG_READ);
+    s->power_controller = s->firmware && !strcmp(s->firmware, "power");
+    s->panel = s->firmware && !strcmp(s->firmware, "panel");
+    if (s->firmware && !s->power_controller && !s->panel) {
+        error_setg(errp, "xz-mcu: no firmware model named %s", s->firmware);
+        return;
+    }
+    if (s->panel) {
+        if (s->reply_len != PNL_FRAME) {
+            error_setg(errp, "xz-mcu: the panel's reply is %d bytes", PNL_FRAME);
+            return;
+        }
+        pnl_reset(&s->pnl);
+        memcpy(s->reply, s->pnl.reply, PNL_FRAME);
+        object_property_add_bool(OBJECT(dev), "write", xz_pnl_get_write, xz_pnl_set_write);
+        object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->pnl.accepted, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->pnl.refused, OBJ_PROP_FLAG_READ);
+    }
     if (s->power_controller) {
         if (s->reply_len != ERP_REPLY) {
             error_setg(errp, "xz-mcu: the power controller's reply is %d bytes", ERP_REPLY);
@@ -524,7 +581,7 @@ static const Property xz_mcu_properties[] = {
     DEFINE_PROP_BOOL("has-cs", XzMcuState, has_cs, false),
     DEFINE_PROP_BOOL("active-high", XzMcuState, active_high, false),
     DEFINE_PROP_UINT32("reply-len", XzMcuState, reply_len, 0),
-    DEFINE_PROP_BOOL("power-controller", XzMcuState, power_controller, false),
+    DEFINE_PROP_STRING("firmware", XzMcuState, firmware),
 };
 
 static void xz_mcu_class_init(ObjectClass *klass, const void *data)
