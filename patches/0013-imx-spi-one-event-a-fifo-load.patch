@@ -1,0 +1,255 @@
+Subject: [PATCH] hw/ssi/imx_spi: a FIFO load goes out at its end, in one event
+
+After the previous patch each word on the wire was a timer event under the big lock: on the
+emulated XDJ-XZ, with the mixer and the jogs clocked at every assertion of their ready lines,
+hundreds of thousands a second, and the guest slower for it. Now the words taken from the TX
+FIFO at once go out on the bus together when their time has passed: only then are the bytes
+clocked to the device (so it sees a frame end when the wire does), their replies pushed to
+the RX FIFO and TC set; meanwhile TE and TC read clear. The timing is unchanged.
+
+--- a/include/hw/ssi/imx_spi.h
++++ b/include/hw/ssi/imx_spi.h
+@@ -104,9 +104,17 @@
+ 
+     int16_t burst_length;
+ 
+-    /* a transfer takes its time on the wire: one FIFO word at a time */
+-    QEMUTimer *word_timer;
++    /*
++     * A transfer takes its time on the wire: the words taken from the TX FIFO at once go out
++     * on the bus when their time has passed, together, and only then do their replies reach
++     * the RX FIFO and TC come.
++     */
++    QEMUTimer *wire_timer;
+     bool sending;
++    uint32_t sending_words;
++    uint32_t sending_tx[ECSPI_FIFO_SIZE];
++    uint8_t sending_bits[ECSPI_FIFO_SIZE];
++    bool sending_ends_burst;    /* TC once they have gone: a single burst ended */
+     uint32_t ref_clock_hz;      /* the controller's reference clock, before its dividers */
+ };
+ 
+--- a/hw/ssi/imx_spi.c
++++ b/hw/ssi/imx_spi.c
+@@ -89,6 +89,7 @@
+ static void imx_spi_update_irq(IMXSPIState *s)
+ {
+     int level;
++    bool sending = s->sending;
+ 
+     if (fifo32_is_empty(&s->rx_fifo)) {
+         s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_RR;
+@@ -102,11 +103,15 @@
+         s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_RF;
+     }
+ 
+-    if (fifo32_is_empty(&s->tx_fifo)) {
++    /* words still on the wire: the transmitter is not empty and the transfer not complete */
++    if (fifo32_is_empty(&s->tx_fifo) && !sending) {
+         s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TE;
+     } else {
+         s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TE;
+     }
++    if (sending) {
++        s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TC;
++    }
+ 
+     if (fifo32_is_full(&s->tx_fifo)) {
+         s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TF;
+@@ -160,24 +165,26 @@
+ }
+ 
+ /*
+- * The time one FIFO word of `bits` takes on the wire: the reference clock divided by the
+- * pre-divider (CONREG bits 15:12, plus one) and the post-divider (bits 11:8, a power of two),
+- * as the i.MX6's ECSPI clocks SCLK. The wait states of PERIODREG are not counted.
++ * The time `bits` take on the wire at SCLK: the reference clock divided by the pre-divider
++ * (CONREG bits 15:12, plus one) and the post-divider (bits 11:8, a power of two), as the
++ * i.MX6's ECSPI clocks it. The wait states of PERIODREG are not counted.
+  */
+-static int64_t imx_spi_word_ns(IMXSPIState *s, int bits)
++static int64_t imx_spi_wire_ns(IMXSPIState *s, uint64_t bits)
+ {
+     uint32_t pre = extract32(s->regs[ECSPI_CONREG], 12, 4) + 1;
+     uint32_t post = extract32(s->regs[ECSPI_CONREG], 8, 4);
+ 
+-    return muldiv64((uint64_t)bits * pre << post, NANOSECONDS_PER_SECOND, s->ref_clock_hz);
++    return muldiv64(bits * pre << post, NANOSECONDS_PER_SECOND, s->ref_clock_hz);
+ }
+ 
+-static void imx_spi_word(IMXSPIState *s);
+-
+-/* Start sending what the TX FIFO holds, a word per word time, unless it is being sent. */
++/*
++ * Take what the TX FIFO holds for the burst under way (or all of it, in a multiple-burst
++ * transfer) and put it on the wire: it goes out, and its replies come back, when its time
++ * has passed.
++ */
+ static void imx_spi_flush_txfifo(IMXSPIState *s)
+ {
+-    int bits;
++    uint64_t bits = 0;
+ 
+     if (s->sending) {
+         return;
+@@ -187,101 +194,65 @@
+         s->regs[ECSPI_CONREG] &= ~ECSPI_CONREG_XCH;
+         return;
+     }
+-    if (s->burst_length <= 0) {
+-        bits = imx_spi_burst_length(s);
+-    } else {
+-        bits = s->burst_length;
+-    }
+-    bits = (bits % 32) ? : 32;
+-    s->sending = true;
+-    timer_mod(s->word_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + imx_spi_word_ns(s, bits));
+-}
++    s->sending_words = 0;
++    s->sending_ends_burst = false;
++    while (!fifo32_is_empty(&s->tx_fifo)) {
++        int tx_burst;
+ 
+-static void imx_spi_word_timer(void *opaque)
+-{
+-    IMXSPIState *s = opaque;
+-
+-    s->sending = false;
+-    imx_spi_word(s);
+-    imx_spi_update_irq(s);
+-}
+-
+-/* One FIFO word on the wire, then the next a word time later, until the burst or FIFO ends. */
+-static void imx_spi_word(IMXSPIState *s)
+-{
+-    uint32_t tx;
+-    uint32_t rx;
+-
+-    DPRINTF("Begin: TX Fifo Size = %d, RX Fifo Size = %d\n",
+-            fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
+-
+-    if (!fifo32_is_empty(&s->tx_fifo)) {
+-        int tx_burst = 0;
+-
+         if (s->burst_length <= 0) {
+             s->burst_length = imx_spi_burst_length(s);
+-
+-            DPRINTF("Burst length = %d\n", s->burst_length);
+-
+             if (imx_spi_is_multiple_master_burst(s)) {
+                 s->regs[ECSPI_CONREG] |= ECSPI_CONREG_XCH;
+             }
+         }
+-
+-        tx = fifo32_pop(&s->tx_fifo);
+-
+-        DPRINTF("data tx:0x%08x\n", tx);
+-
+         tx_burst = (s->burst_length % 32) ? : 32;
+-
+-        rx = 0;
++        s->sending_tx[s->sending_words] = fifo32_pop(&s->tx_fifo);
++        s->sending_bits[s->sending_words] = tx_burst;
++        s->sending_words++;
++        bits += tx_burst;
++        s->burst_length -= tx_burst;
++        if (s->burst_length <= 0 && !imx_spi_is_multiple_master_burst(s)) {
++            s->sending_ends_burst = true;
++            break;
++        }
++    }
++    s->sending = true;
++    timer_mod(s->wire_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + imx_spi_wire_ns(s, bits));
++}
+ 
+-        while (tx_burst > 0) {
+-            uint8_t byte = tx >> (tx_burst - 8);
++/* The words' time has passed: they go out on the bus, a byte at a time, and their replies
++ * come back into the RX FIFO. */
++static void imx_spi_wire_timer(void *opaque)
++{
++    IMXSPIState *s = opaque;
+ 
+-            DPRINTF("writing 0x%02x\n", (uint32_t)byte);
++    for (uint32_t w = 0; w < s->sending_words; w++) {
++        uint32_t tx = s->sending_tx[w];
++        uint32_t rx = 0;
+ 
+-            /* We need to write one byte at a time */
+-            byte = ssi_transfer(s->bus, byte);
++        for (int tx_burst = s->sending_bits[w]; tx_burst > 0; tx_burst -= 8) {
++            uint8_t byte = ssi_transfer(s->bus, (uint8_t)(tx >> (tx_burst - 8)));
+ 
+-            DPRINTF("0x%02x read\n", (uint32_t)byte);
+-
+             rx = (rx << 8) | byte;
+-
+-            /* Remove 8 bits from the actual burst */
+-            tx_burst -= 8;
+-            s->burst_length -= 8;
+         }
+-
+-        DPRINTF("data rx:0x%08x\n", rx);
+-
+         if (fifo32_is_full(&s->rx_fifo)) {
+             s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
+         } else {
+             fifo32_push(&s->rx_fifo, rx);
+         }
+-
+-        if (s->burst_length <= 0) {
+-            if (!imx_spi_is_multiple_master_burst(s)) {
+-                s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
+-                return;
+-            }
+-        }
+-        if (!fifo32_is_empty(&s->tx_fifo)) {
+-            imx_spi_flush_txfifo(s);
+-            return;
+-        }
+     }
+-
+-    if (fifo32_is_empty(&s->tx_fifo)) {
++    s->sending = false;
++    s->sending_words = 0;
++    if (s->sending_ends_burst) {
++        s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
++    } else if (fifo32_is_empty(&s->tx_fifo)) {
+         s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
+         s->regs[ECSPI_CONREG] &= ~ECSPI_CONREG_XCH;
++    } else {
++        /* a multiple-burst transfer with more written meanwhile: on with it */
++        imx_spi_flush_txfifo(s);
+     }
+-
+-    /* TODO: We should also use TDR and RDR bits */
+-
+-    DPRINTF("End: TX Fifo Size = %d, RX Fifo Size = %d\n",
+-            fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
++    imx_spi_update_irq(s);
+ }
+ 
+ static void imx_spi_common_reset(IMXSPIState *s)
+@@ -306,10 +277,11 @@
+     imx_spi_txfifo_reset(s);
+ 
+     s->burst_length = 0;
+-    if (s->word_timer) {
+-        timer_del(s->word_timer);
++    if (s->wire_timer) {
++        timer_del(s->wire_timer);
+     }
+     s->sending = false;
++    s->sending_words = 0;
+ }
+ 
+ static void imx_spi_soft_reset(IMXSPIState *s)
+@@ -529,7 +501,7 @@
+ 
+     fifo32_create(&s->tx_fifo, ECSPI_FIFO_SIZE);
+     fifo32_create(&s->rx_fifo, ECSPI_FIFO_SIZE);
+-    s->word_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, imx_spi_word_timer, s);
++    s->wire_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, imx_spi_wire_timer, s);
+     if (!s->ref_clock_hz) {
+         /* the i.MX6's ECSPI reference clock, ECSPI_CLK_ROOT at 60 MHz */
+         s->ref_clock_hz = 60000000;
