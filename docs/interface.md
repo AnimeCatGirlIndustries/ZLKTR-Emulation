@@ -69,8 +69,8 @@ end a machine took and its guest's address. The wire is cut and joined again ove
 
 ## The power controller
 
-The power controller is modelled as its firmware behaves on the link (`machine/erp.h`, from a
-read of the firmware): it builds its own reply, takes a frame from the SoC only when its check
+The power controller is modelled as its firmware behaves on the link, to xz-linux's
+`xz/docs/mculink/spec/power-controller.md` (`machine/erp.h`): it builds its own reply, takes a frame from the SoC only when its check
 passes, and drives the audio outputs' mute line and the SoC's supply. The mute line is low
 (outputs muted) at start; once the controller's 10 s timer from the SoC's reset is out (already
 out at the machine's start, as on a deck; `hold-ms` restarts it), a frame whose byte 109 bit 0
@@ -85,14 +85,14 @@ with the 10 s timer started again. A frame setting byte 111 to anything else or 
 The outside world's two inputs, the power switch (on at start) and the second key, are set with
 `qom-set` (`switch`, `key`) or by a peer on `DIR/power` writing a whole reply of 36 bytes that
 passes the links' check (32 bytes, a CRC-16/X-25 over them high byte first, two zero bytes):
-byte 27 bit 0 is the switch, byte 24 bit 0 the key, and the rest of the peer's bytes are not
-used. These two set the switch on and off:
+its first 32 bytes are every input the controller reports (byte 27 bit 0 the switch, byte 24
+bit 0 the second key, the analogue words at 2 to 5 and 14 to 17, the key bits at 6 to 11 and 18
+to 23), passed to the reply as they are. These two set the switch on and off:
 
     on:  0000000000000000000000000000000000000000000000000000000100000000c6340000
     off: 0000000000000000000000000000000000000000000000000000000000000000cd700000
 
-The reply the SoC gets is always the controller's own: the switch, the key, `01 00` at bytes 28
-and 29, its check. What the SoC sends still reaches the peer, each select period's bytes when
+The reply the SoC gets is the controller's: those inputs, `01 00` at bytes 28 and 29, its check. What the SoC sends still reaches the peer, each select period's bytes when
 they differ from the period before.
 
 ## Over the monitor

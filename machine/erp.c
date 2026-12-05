@@ -52,6 +52,7 @@ void erp_init(Erp *e, int64_t now, int64_t hold_ns)
     e->state = ERP_RUNNING_MUTED;
     e->supply = true;
     e->power_switch = true;
+    e->inputs[ERP_REPLY_SWITCH_AT] = 1;
     e->switch_off_at = ERP_NEVER;
     erp_hold(e, now, hold_ns);
 }
@@ -176,6 +177,7 @@ void erp_set_switch(Erp *e, bool on, int64_t now)
         return;
     }
     e->power_switch = on;
+    e->inputs[ERP_REPLY_SWITCH_AT] = (e->inputs[ERP_REPLY_SWITCH_AT] & ~1) | on;
     if (!e->supply || e->state == ERP_POWERING_OFF) {
         return;
     }
@@ -195,6 +197,16 @@ void erp_set_switch(Erp *e, bool on, int64_t now)
 void erp_set_key(Erp *e, bool pressed)
 {
     e->key = pressed;
+    e->inputs[ERP_REPLY_KEY_AT] = (e->inputs[ERP_REPLY_KEY_AT] & ~1) | pressed;
+}
+
+void erp_set_inputs(Erp *e, const uint8_t inputs[ERP_INPUTS], int64_t now)
+{
+    memcpy(e->inputs, inputs, ERP_INPUTS);
+    /* set to themselves first, so the switch's change is seen against the old value */
+    e->inputs[ERP_REPLY_SWITCH_AT] = (e->inputs[ERP_REPLY_SWITCH_AT] & ~1) | e->power_switch;
+    erp_set_switch(e, inputs[ERP_REPLY_SWITCH_AT] & 1, now);
+    erp_set_key(e, inputs[ERP_REPLY_KEY_AT] & 1);
 }
 
 void erp_power_up(Erp *e, int64_t now)
@@ -239,9 +251,9 @@ void erp_reply(const Erp *e, uint8_t reply[ERP_REPLY])
     uint16_t crc;
 
     memset(reply, 0, ERP_REPLY);
-    reply[ERP_REPLY_KEY_AT] = e->key;
-    reply[ERP_REPLY_SWITCH_AT] = e->power_switch;
+    memcpy(reply, e->inputs, ERP_INPUTS);
     reply[28] = 0x01;
+    reply[29] = 0x00;
     crc = mcu_check_crc(reply, 32);
     reply[32] = crc >> 8;
     reply[33] = crc & 0xff;

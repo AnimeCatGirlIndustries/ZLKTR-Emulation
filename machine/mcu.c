@@ -50,10 +50,11 @@
  * runs with -no-shutdown, so it waits, as a unit in standby, for a reset and a continue);
  * the reset after it is the supply coming back. The switch back on during the switch's 100 s
  * makes the controller start again by itself: a reset of the machine instead of a stop. Any
- * other reset of the machine is the SoC's alone, which the controller does not see. The switch and the second key are the outside
- * world's: properties "switch" and "key", or a peer writing a whole reply (36 bytes) that
- * passes the links' check, from which byte 27 bit 0 and byte 24 bit 0 are taken; the rest of
- * a peer's reply is not used.
+ * other reset of the machine is the SoC's alone, which the controller does not see.
+ * The controller's inputs are the outside world's: a peer writing a whole reply (36 bytes)
+ * that passes the links' check stands all of them (its first 32 bytes: the switch, the keys,
+ * the analogue words), and properties "switch" and "key" move those two. The reply is the
+ * inputs with 01 00 at bytes 28 and 29 and its check.
  *
  * Nothing here waits for the peer. What the SoC sent is queued (up to XZ_MCU_OUTBOX bytes)
  * and handed to the socket as the peer reads; a write that waited for a peer that was not
@@ -285,9 +286,8 @@ static void xz_mcu_receive(void *opaque, const uint8_t *buf, int size)
             if (!s->power_controller) {
                 memcpy(s->reply, s->next, s->reply_len);
             } else if (s->reply_len == ERP_REPLY && mcu_check_frame(s->next, ERP_REPLY)) {
-                /* the outside world, as a reply: the switch and the second key */
-                erp_set_switch(&s->erp, s->next[ERP_REPLY_SWITCH_AT] & 1, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
-                erp_set_key(&s->erp, s->next[ERP_REPLY_KEY_AT] & 1);
+                /* the outside world, as a reply: every input the controller reports */
+                erp_set_inputs(&s->erp, s->next, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
                 xz_erp_update(s);
             }
         }

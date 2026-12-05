@@ -3,10 +3,10 @@
  * on its link to the SoC, with no QEMU in it: what each frame from the SoC does, the reply
  * it builds, its timers, the audio outputs' mute line and the SoC's supply.
  *
- * Source: a disassembly of the controller's firmware image and the service manual's start
- * chart and schematics, read by xz-linux's session on 2026-12-05 (the evidence and
- * addresses: ../xz-vault/runs/xz-linux/20261205-erp-firmware-read/; the protocol: xz-linux,
- * xz/docs/mculink/spec/README.md, the power controller's section). Its states: standby (the
+ * Source: the controller's protocol, xz-linux's xz/docs/mculink/spec/power-controller.md
+ * (branch xdj-xz/7.3, f3e330008337), written from two readings of its firmware, the service
+ * manual's start chart and schematics and traces, each row with its evidence (the firmware's
+ * addresses: ../xz-vault/runs/xz-linux/20261205-erp-firmware-read/). Its states: standby (the
  * supply off), starting, running muted, release pending, running released, ending:
  *   - a transfer is framed by the chip select: 116 bytes in, a reply of 36 out, built
  *     before the frame's check is looked at;
@@ -30,15 +30,19 @@
  *   - byte 111 is latched only while the latch is 0: a nonzero value other than 0x53 blocks
  *     a later 0x53 until standby; byte 110 of 0x55 enters the controller's firmware update.
  *     The model flags both as a fault ("fault") and follows neither;
- *   - the reply: byte 27 bit 0 the power switch (1 on), byte 24 bit 0 the second key
- *     (standby and wake), bytes 28 and 29 01 00, the check over bytes 0 to 31 at 32 and 33,
- *     two zero bytes after; the same for a refused frame. No byte tells the mute, the supply,
- *     a fault or the state.
+ *   - the reply is the controller's inputs: byte 27 bit 0 the power switch (1 on), byte 24
+ *     bit 0 the second key (standby and wake), byte 25 bit 0 one more key (which, not known),
+ *     bytes 2 to 5 and 14 to 17 analogue words, 6 to 11 and 18 to 23 key bits; bytes 28 and 29
+ *     01 00; the check over bytes 0 to 31 at 32 and 33, two zero bytes after; the same for a
+ *     refused frame. No byte tells the mute, the supply, a fault or the state.
  *
  * Not modelled: the starting state's half second with the resets held and its 7 s of light
  * data ignored (the model is running muted from the reset); the fault input (low over 4 ms
- * mutes, over 50 ms powers down); the keys and analogue words beyond the second key; the
- * standby light. The light blocks of the last accepted frame (bytes 0 to 103) are told as
+ * mutes and the line comes back with the supply, over 50 ms powers down); the second key's
+ * 20 ms debounce; the standby light and standby's own sub-states (among them a delayed
+ * release of 12,000 ms, armed in one of them, which matters only with the supply off). The
+ * inputs other than the switch and the second key are stood by the caller (erp_set_inputs)
+ * and passed to the reply as they are. The light blocks of the last accepted frame (bytes 0 to 103) are told as
  * "dark" when all zero: whether the unit's outputs also go quiet then, through a second mute
  * net, is being settled (heard quiet once, with the line high by the firmware).
  *
@@ -68,6 +72,7 @@
 #define ERP_POWER_OFF 0x53
 #define ERP_REPLY_KEY_AT 24
 #define ERP_REPLY_SWITCH_AT 27
+#define ERP_INPUTS 32               /* the reply's bytes before its check */
 
 #define ERP_MS 1000000LL
 #define ERP_HOLD_NS (10000 * ERP_MS)        /* from the SoC's reset released */
@@ -107,8 +112,9 @@ typedef struct {
     ErpState state;
     bool line_high;         /* the mute line: high, the outputs on */
     bool supply;            /* the SoC's supply */
-    bool power_switch;      /* the power switch: on */
-    bool key;               /* the second key: pressed */
+    bool power_switch;      /* the power switch: on (also bit 0 of inputs[27]) */
+    bool key;               /* the second key: pressed (also bit 0 of inputs[24]) */
+    uint8_t inputs[ERP_INPUTS];   /* the reply's first 32 bytes: the controller's inputs */
     int64_t hold_until;     /* the 10 s timer: out at or after this */
     bool asked;             /* byte 109 bit 0 of the last accepted frame, while muted */
     int64_t unmute_at;      /* while unmuting */
@@ -138,6 +144,9 @@ void erp_advance(Erp *e, int64_t now);
 int64_t erp_next(const Erp *e);
 void erp_set_switch(Erp *e, bool on, int64_t now);
 void erp_set_key(Erp *e, bool pressed);
+/* Every input at once, as the reply's first 32 bytes: the switch and the second key taken
+ * from their bits, the rest passed to the reply as they are. */
+void erp_set_inputs(Erp *e, const uint8_t inputs[ERP_INPUTS], int64_t now);
 /* The supply back after standby: the SoC powered up, its reset released at `now`. */
 void erp_power_up(Erp *e, int64_t now);
 /* For a test, at the machine's start: running muted, running released (the line high), or

@@ -244,6 +244,17 @@ static void the_reply(void)
     erp_set_key(&e, true);
     erp_reply(&e, r);
     CHECK(r[27] == 0 && r[24] == 1 && mcu_check_frame(r, ERP_REPLY));
+    /* every input stood at once: a slider's analogue word and key bits pass to the reply;
+     * the switch and the key are taken from their bits */
+    {
+        uint8_t in[ERP_INPUTS] = { 0 };
+
+        in[2] = 0x12, in[3] = 0x34, in[7] = 0x80, in[27] = 1;
+        erp_set_inputs(&e, in, 2);
+        erp_reply(&e, r);
+        CHECK(r[2] == 0x12 && r[3] == 0x34 && r[7] == 0x80 && r[27] == 1 && r[24] == 0 && e.power_switch && !e.key);
+        CHECK(r[28] == 1 && r[29] == 0 && mcu_check_frame(r, ERP_REPLY));
+    }
 }
 
 /* The line's changes are kept, the latest ERP_LOG of them. */
