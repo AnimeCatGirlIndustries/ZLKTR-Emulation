@@ -24,13 +24,14 @@ void jog_reset(Jog *j, int64_t now, int64_t start_ns)
     j->busy_ns = JOG_BUSY_NS;
     /* the firmware's own defaults until a far end stands its inputs: the calibration pair 4
      * and 4 (what it reports for a pair out of range), the version 04 08 */
-    j->inputs[2] = 0x44;
-    j->inputs[16] = 0x04;
-    j->inputs[17] = 0x08;
+    j->inputs[10] = 0xff;
+    j->inputs[11] = 0xff;
     /* the buffer filled at its start: the version low byte first */
-    j->armed[2] = 0x44;
-    j->armed[16] = 0x08;
-    j->armed[17] = 0x04;
+    j->calibration = 0x44;
+    j->armed[2] = j->calibration;
+    j->armed[10] = j->armed[11] = 0xff;
+    j->armed[16] = JOG_VERSION & 0xff;
+    j->armed[17] = JOG_VERSION >> 8;
     jog_stamp(j->armed);
 }
 
@@ -61,6 +62,11 @@ static void jog_build(Jog *j, const uint8_t frame[JOG_FRAME])
     }
     memset(r, 0, JOG_REPLY);
     memcpy(r, j->inputs, JOG_REPLY_CHECKED);
+    /* the jog's own: the calibration pair from its flash, its version */
+    r[2] = j->calibration;
+    r[16] = JOG_VERSION >> 8;
+    r[17] = JOG_VERSION & 0xff;
+    r[3] = r[18] = r[19] = 0;
     r[0] = (frame[0] & (0x80 | 0x40 | 0x04 | 0x01)) | (j->test ? 0x10 : 0);
     r[1] = (r[1] & ~7) | (j->test ? j->test_number : 0);
     jog_stamp(r);

@@ -26,6 +26,12 @@ void mxr_reset(Mxr *m, int64_t now, int64_t arm_ns)
     m->standby_since = MXR_NEVER;
     m->first_reply = true;
     m->busy_ns = MXR_BUSY_NS;
+    /* at rest, as stock's second reply has it: the selector's count at 8000 and the DSP's,
+     * the panel's and the XPAD's versions (the outside's to change) */
+    m->inputs[20] = 0x80;
+    m->inputs[40] = 0x01, m->inputs[41] = 0x10;
+    m->inputs[44] = 0x01, m->inputs[45] = 0x00;
+    m->inputs[46] = 0x07, m->inputs[47] = 0x10;
     mxr_advance(m, now);
 }
 
@@ -150,7 +156,12 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
     }
     memset(reply, 0, MXR_FRAME);
     memcpy(reply, m->inputs, MXR_REPLY_CHECKED);
-    reply[0] &= ~(0x80 | 0x40 | 0x10 | 0x01);
+    reply[0] &= ~(0x80 | 0x40 | 0x10 | 0x08 | 0x01);
+    /* the idle bit, the firmware's: no meter lit and no control moved in the model */
+    reply[0] |= 0x08;
+    /* its own version, a constant of the firmware */
+    reply[48] = MXR_VERSION >> 8;
+    reply[49] = MXR_VERSION & 0xff;
     if (m->prepared) {
         reply[0] |= 0x80;
         if (m->replies_since_prepared > 0) {
@@ -165,10 +176,15 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
         reply[0] = (reply[0] | 0x10) & ~0x08;
         reply[1] = (reply[1] & ~7) | m->test_number;
     }
-    if (m->first_reply) {
-        reply[0] &= ~0x08;
-        m->first_reply = false;
+    if (m->first_reply && !m->have_last) {
+        /* the first reply after its reset, before any frame: only its own version (and byte
+         * 31's 02) */
+        memset(reply, 0, MXR_REPLY_CHECKED);
+        reply[31] = 0x02;
+        reply[48] = MXR_VERSION >> 8;
+        reply[49] = MXR_VERSION & 0xff;
     }
+    m->first_reply = false;
     crc = mcu_check_crc(reply, MXR_REPLY_CHECKED);
     reply[52] = crc >> 8;
     reply[53] = crc & 0xff;

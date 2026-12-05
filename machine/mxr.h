@@ -26,10 +26,14 @@
  * flags, versions): the caller stands them (mxr_set_inputs, as the far end's whole replies,
  * queued one an exchange); bit 6 echoes the last accepted frame's.
  *
+ * The firmware's own in the reply: byte 0 bit 3, the idle flag (set from the second reply on,
+ * clear in test mode: no meter is lit and no control moved in the model), its version at 48
+ * and 49 (01 16), and the first reply after a reset (zero but 31 = 02 and the version). At
+ * rest the inputs are stock's second reply's: the selector's count at 8000, the DSP's, the
+ * panel's and the XPAD's versions.
+ *
  * Not modelled: the 24 start-up steps (the model is waiting from its reset), the DSP and its
- * parameters, the converters, the meters and the idle flag's own logic (byte 0 bit 3 is the
- * caller's, held clear in test mode and in the first reply after a reset), the attenuators,
- * the panel link. The QEMU device has no wire time: it holds the line high for the frame's
+ * parameters, the converters, the meters, the attenuators, the panel link. The QEMU device has no wire time: it holds the line high for the frame's
  * time on the wire at 2.5 MHz as well as the work (MXR_BUSY_NS), an assumption standing for
  * what the SPI controller's model does not take.
  *
@@ -60,6 +64,7 @@
 #define MXR_REARM_NS (2 * MXR_MS)
 #define MXR_BUSY_NS 357000LL        /* 96 bytes at 2.5 MHz, 307 us, and 50 us of work */
 #define MXR_QUEUE 64
+#define MXR_VERSION 0x0116          /* its own version, reply 48 and 49 (stock's traced starts) */
 #define MXR_NEVER INT64_MAX
 
 typedef enum {

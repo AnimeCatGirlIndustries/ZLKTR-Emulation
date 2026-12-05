@@ -45,7 +45,7 @@ static void the_lag_and_the_version(void)
 {
     jog_reset(&j, 0, 0);
     jog_reply(&j, r);
-    CHECK(r[16] == 0x08 && r[17] == 0x04 && r[2] == 0x44 && mcu_check_frame(r, JOG_REPLY));
+    CHECK(r[16] == 0x08 && r[17] == 0x04 && r[2] == 0x44 && r[10] == 0xff && r[11] == 0xff && mcu_check_frame(r, JOG_REPLY));
     frame(0x80, 0, 0, 0, true);         /* frame 1: standby */
     jog_frame(&j, f, 1 * MS);
     jog_reply(&j, r);                   /* transfer 2: still the start's */
@@ -53,7 +53,7 @@ static void the_lag_and_the_version(void)
     frame(0x00, 0, 0, 0, true);         /* frame 2 */
     jog_frame(&j, f, 2 * MS);
     jog_reply(&j, r);                   /* transfer 3: frame 1's */
-    CHECK((r[0] & 0x80) && r[16] == 0x04 && r[17] == 0x08 && mcu_check_frame(r, JOG_REPLY));
+    CHECK((r[0] & 0x80) && r[16] == 0x04 && r[17] == 0x08 && r[10] == 0xff && r[11] == 0xff && mcu_check_frame(r, JOG_REPLY));
     frame(0x00, 0, 0, 0, true);
     jog_frame(&j, f, 3 * MS);
     jog_reply(&j, r);                   /* transfer 4: frame 2's, without standby */
@@ -71,8 +71,8 @@ static void the_inputs(void)
     uint8_t a[JOG_REPLY_CHECKED] = { 0 }, b[JOG_REPLY_CHECKED] = { 0 };
 
     jog_reset(&j, 0, 0);
-    a[4] = 1, a[8] = 0x12, a[9] = 0x34, a[16] = 4, a[17] = 8;
-    b[8] = 0x12, b[9] = 0x35, b[16] = 4, b[17] = 8;
+    a[4] = 1, a[8] = 0x12, a[9] = 0x34;     /* zeros where the jog's own bytes are */
+    b[8] = 0x12, b[9] = 0x35;
     jog_set_inputs(&j, a);
     jog_set_inputs(&j, b);
     frame(0, 0, 0, 0, true);
@@ -80,7 +80,7 @@ static void the_inputs(void)
     frame(0, 0, 0, 0, true);
     jog_frame(&j, f, 2 * MS);
     jog_reply(&j, r);
-    CHECK(r[4] == 1 && r[8] == 0x12 && r[9] == 0x34);
+    CHECK(r[4] == 1 && r[8] == 0x12 && r[9] == 0x34 && r[2] == 0x44 && r[16] == 4 && r[17] == 8);
     frame(0, 0, 0, 0, true);
     jog_frame(&j, f, 3 * MS);
     jog_reply(&j, r);

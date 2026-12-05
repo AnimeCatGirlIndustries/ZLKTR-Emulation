@@ -117,13 +117,10 @@ static void standby_taken_away(void)
 /* Bit 4 rising: test mode, left only by a reset */
 static void test_mode(void)
 {
-    uint8_t in[MXR_REPLY_CHECKED] = { 0 };
-
     mxr_reset(&m, 0, 0);
-    in[0] = 0x08;
-    mxr_set_inputs(&m, in);
     send(0x10, 1, true, 1 * MS);
     CHECK(m.state == MXR_TEST && m.test_number == 5);
+    mxr_reply(&m, r);
     mxr_reply(&m, r);
     CHECK((r[0] & 0x10) && !(r[0] & 0x08) && (r[1] & 7) == 5);
     send(0x80, 2, true, 2 * MS);
@@ -140,12 +137,17 @@ static void inputs_and_reply(void)
     b[0] = 0x08, b[17] = 0x00, b[48] = 0x01, b[49] = 0x16;
     mxr_set_inputs(&m, a);
     mxr_set_inputs(&m, b);
-    mxr_reply(&m, r);
-    CHECK(r[17] == 0x10 && r[0] == 0x00 && r[48] == 1 && r[49] == 0x16 && mcu_check_frame(r, 56));
-    mxr_reply(&m, r);
-    CHECK(r[17] == 0x00 && r[0] == 0x08);
+    mxr_reply(&m, r);           /* the first after a reset: zero but 31 and the version */
+    CHECK(r[17] == 0 && r[0] == 0 && r[31] == 2 && r[48] == 1 && r[49] == 0x16 && mcu_check_frame(r, 56));
+    mxr_reply(&m, r);           /* then the inputs (a's queued first was consumed by the first) */
+    CHECK(r[17] == 0x00 && r[0] == 0x08 && r[48] == 1 && r[49] == 0x16);
     mxr_reply(&m, r);
     CHECK(r[17] == 0x00 && r[54] == 0 && r[95] == 0);
+    /* with nothing stood, the firmware's at rest */
+    mxr_reset(&m, 0, 0);
+    mxr_reply(&m, r);
+    mxr_reply(&m, r);
+    CHECK(r[0] == 0x08 && r[20] == 0x80 && r[40] == 1 && r[41] == 0x10 && r[46] == 7 && r[48] == 1 && r[49] == 0x16);
 }
 
 int main(void)

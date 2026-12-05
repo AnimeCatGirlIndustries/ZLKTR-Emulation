@@ -25,8 +25,10 @@
  *     one; byte 0 bit 7 (standby) turns lights and backlight off and the display dark, and a
  *     frame without it brings the lights back but not the display;
  *   - nothing times out on silence; it is reset by the main supply's return, not by the SoC.
- * The caller stands the inputs (jog_set_inputs: a far end's whole replies, one an exchange,
- * the last standing).
+ * The caller stands the inputs (jog_set_inputs: a far end's whole replies, one a frame, the
+ * last standing): the keys, the direction, the touch, the wheel's count and period (ffff at
+ * rest), the port state. The calibration pair (4 and 4 unless set) and the version are the
+ * jog's own, whatever a far end writes there.
  *
  * Not modelled: the display and its records, the key debounce and the encoder (the caller's
  * count and period stand for them), calibration saving, the test patterns themselves. The
@@ -59,6 +61,7 @@
 #define JOG_REARM_NS (2 * JOG_MS)
 #define JOG_BUSY_NS 524000LL        /* 148 bytes at 2.5 MHz, 474 us, and 50 us of work */
 #define JOG_QUEUE 64
+#define JOG_VERSION 0x0408          /* reply 16 and 17 */
 
 typedef struct {
     int64_t running_at;         /* the 6 s from its start */
@@ -66,6 +69,7 @@ typedef struct {
     int64_t busy_ns;            /* the hold after an accepted frame: JOG_BUSY_NS unless a run
                                  * chooses another (a departure from the unit, parity.md) */
     uint8_t inputs[JOG_REPLY_CHECKED];
+    uint8_t calibration;        /* reply 2: the pair saved in its flash; 4 and 4 out of range */
     uint8_t queue[JOG_QUEUE][JOG_REPLY_CHECKED];
     uint32_t queued, queue_head;
     uint8_t armed[JOG_REPLY];   /* what the next transfer gets */
