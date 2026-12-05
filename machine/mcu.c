@@ -21,6 +21,7 @@
 #include "qemu/timer.h"
 #include "qapi/visitor.h"
 #include "system/runstate.h"
+#include "system/cpus.h"
 #include "xdj-xz.h"
 
 /* ---- a panel microcontroller: an SPI peripheral that is a byte pipe to a chardev ------
@@ -91,6 +92,9 @@ struct XzMcuState {
     bool power_controller;
     Erp erp;
     QEMUTimer *erp_timer;
+    QEMUBH *erp_resume;
+    bool restarting;                /* a reset asked for the supply's return */
+    bool resume;                    /* and the machine to run after it */
     uint32_t last_frames;           /* accepted power-off commands */
     uint32_t periods;
     /* what the SoC sent, on its way to the peer */
@@ -166,13 +170,14 @@ static void xz_erp_update(XzMcuState *s)
     int64_t next = erp_next(&s->erp);
 
     erp_reply(&s->erp, s->reply);
-    if (!s->erp.supply && runstate_is_running()) {
-        if (s->erp.restart) {
-            /* the switch back on while the run ended: it starts again by itself */
-            qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
-        } else {
-            qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
-        }
+    if (!s->erp.supply && s->erp.restart && !s->restarting) {
+        /* started again: the switch back on while the run ended, or in standby the second key
+         * or the switch; a stopped machine resumes after the reset */
+        s->restarting = true;
+        s->resume = !runstate_is_running();
+        qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+    } else if (!s->erp.supply && !s->erp.restart && runstate_is_running()) {
+        qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
     }
     if (next == ERP_NEVER) {
         timer_del(s->erp_timer);
@@ -310,6 +315,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
     if (s->power_controller && s->erp_timer && !s->erp.supply) {
         /* the reset after a supply off is the supply coming back */
         erp_power_up(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        s->restarting = false;
         xz_erp_update(s);
     }
 }
@@ -320,7 +326,20 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
  */
 static void xz_mcu_reset_exit(Object *obj, ResetType type)
 {
-    xz_mcu_update_ready(XZ_MCU(obj));
+    XzMcuState *s = XZ_MCU(obj);
+
+    xz_mcu_update_ready(s);
+    if (s->resume) {
+        s->resume = false;
+        qemu_bh_schedule(s->erp_resume);
+    }
+}
+
+static void xz_erp_resume(void *opaque)
+{
+    if (!runstate_is_running()) {
+        vm_start();
+    }
 }
 
 static void xz_erp_get_bool(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
@@ -481,6 +500,7 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         erp_init(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 0);
         erp_reply(&s->erp, s->reply);
         s->erp_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_erp_timer, s);
+        s->erp_resume = qemu_bh_new(xz_erp_resume, s);
         xz_erp_properties(s);
     }
     qdev_init_gpio_out_named(DEVICE(dev), &s->ready, "ready", 1);

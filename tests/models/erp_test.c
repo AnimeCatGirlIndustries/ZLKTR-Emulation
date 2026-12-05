@@ -107,7 +107,7 @@ static void the_10_s_timer_holds_the_unmute(void)
     CHECK(e.line_high);
 }
 
-/* 0x53: the line low at once, the supply off 310 ms later, whatever the switch says. */
+/* 0x53: the line low 8 ms later, the supply off 310 ms after that, whatever the switch says. */
 static void power_off_with_the_switch_on_or_off(void)
 {
     for (int sw = 0; sw < 2; sw++) {
@@ -116,11 +116,13 @@ static void power_off_with_the_switch_on_or_off(void)
         erp_advance(&e, 3 * S);
         erp_set_switch(&e, sw, 4 * S);
         send(1, ERP_POWER_OFF, true, 5 * S);
-        CHECK(!e.line_high && e.supply && e.state == ERP_POWERING_OFF && e.count[ERP_COUNT_CLOSINGS] == 1);
-        CHECK(erp_next(&e) == 5 * S + ERP_OFF_NS);
-        erp_advance(&e, 5 * S + ERP_OFF_NS - 1);
+        CHECK(e.line_high && e.supply && e.state == ERP_POWERING_OFF && erp_next(&e) == 5 * S + ERP_MUTE_NS);
+        erp_advance(&e, 5 * S + ERP_MUTE_NS);
+        CHECK(!e.line_high && e.count[ERP_COUNT_CLOSINGS] == 1);
+        CHECK(erp_next(&e) == 5 * S + ERP_MUTE_NS + ERP_OFF_NS);
+        erp_advance(&e, 5 * S + ERP_MUTE_NS + ERP_OFF_NS - 1);
         CHECK(e.supply);
-        erp_advance(&e, 5 * S + ERP_OFF_NS);
+        erp_advance(&e, 5 * S + ERP_MUTE_NS + ERP_OFF_NS);
         CHECK(!e.supply && e.state == ERP_STANDBY && erp_next(&e) == ERP_NEVER);
         /* in standby no frame does anything */
         send(0, 0, true, 6 * S);
@@ -184,7 +186,8 @@ static void the_latch_blocks_after_another_value(void)
     CHECK(e.count[ERP_COUNT_UPDATES] == 1);
 }
 
-/* The supply back after standby: muted, the 10 s timer again, the latch clear (assumed). */
+/* The supply back after standby: muted, the first frame not taken, the 10 s timer from 0.44 s
+ * after the reset's release, the latch clear; the earliest release about 12.44 s on. */
 static void the_supply_back(void)
 {
     erp_init(&e, 0, 0);
@@ -192,14 +195,38 @@ static void the_supply_back(void)
     erp_advance(&e, 2 * S);
     CHECK(!e.supply);
     erp_power_up(&e, 5 * S);
-    CHECK(e.supply && e.state == ERP_RUNNING_MUTED && !e.line_high && e.latch == 0 && e.hold_until == 15 * S);
+    CHECK(e.supply && e.state == ERP_RUNNING_MUTED && !e.line_high && e.latch == 0);
+    CHECK(e.hold_until == 5 * S + ERP_ARM_NS + ERP_HOLD_NS && e.deaf);
+    send(1, 0, true, 5 * S + 1);
+    CHECK(!e.deaf && e.count[ERP_COUNT_ACCEPTED] == 1 && !e.asked);
     send(1, 0, true, 6 * S);
-    erp_advance(&e, 16 * S);
+    erp_advance(&e, 5 * S + ERP_ARM_NS + ERP_HOLD_NS);
     CHECK(!e.line_high && e.state == ERP_UNMUTING);
-    erp_advance(&e, 17 * S);
+    erp_advance(&e, 5 * S + ERP_ARM_NS + ERP_HOLD_NS + ERP_UNMUTE_NS);
     CHECK(e.line_high);
     send(1, ERP_POWER_OFF, true, 18 * S);
     CHECK(e.state == ERP_POWERING_OFF);
+}
+
+/* In standby after a power-down with the switch on, the second key starts it again; with the
+ * switch off the key is ignored and the switch going on starts it again. */
+static void woken_from_standby(void)
+{
+    erp_init(&e, 0, 0);
+    send(0, ERP_POWER_OFF, true, 1 * S);
+    erp_advance(&e, 2 * S);
+    CHECK(!e.supply && !e.restart);
+    erp_set_key(&e, true);
+    CHECK(e.restart);
+    erp_init(&e, 0, 0);
+    send(0, ERP_POWER_OFF, true, 1 * S);
+    erp_advance(&e, 2 * S);
+    erp_set_switch(&e, false, 3 * S);
+    erp_set_key(&e, true);
+    CHECK(!e.restart);
+    erp_set_key(&e, false);
+    erp_set_switch(&e, true, 4 * S);
+    CHECK(e.restart);
 }
 
 /* A test's start in another state; the light blocks told dark when all zero. */
@@ -286,6 +313,7 @@ int main(void)
     RUN(the_switch_off_for_100_s);
     RUN(the_latch_blocks_after_another_value);
     RUN(the_supply_back);
+    RUN(woken_from_standby);
     RUN(placed_and_lights_dark);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);

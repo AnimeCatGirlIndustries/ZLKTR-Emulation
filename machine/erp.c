@@ -67,13 +67,16 @@ static void erp_supply_off(Erp *e, int64_t now)
     e->latch = 0;
 }
 
-/* The run ends: the line low at once, the supply off T_down later. */
-static void erp_end(Erp *e, int64_t now)
+/* The run ends: the line low `mute_ns` on, the supply off T_down after that. */
+static void erp_end(Erp *e, int64_t now, int64_t mute_ns)
 {
     e->state = ERP_POWERING_OFF;
-    e->off_at = now + ERP_OFF_NS;
+    e->mute_at = now + mute_ns;
+    e->off_at = e->mute_at + ERP_OFF_NS;
     e->switch_off_at = ERP_NEVER;
-    erp_line(e, false, now);
+    if (!mute_ns) {
+        erp_line(e, false, now);
+    }
 }
 
 /* Whether the unmute can start: asked, and the 10 s timer out. */
@@ -99,6 +102,9 @@ int64_t erp_next(const Erp *e)
     if (e->state == ERP_UNMUTING && e->unmute_at < next) {
         next = e->unmute_at;
     }
+    if (e->state == ERP_POWERING_OFF && e->line_high && e->mute_at < next) {
+        next = e->mute_at;
+    }
     if (e->state == ERP_POWERING_OFF && e->off_at < next) {
         next = e->off_at;
     }
@@ -113,7 +119,9 @@ void erp_advance(Erp *e, int64_t now)
     /* in the order they come due */
     for (int64_t due = erp_next(e); due <= now; due = erp_next(e)) {
         if (e->switch_off_at == due) {
-            erp_end(e, due);
+            erp_end(e, due, 0);
+        } else if (e->state == ERP_POWERING_OFF && e->line_high && e->mute_at == due) {
+            erp_line(e, false, due);
         } else if (e->state == ERP_POWERING_OFF && e->off_at == due) {
             erp_supply_off(e, due);
         } else if (e->state == ERP_UNMUTING && e->unmute_at == due) {
@@ -131,6 +139,11 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
 
     erp_advance(e, now);
     if (!e->supply) {
+        return;
+    }
+    if (e->deaf) {
+        /* its receiver is off until the first chip select after the link arms */
+        e->deaf = false;
         return;
     }
     if (n < ERP_CHECKED + 2 ||
@@ -164,7 +177,7 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
         }
     }
     if (command == ERP_POWER_OFF && e->latch == ERP_POWER_OFF) {
-        erp_end(e, now);
+        erp_end(e, now, ERP_MUTE_NS);
         return;
     }
     erp_try_unmute(e, now);
@@ -178,24 +191,36 @@ void erp_set_switch(Erp *e, bool on, int64_t now)
     }
     e->power_switch = on;
     e->inputs[ERP_REPLY_SWITCH_AT] = (e->inputs[ERP_REPLY_SWITCH_AT] & ~1) | on;
-    if (!e->supply || e->state == ERP_POWERING_OFF) {
+    if (!e->supply) {
+        /* in standby the switch going on starts it again */
+        if (on) {
+            e->restart = true;
+        }
+        return;
+    }
+    if (e->state == ERP_POWERING_OFF) {
         return;
     }
     if (!on) {
         if (e->seen) {
             e->switch_off_at = now + ERP_SWITCH_OFF_NS;
         } else {
-            erp_end(e, now);
+            erp_end(e, now, 0);
         }
     } else if (e->switch_off_at != ERP_NEVER) {
         /* back on during the 100 s: the run ends and starts again */
         e->restart = true;
-        erp_end(e, now);
+        erp_end(e, now, 0);
     }
 }
 
 void erp_set_key(Erp *e, bool pressed)
 {
+    /* in standby with the switch on, the second key pressed starts it again; with the switch
+     * off it is ignored */
+    if (!e->supply && pressed && !e->key && e->power_switch) {
+        e->restart = true;
+    }
     e->key = pressed;
     e->inputs[ERP_REPLY_KEY_AT] = (e->inputs[ERP_REPLY_KEY_AT] & ~1) | pressed;
 }
@@ -216,15 +241,17 @@ void erp_power_up(Erp *e, int64_t now)
     e->asked = false;
     e->seen = false;
     e->restart = false;
+    e->deaf = true;
     e->latch = 0;
     e->switch_off_at = ERP_NEVER;
-    erp_hold(e, now, ERP_HOLD_NS);
+    erp_hold(e, now, ERP_ARM_NS + ERP_HOLD_NS);
 }
 
 void erp_place(Erp *e, ErpState state, int64_t now)
 {
     erp_power_up(e, now);
     erp_hold(e, now, 0);
+    e->deaf = false;
     if (state == ERP_RUNNING) {
         e->state = ERP_RUNNING;
         erp_line(e, true, now);

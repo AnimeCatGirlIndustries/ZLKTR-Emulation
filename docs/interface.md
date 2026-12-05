@@ -74,8 +74,11 @@ The power controller is modelled as its firmware behaves on the link, to xz-linu
 passes, and drives the audio outputs' mute line and the SoC's supply. The mute line is low
 (outputs muted) at start; once the controller's 10 s timer from the SoC's reset is out (already
 out at the machine's start, as on a deck; `hold-ms` restarts it), a frame whose byte 109 bit 0
-changes to 1 raises it 2000 ms later. Only an accepted byte 111 of `0x53` lowers it again: at
-once, with the supply off 310 ms later whatever the switch says. The switch going off ends the
+changes to 1 raises it 2000 ms later. Only an accepted byte 111 of `0x53` lowers it again, 8 ms
+after the frame, with the supply off 310 ms after that whatever the switch says. With the switch
+on the machine then waits in standby until `key` is pressed; with the switch off, until it goes
+on: then the supply comes back and the machine is reset and runs again by itself, muted, the
+first frame not taken and the 10 s timer starting 0.44 s after the reset. The switch going off ends the
 run 100 s later (at once if no frame was accepted yet); back on within those 100 s, the run ends
 and the controller starts the machine again by itself (a reset, not a stop). The machine's reset
 does not touch the controller; the reset after its supply went is the supply coming back, muted,

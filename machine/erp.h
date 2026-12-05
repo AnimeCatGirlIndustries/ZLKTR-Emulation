@@ -3,6 +3,9 @@
  * on its link to the SoC, with no QEMU in it: what each frame from the SoC does, the reply
  * it builds, its timers, the audio outputs' mute line and the SoC's supply.
  *
+ * Confirmed by running the firmware image in an instruction-level harness (nineteen
+ * scenarios, its timings from there; logs beside the read in the vault).
+ *
  * Source: the controller's protocol, xz-linux's xz/docs/mculink/spec/power-controller.md
  * (branch xdj-xz/7.3, f3e330008337), written from two readings of its firmware, the service
  * manual's start chart and schematics and traces, each row with its evidence (the firmware's
@@ -20,8 +23,11 @@
  *     is no longer read, and then the line goes high, released;
  *   - released, no frame lowers the line but the power-down: an accepted byte 111 of 0x53
  *     ends the run whatever the switch says (with the switch on the controller ends in
- *     standby too, to be woken by the second key or the switch cycled). Ending: the line low
- *     at once, the supply off 310 ms later (T_down);
+ *     standby too, woken by the second key; with the switch off by the switch going on).
+ *     Ending: the line low 8 ms after the frame, the supply off 310 ms after that (T_down);
+ *   - the link is armed with the SoC's reset released and the first frame after is never
+ *     taken (its receiver is off until the first chip select); the 10 s timer starts 0.44 s
+ *     after the release, so the earliest release is about 12.44 s after it;
  *   - the switch going off while running starts a 100 s timer (T_host) whose end is the end
  *     of the run; with no frame accepted since the start it ends at once. The switch back on
  *     during those 100 s ends the run too, and the controller starts again by itself;
@@ -75,9 +81,13 @@
 #define ERP_INPUTS 32               /* the reply's bytes before its check */
 
 #define ERP_MS 1000000LL
-#define ERP_HOLD_NS (10000 * ERP_MS)        /* from the SoC's reset released */
+/* The controller counts in timer units, 1 ms nominal (1.024 ms in the firmware harness, 0.96
+ * at its other bound: the times below hold to a few per cent). */
+#define ERP_ARM_NS (440 * ERP_MS)           /* from the SoC's reset released to the 10 s timer */
+#define ERP_HOLD_NS (10000 * ERP_MS)        /* the 10 s timer */
 #define ERP_UNMUTE_NS (2000 * ERP_MS)       /* from the request to the line high */
-#define ERP_OFF_NS (310 * ERP_MS)           /* from 0x53 to the supply off */
+#define ERP_MUTE_NS (8 * ERP_MS)            /* from an accepted power-down to the line low */
+#define ERP_OFF_NS (310 * ERP_MS)           /* from the line low to the supply off */
 #define ERP_SWITCH_OFF_NS (100000 * ERP_MS) /* the switch off with no 0x53 */
 #define ERP_LOG 64                          /* mute line changes kept */
 #define ERP_NEVER INT64_MAX
@@ -121,7 +131,10 @@ typedef struct {
     int64_t off_at;         /* while powering off */
     int64_t switch_off_at;  /* the switch's 100 s, or ERP_NEVER */
     bool seen;              /* a frame accepted since the run started */
-    bool restart;           /* the run ends in a start again, not standby */
+    bool deaf;              /* the link just armed: the next frame is not taken */
+    int64_t mute_at;        /* while powering off: the line low at or after this */
+    bool restart;           /* the run ends in a start again, not standby; or, in standby,
+                             * the key or the switch has woken it: the supply comes back */
     bool fault;             /* a blocking byte 111 or the firmware update asked */
     uint8_t latch;          /* byte 111 */
     uint8_t last[ERP_FRAME];
