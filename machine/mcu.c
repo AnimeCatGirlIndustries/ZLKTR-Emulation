@@ -65,13 +65,15 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 #define XZ_MCU_OUTBOX (1024 * 1024)
 #define XZ_MCU_FRAME 256
 /*
- * A polled microcontroller re-arms its port only after it has seen its select high three
- * times in its scan (about 120 us each: the firmware harness, xz-linux's run
- * 20261205-erp-zero-replies); a transfer begun before that is not taken and is answered with
- * zeros. The unit's power controller missed polls begun under 0.85 ms after the last ended;
- * 3 x 120 us is the firmware's least, its DMA handler's own time not counted.
+ * A polled microcontroller re-arms its port three select-high samples (about 0.375 ms) after
+ * its select goes high, later while its DMA handler is still running; a transfer begun before
+ * that is not taken and is answered with zeros. The firmware harness measured 0.37 to 0.85 ms;
+ * stock's cold-start trace has zero replies for 99.5 % of polls begun under 0.4 ms after the
+ * last ended, 76 % at 0.4 to 0.5, 21 % at 0.5 to 0.6, tailing off by 0.9 (xz-linux, vault
+ * runs/xz-linux/20261205-erp-zero-replies). The model takes the unit's median, 0.5 ms, for
+ * every period; the panel by the same scheme (its own figures not measured).
  */
-#define XZ_MCU_REARM_NS 360000
+#define XZ_MCU_REARM_NS 500000
 
 struct XzMcuState {
     SSIPeripheral parent_obj;
