@@ -1,0 +1,139 @@
+Subject: [PATCH] hw/ssi/imx_spi: a transfer takes its time on the wire
+
+QEMU's ECSPI sent everything in the TX FIFO inside the register write that started it, so a
+transfer took no virtual time and its completion interrupt came at once. On the emulated
+XDJ-XZ a kernel driver that clocks a device again as soon as its ready line asks spun on the
+guest's processors: the mixer's and jogs' links ran at about 200 exchanges a second where the
+unit runs 2,223 and 1,672, and the polled links beside them starved. Each FIFO word now goes
+out one word time after the one before: its bits at SCLK, the controller's 60 MHz reference
+divided by CONREG's pre-divider (bits 15:12, plus one) and post-divider (bits 11:8, a power
+of two). The RX FIFO fills and the TX FIFO drains at that pace; TC is set when the last word
+has gone. The wait states of PERIODREG are not counted.
+
+--- a/include/hw/ssi/imx_spi.h
++++ b/include/hw/ssi/imx_spi.h
+@@ -12,6 +12,7 @@
+ 
+ #include "hw/sysbus.h"
+ #include "hw/ssi/ssi.h"
++#include "qemu/timer.h"
+ #include "qemu/bitops.h"
+ #include "qemu/fifo32.h"
+ #include "qom/object.h"
+@@ -102,6 +103,11 @@
+     Fifo32 tx_fifo;
+ 
+     int16_t burst_length;
++
++    /* a transfer takes its time on the wire: one FIFO word at a time */
++    QEMUTimer *word_timer;
++    bool sending;
++    uint32_t ref_clock_hz;      /* the controller's reference clock, before its dividers */
+ };
+ 
+ #endif /* IMX_SPI_H */
+--- a/hw/ssi/imx_spi.c
++++ b/hw/ssi/imx_spi.c
+@@ -159,15 +159,63 @@
+            ((wave & (1 << imx_spi_selected_channel(s))) ? true : false);
+ }
+ 
++/*
++ * The time one FIFO word of `bits` takes on the wire: the reference clock divided by the
++ * pre-divider (CONREG bits 15:12, plus one) and the post-divider (bits 11:8, a power of two),
++ * as the i.MX6's ECSPI clocks SCLK. The wait states of PERIODREG are not counted.
++ */
++static int64_t imx_spi_word_ns(IMXSPIState *s, int bits)
++{
++    uint32_t pre = extract32(s->regs[ECSPI_CONREG], 12, 4) + 1;
++    uint32_t post = extract32(s->regs[ECSPI_CONREG], 8, 4);
++
++    return muldiv64((uint64_t)bits * pre << post, NANOSECONDS_PER_SECOND, s->ref_clock_hz);
++}
++
++static void imx_spi_word(IMXSPIState *s);
++
++/* Start sending what the TX FIFO holds, a word per word time, unless it is being sent. */
+ static void imx_spi_flush_txfifo(IMXSPIState *s)
+ {
++    int bits;
++
++    if (s->sending) {
++        return;
++    }
++    if (fifo32_is_empty(&s->tx_fifo)) {
++        s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
++        s->regs[ECSPI_CONREG] &= ~ECSPI_CONREG_XCH;
++        return;
++    }
++    if (s->burst_length <= 0) {
++        bits = imx_spi_burst_length(s);
++    } else {
++        bits = s->burst_length;
++    }
++    bits = (bits % 32) ? : 32;
++    s->sending = true;
++    timer_mod(s->word_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + imx_spi_word_ns(s, bits));
++}
++
++static void imx_spi_word_timer(void *opaque)
++{
++    IMXSPIState *s = opaque;
++
++    s->sending = false;
++    imx_spi_word(s);
++    imx_spi_update_irq(s);
++}
++
++/* One FIFO word on the wire, then the next a word time later, until the burst or FIFO ends. */
++static void imx_spi_word(IMXSPIState *s)
++{
+     uint32_t tx;
+     uint32_t rx;
+ 
+     DPRINTF("Begin: TX Fifo Size = %d, RX Fifo Size = %d\n",
+             fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
+ 
+-    while (!fifo32_is_empty(&s->tx_fifo)) {
++    if (!fifo32_is_empty(&s->tx_fifo)) {
+         int tx_burst = 0;
+ 
+         if (s->burst_length <= 0) {
+@@ -216,9 +264,13 @@
+         if (s->burst_length <= 0) {
+             if (!imx_spi_is_multiple_master_burst(s)) {
+                 s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
+-                break;
++                return;
+             }
+         }
++        if (!fifo32_is_empty(&s->tx_fifo)) {
++            imx_spi_flush_txfifo(s);
++            return;
++        }
+     }
+ 
+     if (fifo32_is_empty(&s->tx_fifo)) {
+@@ -254,6 +306,10 @@
+     imx_spi_txfifo_reset(s);
+ 
+     s->burst_length = 0;
++    if (s->word_timer) {
++        timer_del(s->word_timer);
++    }
++    s->sending = false;
+ }
+ 
+ static void imx_spi_soft_reset(IMXSPIState *s)
+@@ -473,6 +529,11 @@
+ 
+     fifo32_create(&s->tx_fifo, ECSPI_FIFO_SIZE);
+     fifo32_create(&s->rx_fifo, ECSPI_FIFO_SIZE);
++    s->word_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, imx_spi_word_timer, s);
++    if (!s->ref_clock_hz) {
++        /* the i.MX6's ECSPI reference clock, ECSPI_CLK_ROOT at 60 MHz */
++        s->ref_clock_hz = 60000000;
++    }
+ }
+ 
+ static void imx_spi_class_init(ObjectClass *klass, const void *data)

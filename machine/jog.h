@@ -34,10 +34,9 @@
  * the start-up helper's fifth level.
  *
  * Not modelled: the display and its records, the key debounce and the encoder (the caller's
- * count and period stand for them), calibration saving, the test patterns themselves. The
- * QEMU device has no wire time: it holds the line high for the frame's time on the wire at
- * 2.5 MHz as well as the work (JOG_BUSY_NS), an assumption standing for what the SPI
- * controller's model does not take.
+ * count and period stand for them), calibration saving, the test patterns themselves. The line's hold
+ * after a frame is the work alone (JOG_BUSY_NS, 50 us, assumed as the mixer's): the frame's
+ * time on the wire is the SPI controller's (patches/0012).
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: MIT
@@ -62,7 +61,7 @@
 #define JOG_MS 1000000LL
 #define JOG_START_NS (6000 * JOG_MS)
 #define JOG_REARM_NS (2 * JOG_MS)
-#define JOG_BUSY_NS 524000LL        /* 148 bytes at 2.5 MHz, 474 us, and 50 us of work */
+#define JOG_BUSY_NS 50000LL         /* the work after a frame (assumed as the mixer's) */
 #define JOG_QUEUE 64
 #define JOG_VERSION 0x0408          /* reply 16 and 17 */
 

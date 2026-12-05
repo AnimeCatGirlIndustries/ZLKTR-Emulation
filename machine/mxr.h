@@ -36,9 +36,9 @@
  * panel's and the XPAD's versions.
  *
  * Not modelled: the 24 start-up steps (the model is waiting from its reset), the DSP and its
- * parameters, the converters, the meters, the attenuators, the panel link. The QEMU device has no wire time: it holds the line high for the frame's
- * time on the wire at 2.5 MHz as well as the work (MXR_BUSY_NS), an assumption standing for
- * what the SPI controller's model does not take.
+ * parameters, the converters, the meters, the attenuators, the panel link. The line's hold after a frame
+ * is the work alone (MXR_BUSY_NS, 50 us): the frame's time on the wire is the SPI
+ * controller's (patches/0012).
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: MIT
@@ -65,7 +65,7 @@
 #define MXR_PREPARED_NS (11 * MXR_MS)
 #define MXR_DONE_NS (71 * MXR_MS)
 #define MXR_REARM_NS (2 * MXR_MS)
-#define MXR_BUSY_NS 357000LL        /* 96 bytes at 2.5 MHz, 307 us, and 50 us of work */
+#define MXR_BUSY_NS 50000LL         /* the work after a frame: 13 to 81 us on the unit */
 #define MXR_QUEUE 64
 #define MXR_VERSION 0x0116          /* its own version, reply 48 and 49 (stock's traced starts) */
 #define MXR_NEVER INT64_MAX
