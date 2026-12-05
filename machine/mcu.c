@@ -211,14 +211,19 @@ static void xz_mcu_flush(XzMcuState *s)
  * made the machine's stop. */
 /* How many times the main supply has gone: the controllers on the standby rail reset only
  * when it comes back, not with the SoC */
-static uint32_t xz_supply_cycles;
+static uint32_t xz_supply_cycles_n;
+
+uint32_t xz_supply_cycles(void)
+{
+    return xz_supply_cycles_n;
+}
 
 static void xz_erp_update(XzMcuState *s)
 {
     int64_t next = erp_next(&s->erp);
 
-    if (!s->erp.supply && s->supply_seen == xz_supply_cycles) {
-        xz_supply_cycles++;
+    if (!s->erp.supply && s->supply_seen == xz_supply_cycles_n) {
+        xz_supply_cycles_n++;
     }
 
     erp_reply(&s->erp, s->reply);
@@ -437,27 +442,27 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         /* the reset after a supply off is the supply coming back */
         erp_power_up(&s->erp, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
         s->restarting = false;
-        s->supply_seen = xz_supply_cycles;
+        s->supply_seen = xz_supply_cycles_n;
         xz_erp_update(s);
     }
-    if (s->jog && s->supply_seen != xz_supply_cycles) {
-        s->supply_seen = xz_supply_cycles;
+    if (s->jog && s->supply_seen != xz_supply_cycles_n) {
+        s->supply_seen = xz_supply_cycles_n;
         s->pos = 0;
         jog_reset(&s->jg, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), JOG_START_NS);
         if (s->hold_us) {
             s->jg.busy_ns = (int64_t)s->hold_us * 1000;
         }
     }
-    if (s->mixer && s->supply_seen != xz_supply_cycles) {
-        s->supply_seen = xz_supply_cycles;
+    if (s->mixer && s->supply_seen != xz_supply_cycles_n) {
+        s->supply_seen = xz_supply_cycles_n;
         s->pos = 0;
         mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), MXR_ARM_NS);
         if (s->hold_us) {
             s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
         }
     }
-    if (s->panel && s->supply_seen != xz_supply_cycles) {
-        s->supply_seen = xz_supply_cycles;
+    if (s->panel && s->supply_seen != xz_supply_cycles_n) {
+        s->supply_seen = xz_supply_cycles_n;
         pnl_reset(&s->pnl);
         memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }

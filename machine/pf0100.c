@@ -24,17 +24,31 @@ struct XzPf0100State {
     uint8_t ptr;
     bool have_ptr;
     qemu_irq int_b;
+    bool powered;               /* its registers have been set up since its supply came */
+    uint32_t supply_seen;       /* the main supply's cycles as of that */
 };
 
+/*
+ * The registers keep what was written over the SoC's reset: on the unit a warm restart left
+ * the rails as Linux had set them (xz-linux's session, 2026-12-05: the loader ran with the
+ * five unused rails off after a warm restart). They go back to their reset values only when
+ * the main supply comes back (the power controller's cycle, mcu.c), which is assumed to
+ * power the chip down: whether its registers outlive the supply's absence is not known.
+ */
 static void xz_pf0100_reset_hold(Object *obj, ResetType type)
 {
     XzPf0100State *s = XZ_PF0100(obj);
 
+    s->have_ptr = false;
+    if (s->powered && s->supply_seen == xz_supply_cycles()) {
+        return;
+    }
+    s->powered = true;
+    s->supply_seen = xz_supply_cycles();
     memset(s->regs, 0, sizeof(s->regs));
     s->regs[0x00] = 0x10;   /* DEVICEID: PF0100 */
     s->regs[0x03] = 0x21;   /* SILICONREVID */
     s->regs[0x04] = 0x00;   /* FABID */
-    s->have_ptr = false;
 }
 
 static void xz_pf0100_reset_exit(Object *obj, ResetType type)
