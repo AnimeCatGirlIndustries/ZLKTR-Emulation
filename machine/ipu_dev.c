@@ -6,6 +6,8 @@
  * The frame's time is the property "frame-ns": 16,240,000 by default, the deck's panel as
  * both the loader and the kernel set it (800 by 480 in totals of 928 by 525 at 30 MHz,
  * 61.58 Hz). It is not yet read from the display interface's own counters, which hold it.
+ * A ready buffer is taken IPU_TAKE_NS after each frame's end, in the blanking, as measured
+ * on the unit (ipu.h); the frame must be longer than that.
  *
  * The picture: what channel 23 scans out is a QEMU display of this device, read from the
  * guest's memory when a display is looked at (a screen dump over the monitor: `screendump`
@@ -52,6 +54,9 @@ struct XzIpuState {
     /* while a display scans out: when its frame under way ends, in the guest's time */
     bool counting;
     int64_t frame_ends;
+    /* after a frame's end: when the unit takes a ready buffer, while that is still to come */
+    bool taking;
+    int64_t take_at;
     uint32_t *words;
     Ipu unit;
 };
@@ -68,6 +73,7 @@ static void xz_ipu_frames_ended(XzIpuState *s)
 
     if (!ipu_scanning(&s->unit)) {
         s->counting = false;
+        s->taking = false;
         return;
     }
     if (!s->counting) {
@@ -75,11 +81,27 @@ static void xz_ipu_frames_ended(XzIpuState *s)
         s->frame_ends = now + s->frame_ns;
         return;
     }
-    if (now >= s->frame_ends) {
-        uint64_t ended = 1 + (now - s->frame_ends) / s->frame_ns;
+    for (;;) {
+        /* in the order they happened: a take due before the next frame's end, then that end */
+        if (s->taking && s->take_at <= now) {
+            ipu_take(&s->unit);
+            s->taking = false;
+        } else if (now >= s->frame_ends) {
+            /* frames that ended unseen, all but the last with their takes long past */
+            uint64_t ended = 1 + (now - s->frame_ends) / s->frame_ns;
 
-        ipu_frames(&s->unit, MIN(ended, UINT32_MAX));
-        s->frame_ends += ended * s->frame_ns;
+            if (ended > 1) {
+                ipu_frames(&s->unit, MIN(ended - 1, UINT32_MAX));
+                ipu_take(&s->unit);
+                s->frame_ends += (ended - 1) * s->frame_ns;
+            }
+            ipu_frames(&s->unit, 1);
+            s->taking = true;
+            s->take_at = s->frame_ends + IPU_TAKE_NS;
+            s->frame_ends += s->frame_ns;
+        } else {
+            return;
+        }
     }
 }
 
@@ -137,7 +159,7 @@ static void xz_ipu_update(XzIpuState *s)
     qemu_set_irq(s->error, ipu_error_line(&s->unit));
     /* the timer brings the frame's end to a guest that waits for its interrupt */
     if (s->counting) {
-        timer_mod(s->frame, s->frame_ends);
+        timer_mod(s->frame, s->taking ? s->take_at : s->frame_ends);
     } else {
         timer_del(s->frame);
     }
@@ -189,6 +211,7 @@ static void xz_ipu_reset(DeviceState *dev)
 
     ipu_reset(&s->unit);
     s->counting = false;
+    s->taking = false;
     xz_ipu_update(s);
 }
 
@@ -225,6 +248,10 @@ static void xz_ipu_realize(DeviceState *dev, Error **errp)
     XzIpuState *s = XZ_IPU(dev);
     Object *obj = OBJECT(dev);
 
+    if (s->frame_ns <= IPU_TAKE_NS) {
+        error_setg(errp, "%s: frame-ns must be longer than a buffer's take, %u ns", TYPE_XZ_IPU, IPU_TAKE_NS);
+        return;
+    }
     s->words = g_new0(uint32_t, IPU_WORDS);
     ipu_init(&s->unit, s->words);
     memory_region_init_io(&s->mmio, obj, &xz_ipu_ops, s, TYPE_XZ_IPU, IPU_REGION);

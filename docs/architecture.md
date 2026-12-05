@@ -109,7 +109,7 @@ A test can hold either link's clock, and can capture everything the far end sees
 
 The first image processing unit (IPU1) is modelled as far as the kernel's display driver
 needs: its registers, a frame's end every 16.24 ms (the deck panel's rate) as the vertical
-blank, and page flips. The picture that channel 23 scans out can be read with the monitor's
+blank, and page flips: a ready buffer is taken 0.48 ms after the frame's end, as measured on the unit, not with it. The picture that channel 23 scans out can be read with the monitor's
 `screendump`. The LVDS receiver (the panel's serial video link) and the panel are not modelled, so a wrong lane mapping or
 panel timing would still show a picture here. A frame's end is applied at the guest's next
 access to the unit, which places it inside the driver's register sequences far more often

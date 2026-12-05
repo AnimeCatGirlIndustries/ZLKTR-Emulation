@@ -109,25 +109,29 @@ static void a_frames_end_is_the_displays_interrupt(void)
 {
     power_on();
     /* nothing scanning out: a frame ends nowhere */
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_INT_STAT) == 0 && u.count[IPU_COUNT_FRAMES] == 0);
     /* a loader's display, no interrupt asked for: the status is set, the line stays */
     ipu_write(&u, IPU_CONF, IPU_CONF_DI0_EN);
     ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 23);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_INT_STAT) == (1u << 23) && !ipu_sync_line(&u) && u.count[IPU_COUNT_FRAMES] == 1);
     /* the kernel asks for it: the line is up until the status is cleared, and again a frame on */
     ipu_write(&u, IPU_INT_CTRL, 1u << 23);
     CHECK(ipu_sync_line(&u) && !ipu_error_line(&u));
     ipu_write(&u, IPU_INT_STAT, 1u << 23);
     CHECK(!ipu_sync_line(&u));
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_sync_line(&u));
     /* frames that ended unseen are counted, and leave one status bit and one buffer taken */
     ipu_write(&u, IPU_INT_STAT, 1u << 23);
     ipu_write(&u, IPU_CHA_DB_MODE_SEL, 1u << 23);
     ipu_write(&u, IPU_CHA_BUF1_RDY, 1u << 23);
     ipu_frames(&u, 100);
+    ipu_take(&u);
     CHECK(u.count[IPU_COUNT_FRAMES] == 102 && u.count[IPU_COUNT_FLIPS] == 1 && ipu_sync_line(&u));
     CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == (1u << 23));
     ipu_frames(&u, 0);
@@ -136,7 +140,8 @@ static void a_frames_end_is_the_displays_interrupt(void)
     /* the channel off (the display's other channels are not its frame): no more frames */
     ipu_write(&u, IPU_INT_STAT, 1u << 23);
     ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 28);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(!ipu_sync_line(&u) && u.count[IPU_COUNT_FRAMES] == 2);
     /* the two lines: registers 5 to 10 are the errors, the others the synchronous ones */
     words[IPU_INT_STAT / 4 + 4] = 1;
@@ -163,7 +168,8 @@ static void a_ready_buffer_is_taken_at_the_frames_end(void)
     ipu_write(&u, IPU_IDMAC_CHA_EN, bg);
     ipu_write(&u, IPU_CHA_DB_MODE_SEL, bg);
     /* nothing ready: frames end and the buffer stays */
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == 0 && u.count[IPU_COUNT_FLIPS] == 0);
     for (int flip = 0; flip < 6; flip++) {
         uint32_t current = ipu_read(&u, IPU_CHA_CUR_BUF) & bg;
@@ -171,23 +177,31 @@ static void a_ready_buffer_is_taken_at_the_frames_end(void)
 
         CHECK((current != 0) == (flip % 2 == 1));
         ipu_write(&u, ready, bg);
-        /* until the frame's end the buffer waits, ready */
+        /* until the frame's end the buffer waits, ready; and at the frame's end too, with its
+         * interrupt raised: the unit takes it IPU_TAKE_NS later, in the blanking */
         CHECK(ipu_read(&u, ready) == bg && (ipu_read(&u, IPU_CHA_CUR_BUF) & bg) == current);
-        ipu_frame(&u);
+        ipu_frames(&u, 1);
+        CHECK(ipu_read(&u, IPU_INT_STAT) & bg);
+        CHECK(ipu_read(&u, ready) == bg && (ipu_read(&u, IPU_CHA_CUR_BUF) & bg) == current);
+        ipu_write(&u, IPU_INT_STAT, bg);
+        ipu_take(&u);
         CHECK(ipu_read(&u, ready) == 0 && (ipu_read(&u, IPU_CHA_CUR_BUF) & bg) != current);
         /* the next frame's end with nothing ready changes nothing */
-        ipu_frame(&u);
+        ipu_frames(&u, 1);
+        ipu_take(&u);
         CHECK((ipu_read(&u, IPU_CHA_CUR_BUF) & bg) != current);
     }
     CHECK(u.count[IPU_COUNT_FLIPS] == 6);
     /* the buffer being scanned out marked ready is not a flip */
     ipu_write(&u, IPU_CHA_BUF0_RDY, bg);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == 0 && ipu_read(&u, IPU_CHA_BUF0_RDY) == bg && u.count[IPU_COUNT_FLIPS] == 6);
     /* the kernel's channel disable: ones clear the ready bits while IPU_GPR says so, and a
      * one to the current-buffer register puts the channel on buffer 0 */
     ipu_write(&u, IPU_CHA_BUF1_RDY, bg);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == bg);
     ipu_write(&u, IPU_CHA_BUF1_RDY, bg | 1);
     ipu_write(&u, IPU_GPR, 0xf0300000);
@@ -200,14 +214,16 @@ static void a_ready_buffer_is_taken_at_the_frames_end(void)
     /* a channel that is off takes nothing */
     ipu_write(&u, IPU_IDMAC_CHA_EN, 1u << 28);
     ipu_write(&u, IPU_CHA_BUF1_RDY, bg);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_CHA_CUR_BUF) == 0 && (ipu_read(&u, IPU_CHA_BUF1_RDY) & bg));
     /* one buffer only: buffer 0 is taken each time it is marked ready */
     power_on();
     ipu_write(&u, IPU_CONF, IPU_CONF_DI0_EN);
     ipu_write(&u, IPU_IDMAC_CHA_EN, bg);
     ipu_write(&u, IPU_CHA_BUF0_RDY, bg);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_read(&u, IPU_CHA_BUF0_RDY) == 0 && ipu_read(&u, IPU_CHA_CUR_BUF) == 0 && u.count[IPU_COUNT_FLIPS] == 1);
     /* nothing in flight: the channels' busy word reads zero */
     CHECK(ipu_read(&u, IPU_IDMAC + 0x100) == 0);
@@ -294,7 +310,8 @@ static void the_kernels_picture_follows_its_flips(void)
     /* a flip: the other buffer ready, taken at the frame's end */
     ipu_write(&u, IPU_CHA_BUF1_RDY, 1u << 23);
     CHECK(ipu_picture(&u, &pic) && pic.address == 0x18000000);
-    ipu_frame(&u);
+    ipu_frames(&u, 1);
+    ipu_take(&u);
     CHECK(ipu_picture(&u, &pic) && pic.address == 0x18200000);
     /* a format this model does not draw is no picture, and counted: 18 bits, then planar */
     cpmem_set(23, 0, 107, 3, 2);

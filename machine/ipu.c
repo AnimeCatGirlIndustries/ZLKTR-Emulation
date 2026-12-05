@@ -68,8 +68,8 @@ static uint32_t ipu_ready_select(uint32_t offset)
     }
 }
 
-/* A frame's end on a display plane's channel: the buffer it is not scanning out is taken
- * if it is ready. */
+/* A display plane's channel at the instant after a frame's end when the unit takes a buffer:
+ * the one it is not scanning out, if that one is ready. */
 static void ipu_take_buffer(Ipu *s, unsigned channel)
 {
     uint32_t bit = 1u << channel;
@@ -159,22 +159,29 @@ bool ipu_scanning(const Ipu *s)
            (s->words[IPU_IDMAC_CHA_EN / 4] & IPU_DISPLAY_CHANNELS);
 }
 
-void ipu_frame(Ipu *s)
+static bool ipu_frames_run(const Ipu *s)
 {
-    ipu_frames(s, 1);
+    return (s->words[IPU_CONF / 4] & (IPU_CONF_DI0_EN | IPU_CONF_DI1_EN)) &&
+           (s->words[IPU_IDMAC_CHA_EN / 4] & (1u << IPU_CHANNEL_BG));
 }
 
 void ipu_frames(Ipu *s, uint32_t n)
 {
-    if (!n || !(s->words[IPU_CONF / 4] & (IPU_CONF_DI0_EN | IPU_CONF_DI1_EN)) ||
-        !(s->words[IPU_IDMAC_CHA_EN / 4] & (1u << IPU_CHANNEL_BG))) {
+    if (!n || !ipu_frames_run(s)) {
         return;
     }
     s->count[IPU_COUNT_FRAMES] += n;
-    ipu_take_buffer(s, IPU_CHANNEL_BG);
-    ipu_take_buffer(s, IPU_CHANNEL_FG);
     /* end of frame of channel 23: bit 23 of the first status register */
     s->words[IPU_INT_STAT / 4] |= 1u << IPU_CHANNEL_BG;
+}
+
+void ipu_take(Ipu *s)
+{
+    if (!ipu_frames_run(s)) {
+        return;
+    }
+    ipu_take_buffer(s, IPU_CHANNEL_BG);
+    ipu_take_buffer(s, IPU_CHANNEL_FG);
 }
 
 static bool ipu_line(const Ipu *s, unsigned first, unsigned last)

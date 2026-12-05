@@ -12,13 +12,22 @@
  *     once a frame: its status bit is set while the unit has a display interface enabled
  *     and the channel enabled, and the unit's line is raised while its control bit is set;
  *   - a display plane's two buffers (channels 23 and 27): a driver marks a buffer ready by
- *     writing a one to its ready register; at a frame's end the unit takes the buffer it is
- *     not scanning out if that one is ready, clears its ready bit and says in
+ *     writing a one to its ready register; a fixed time after a frame's end (IPU_TAKE_NS,
+ *     in the blanking) the unit takes the buffer it is not scanning out if that one is
+ *     ready, clears its ready bit and says in
  *     IPU_CHA_CUR_BUF which it now scans out. The kernel reads that at every page flip to
  *     write the next frame's address for the other buffer. A one written to IPU_CHA_CUR_BUF
  *     puts the channel back on buffer 0. While IPU_GPR selects it, a one written to a
  *     ready register clears the bit instead of setting it (the kernel writes 0xF0300000 to
- *     IPU_GPR around a channel's disable);
+ *     IPU_GPR around a channel's disable). The time is measured on the unit, not given by
+ *     the reference manual (Rev. 2, 37.4.12 says only that the unit checks "at end of each
+ *     frame" and updates CUR_BUF and BUF_RDY): on channel 23 of the deck's panel (800x480 in
+ *     928x525 at 30 MHz, a frame 16.24 ms) a ready bit stayed set at the kernel's flip event
+ *     and cleared, with CUR_BUF changing in the same step, 474 to 485 us after the event's
+ *     timestamp, which the kernel takes in its end-of-frame handler some tens of
+ *     microseconds after the interrupt; no flip was seen taken at the interrupt itself. A
+ *     bit set between the frame's end and that instant is taken at it; one set after it waits
+ *     for the next frame (xz-linux's display session, probe `xzt flips`, 2026-12-05);
  *   - a reset of the unit through the SoC's reset controller: every register to its reset
  *     value.
  * An address in the unit's window that is in none of its blocks reads zero, drops a write
@@ -41,6 +50,9 @@
 
 #ifndef HW_ARM_XDJ_XZ_IPU_H
 #define HW_ARM_XDJ_XZ_IPU_H
+
+/* from a frame's end to the taking of a ready buffer: measured on the unit (above) */
+#define IPU_TAKE_NS 480000u
 
 #ifdef XZ_HOST_TEST
 #include <stdbool.h>
@@ -134,9 +146,11 @@ void ipu_write(Ipu *s, uint32_t offset, uint32_t value);
  * which is what the kernel's hand-over looks at. */
 bool ipu_scanning(const Ipu *s);
 /* A frame of the display has ended; or n of them since the caller last said, of which only
- * the last can still be seen: n ends of frame counted, one buffer taken, the status set. */
-void ipu_frame(Ipu *s);
+ * the last can still be seen: n ends of frame counted and the status set. No buffer is taken
+ * at a frame's end: the caller calls ipu_take IPU_TAKE_NS after it. */
 void ipu_frames(Ipu *s, uint32_t n);
+/* The instant after a frame's end when the unit takes a ready buffer (above). */
+void ipu_take(Ipu *s);
 /* The unit's two lines: its synchronous interrupts (registers 1 to 4 and 11 to 15) and
  * its errors (5 to 10): any status bit whose control bit is set. */
 bool ipu_sync_line(const Ipu *s);
