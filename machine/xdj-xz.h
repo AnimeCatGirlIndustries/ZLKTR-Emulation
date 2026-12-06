@@ -78,11 +78,11 @@
  * the monitor as a stick is (usb_midi_dev.c around usb_midi.c). Property "chardev": its
  * MIDI wire */
 #define TYPE_XZ_USB_MIDI "xdj-xz-usb-midi"
-/* the SoC's general-purpose registers in the pad controller (IOMUXC GPR0 to GPR13): held
- * as written. GPR2 has the LVDS bridge's channel modes, which a kernel reads to tell a
- * display a loader left running */
-#define XZ_IOMUXC_GPR_ADDR 0x020e0000
-#define XZ_IOMUXC_GPR_WORDS 14
+/* the pad controller (iomuxc_dev.c around iomuxc.c): its 590 registers as storage, with the
+ * part's reset values. GPR2 has the LVDS bridge's channel modes, which a kernel reads to
+ * tell a display a loader left running */
+#define TYPE_XZ_IOMUXC "xdj-xz-iomuxc"
+#define XZ_IOMUXC_ADDR 0x020e0000
 /* what no model answers: a region under all the others that counts and lists the
  * addresses touched (void.c). Property "chardev": where the list goes */
 #define TYPE_XZ_VOID "xdj-xz-void"

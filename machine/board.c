@@ -182,36 +182,6 @@ static const MemoryRegionOps xz_src_ops = {
 };
 
 /*
- * The pad controller's general-purpose registers, GPR0 to GPR13: held as written, zero
- * after a reset (assumed: the part's reset values are not looked up yet; no client reads
- * one before writing it but GPR2, where zero is "no LVDS channel on").
- */
-static uint32_t xz_gpr[XZ_IOMUXC_GPR_WORDS];
-
-static uint64_t xz_gpr_read(void *opaque, hwaddr offset, unsigned size)
-{
-    return xz_gpr[offset / 4];
-}
-
-static void xz_gpr_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
-{
-    xz_gpr[offset / 4] = value;
-}
-
-static const MemoryRegionOps xz_gpr_ops = {
-    .read = xz_gpr_read,
-    .write = xz_gpr_write,
-    .endianness = DEVICE_LITTLE_ENDIAN,
-    .valid.min_access_size = 4,
-    .valid.max_access_size = 4,
-};
-
-static void xz_gpr_reset(void *opaque)
-{
-    memset(xz_gpr, 0, sizeof(xz_gpr));
-}
-
-/*
  * PERIPHCLK, the clock of the Cortex-A9's private timers: half the ARM clock, which the
  * clock controller's registers give as the kernel's clock driver reads them (PLL1 at
  * 24 MHz times its divider over two; or, while PLL1 is being changed, the step clock: the
@@ -457,11 +427,18 @@ static void xz_init(MachineState *machine)
         memory_region_add_subregion_overlap(get_system_memory(), FSL_IMX6_SRC_ADDR, over, 1);
     }
 
-    /* the first image processing unit's registers, where the SoC has the unit, and the
-     * general-purpose registers of the pad controller, held as written */
+    /* the pad controller, where the SoC has it and QEMU's model of the SoC has nothing */
+    {
+        DeviceState *dev = qdev_new(TYPE_XZ_IOMUXC);
+
+        object_property_add_child(OBJECT(machine), "iomuxc", OBJECT(dev));
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, XZ_IOMUXC_ADDR, 1);
+    }
+
+    /* the first image processing unit's registers, where the SoC has the unit */
     {
         DeviceState *dev = qdev_new(TYPE_XZ_IPU);
-        MemoryRegion *gpr = g_new(MemoryRegion, 1);
 
         object_property_add_child(OBJECT(machine), "ipu1", OBJECT(dev));
         /* named, so that a screen dump can ask for its display */
@@ -471,10 +448,6 @@ static void xz_init(MachineState *machine)
         sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, FSL_IMX6_IPU1_SYNC_IRQ));
         sysbus_connect_irq(SYS_BUS_DEVICE(dev), 1, qdev_get_gpio_in(gic, FSL_IMX6_IPU1_ERROR_IRQ));
         xz_ipu1_reset = qdev_get_gpio_in_named(dev, "reset", 0);
-        memory_region_init_io(gpr, OBJECT(machine), &xz_gpr_ops, NULL, "xdj-xz-iomuxc-gpr",
-                              XZ_IOMUXC_GPR_WORDS * 4);
-        memory_region_add_subregion_overlap(get_system_memory(), XZ_IOMUXC_GPR_ADDR, gpr, 1);
-        qemu_register_reset(xz_gpr_reset, NULL);
     }
 
     /* the sound path: the two SSIs, the audio mux and SDMA where the SoC has them, and the

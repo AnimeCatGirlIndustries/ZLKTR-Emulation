@@ -30,6 +30,7 @@ run gpmi gpmi bch apbh nand
 run ocotp ocotp
 run tempmon tempmon
 run gpc gpc
+run iomuxc iomuxc
 run mmdc mmdc
 run gc3d gc3d
 run rtl8309 rtl8309
