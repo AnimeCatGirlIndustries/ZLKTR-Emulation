@@ -161,7 +161,7 @@ static void unseen_against_the_harness(void)
     uint32_t short_select = unseen_of(117 * US);
 
     CHECK(short_select >= 300 && short_select <= 1200);
-    CHECK(unseen_of(127 * US) < 200);
+    CHECK(unseen_of(127 * US) > 100 && unseen_of(127 * US) < 320);   /* 2.1 %: the draws are independent */
     CHECK(unseen_of(145 * US) == 0);
     CHECK(q.missed == 0);
 }

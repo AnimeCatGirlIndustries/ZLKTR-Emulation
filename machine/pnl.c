@@ -50,17 +50,31 @@ void pnl_frame(Pnl *p, const uint8_t *frame, size_t n)
  * The interval between two reads of the select, measured by executing the firmware with its
  * mixer link carrying random lights every 4 ms, 250 ns an instruction in its handlers
  * (the mculink errors remediation session, 2026-12-06, vault runs/xz-linux/
- * 20261206-panel-cs-sampling: 154,329 intervals in 5 us buckets, min 125.5, mean 129.6, max
- * 144.0 us). Drawn by weight, uniform within a bucket, from a fixed seed so runs repeat.
+ * 20261206-panel-cs-sampling, poll_mix.isr250.h25.b1.log: 154,329 intervals in 1 us
+ * buckets, min 125.5, mean 129.6, max 144.0 us). Drawn by weight, uniform within a bucket, from a fixed seed so runs repeat.
  */
 static const struct {
     int32_t from, to;           /* ns */
     uint32_t weight;
 } pnl_intervals[] = {
-    { 125500, 130000, 98795 },
-    { 130000, 135000, 50296 },
-    { 135000, 140000, 4984 },
-    { 140000, 144000, 254 },
+    { 125500, 126000, 1546 },
+    { 126000, 127000, 6831 },
+    { 127000, 128000, 16960 },
+    { 128000, 129000, 42245 },
+    { 129000, 130000, 31213 },
+    { 130000, 131000, 26376 },
+    { 131000, 132000, 12963 },
+    { 132000, 133000, 1540 },
+    { 133000, 134000, 5049 },
+    { 134000, 135000, 4368 },
+    { 135000, 136000, 3382 },
+    { 136000, 137000, 1308 },
+    { 137000, 138000, 186 },
+    { 138000, 139000, 70 },
+    { 139000, 140000, 38 },
+    { 142000, 143000, 198 },
+    { 143000, 144000, 55 },
+    { 144000, 144001, 1 },
 };
 
 static uint32_t pnl_draw(PnlPort *q)
