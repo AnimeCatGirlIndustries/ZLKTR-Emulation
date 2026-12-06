@@ -35,8 +35,10 @@
  * run directory's socket (the chardev "mcu-NAME").
  *
  * The power controller and the panel have a chip select ("cs", active low) and are polled
- * by the SoC every 2 ms: a select period is a frame, answered from its first byte with the
- * reply the model holds. The panel's request line never moves, as on the unit; the power
+ * by the SoC every 2 ms: for the power controller a select period is a frame, answered from
+ * its first byte with the reply the model holds; the panel's port is armed from samples of
+ * its select and frames by its DMA's 20 bytes (pnl.h, PnlPort).
+ * The panel's request line never moves, as on the unit; the power
  * controller's (ERP_REQ) and its write lines (ERP_WRITE, ERP_PNL_WRITE: "write-lines") follow
  * byte 108 of its last frame and its input ERP_CONT ("cont"), low as the deck runs (erp.h);
  * the mixer and the panel take ERP_WRITE in ("erp-write"). The mixer and the jogs have none: a frame is their DMA's count of bytes (96, 148), and their ready lines
@@ -73,7 +75,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
  * stock's cold-start trace has zero replies for 99.5 % of polls begun under 0.4 ms after the
  * last ended, 76 % at 0.4 to 0.5, 21 % at 0.5 to 0.6, tailing off by 0.9 (xz-linux, vault
  * runs/xz-linux/20261205-erp-zero-replies). The model takes the unit's median, 0.5 ms, for
- * every period; the panel by the same scheme (its own figures not measured).
+ * every period. The power controller's only: the panel arms its port from its scan's samples (pnl.h).
  */
 #define XZ_MCU_REARM_NS 500000
 
@@ -115,6 +117,7 @@ struct XzMcuState {
     bool cont;                      /* the power controller: its input ERP_CONT, from the SoC */
     bool erp_write;                 /* the mixer and the panel: ERP_WRITE (ERP_PNL_WRITE) in */
     uint8_t mxr_reply[MXR_FRAME];
+    PnlPort pport;                  /* the panel: its port, armed by its scan's samples */
     bool jog;
     Jog jg;
     uint8_t jog_reply[JOG_FRAME];
@@ -381,6 +384,23 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
     if (s->has_cs && !s->selected) {
         return 0;
     }
+    if (s->panel) {
+        uint32_t frames = s->pnl.accepted + s->pnl.refused;
+
+        miso = pnl_port_byte(&s->pport, &s->pnl, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), val);
+        s->missed_periods = s->pport.missed;
+        if (s->pnl.accepted + s->pnl.refused != frames) {
+            /* a frame came in: what the SoC sent goes to the peer when it changed */
+            s->periods++;
+            if (PNL_FRAME != s->last_in_len || memcmp(s->pport.in, s->last_in, PNL_FRAME)) {
+                memcpy(s->last_in, s->pport.in, PNL_FRAME);
+                s->last_in_len = PNL_FRAME;
+                xz_mcu_send(s, s->pport.in, PNL_FRAME);
+            }
+            memcpy(s->reply, s->pnl.reply, PNL_FRAME);
+        }
+        return miso;
+    }
     if (s->reply_len) {
         if (s->missed) {
             return 0;
@@ -458,6 +478,17 @@ static void xz_mcu_cs(void *opaque, int n, int level)
         return;
     }
     s->selected = !level;
+    if (s->panel) {
+        /* the panel samples its select in its scan and arms its port from that (pnl.h) */
+        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
+        if (level) {
+            pnl_port_release(&s->pport, now);
+        } else {
+            pnl_port_select(&s->pport, now);
+        }
+        return;
+    }
     if (s->reply_len) {
         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 
@@ -574,6 +605,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
     if (s->panel && s->supply_seen != xz_supply_cycles_n) {
         s->supply_seen = xz_supply_cycles_n;
         pnl_reset(&s->pnl);
+        pnl_port_reset(&s->pport, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
         s->pnl.write = s->erp_write;
         memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }
@@ -865,8 +897,12 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
             return;
         }
         pnl_reset(&s->pnl);
+        pnl_port_reset(&s->pport, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
         memcpy(s->reply, s->pnl.reply, PNL_FRAME);
         object_property_add_bool(OBJECT(dev), "write", xz_pnl_get_write, xz_pnl_set_write);
+        /* select periods answered with zeros because the last one's low fell between two
+         * samples ("missed" counts those begun before the port was enabled) */
+        object_property_add_uint32_ptr(OBJECT(dev), "unseen", &s->pport.unseen, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->pnl.accepted, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->pnl.refused, OBJ_PROP_FLAG_READ);
     }
