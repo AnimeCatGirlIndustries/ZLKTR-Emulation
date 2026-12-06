@@ -166,6 +166,16 @@ static void inputs_and_reply(void)
     mxr_reply(&m, r);
     mxr_reply(&m, r);
     CHECK(r[0] == 0x08 && r[20] == 0x80 && r[40] == 1 && r[41] == 0x10 && r[46] == 7 && r[48] == 1 && r[49] == 0x16);
+    CHECK(!(r[11] & 0x80));
+    /* byte 11 bit 7 is ERP_WRITE at its pin, whatever the inputs stand */
+    m.erp_write = true;
+    mxr_reply(&m, r);
+    CHECK((r[11] & 0x80) && mcu_check_frame(r, 56));
+    a[11] = 0x80;
+    mxr_set_inputs(&m, a);
+    m.erp_write = false;
+    mxr_reply(&m, r);
+    CHECK(!(r[11] & 0x80));
 }
 
 int main(void)

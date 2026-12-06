@@ -156,6 +156,8 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
     reply[0] &= ~(0x80 | 0x40 | 0x10 | 0x08 | 0x01);
     /* the idle bit, the firmware's: no meter lit and no control moved in the model */
     reply[0] |= 0x08;
+    /* the port state: the level of ERP_WRITE at its pin (the spec's reply, byte 11 bit 7) */
+    reply[11] = (reply[11] & 0x7f) | (m->erp_write ? 0x80 : 0);
     /* its own version, a constant of the firmware */
     reply[48] = MXR_VERSION >> 8;
     reply[49] = MXR_VERSION & 0xff;

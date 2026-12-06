@@ -366,6 +366,53 @@ static void the_log_keeps_the_latest(void)
     CHECK(e.log[ERP_LOG - 1].high == false && e.log[ERP_LOG - 2].high == true);
 }
 
+/* A good frame with byte 108 as given. */
+static void send_mode(uint8_t mode, bool good, int64_t now)
+{
+    uint16_t crc;
+
+    frame(0, 0, true);
+    f[ERP_MODE_AT] = mode;
+    crc = mcu_check_crc(f, ERP_CHECKED);
+    f[ERP_CHECKED] = crc >> 8;
+    f[ERP_CHECKED + 1] = (crc & 0xff) ^ (good ? 0 : 1);
+    erp_frame(&e, f, sizeof(f), now);
+}
+
+/* Byte 108 sets the side lines: 3, ERP_REQ copies ERP_CONT; 4, high; 5, the write lines copy
+ * ERP_CONT; everything else low; a refused frame changes nothing; low in standby. */
+static void byte_108_sets_the_side_lines(void)
+{
+    erp_init(&e, 0, 0);
+    CHECK(!erp_req(&e, true) && !erp_write(&e, true));
+    send_mode(0, true, 1);
+    CHECK(!erp_req(&e, true) && !erp_write(&e, true));
+    send_mode(3, true, 2);
+    CHECK(erp_req(&e, true) && !erp_req(&e, false) && !erp_write(&e, true));
+    send_mode(4, true, 3);
+    CHECK(erp_req(&e, false) && erp_req(&e, true) && !erp_write(&e, true));
+    send_mode(5, true, 4);
+    CHECK(!erp_req(&e, true) && erp_write(&e, true) && !erp_write(&e, false));
+    send_mode(4, false, 5);
+    CHECK(!erp_req(&e, true) && erp_write(&e, true));
+    send_mode(1, true, 6);
+    CHECK(!erp_req(&e, true) && !erp_write(&e, true));
+    send_mode(9, true, 7);
+    CHECK(!erp_req(&e, true) && !erp_write(&e, true));
+    /* the power-off frame itself in mode 4: the line high until the supply goes */
+    frame(0, ERP_POWER_OFF, true);
+    f[ERP_MODE_AT] = 4;
+    {
+        uint16_t crc = mcu_check_crc(f, ERP_CHECKED);
+
+        f[ERP_CHECKED] = crc >> 8, f[ERP_CHECKED + 1] = crc & 0xff;
+    }
+    erp_frame(&e, f, sizeof(f), 1 * S);
+    CHECK(e.supply && erp_req(&e, false));
+    erp_advance(&e, 2 * S);
+    CHECK(!e.supply && erp_mode(&e) == 4 && !erp_req(&e, true) && !erp_write(&e, true));
+}
+
 int main(void)
 {
     RUN(muted_from_the_start_and_only_good_frames_count);
@@ -379,6 +426,7 @@ int main(void)
     RUN(woken_from_standby);
     RUN(placed_and_lights_dark);
     RUN(the_standby_light_and_mode);
+    RUN(byte_108_sets_the_side_lines);
     RUN(the_link_off);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);

@@ -64,7 +64,7 @@
 /* the board's pull-up resistors on lines nothing on the machine drives (pullup.c). Output
  * lines "line": each high from the end of every reset */
 #define TYPE_XZ_PULLUP "xdj-xz-pullup"
-#define XZ_PULLUP_LINES 3
+#define XZ_PULLUP_LINES 6
 /* two machines' Ethernet on one wire: a net filter on a machine's user network, its stream
  * on a chardev joined to the other machine's (wire_dev.c around wire.c). Made by the board
  * when the machine's property "wire" names the chardev. Property "cut" */

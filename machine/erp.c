@@ -285,6 +285,23 @@ uint8_t erp_mode(const Erp *e)
     return e->have_last ? e->last[ERP_MODE_AT] : 0;
 }
 
+bool erp_req(const Erp *e, bool cont)
+{
+    switch (e->supply ? erp_mode(e) : 0) {
+    case 3:
+        return cont;
+    case 4:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool erp_write(const Erp *e, bool cont)
+{
+    return e->supply && erp_mode(e) == 5 && cont;
+}
+
 bool erp_lights_dark(const Erp *e)
 {
     if (!e->have_last) {

@@ -51,6 +51,12 @@
  *     01 00, 26, 30 and 31 zero; the check over bytes 0 to 31 at 32 and 33, two zero bytes
  *     after; the same for a refused frame. No byte tells the mute, the supply, a fault or the
  *     state.
+ *   - byte 108 of the last accepted frame sets its side lines (the spec's "The frame", the
+ *     firmware read; the stock host's factory tests of the lines fit it): 0, as stock runs,
+ *     the request line ERP_REQ low; 3, ERP_REQ copies its input ERP_CONT; 4, ERP_REQ high;
+ *     5, ERP_WRITE and ERP_PNL_WRITE copy ERP_CONT and ERP_REQ is low; 1 and 2 set a state of
+ *     its own (not read further), the lines low; any other value acts as 0. In standby the
+ *     lines are low (the SoC unpowered: assumed);
  *
  * Not modelled: the starting state's half second with the resets held and its 7 s of light
  * data ignored (the model is running muted from the reset); the fault input (low over 4 ms
@@ -82,7 +88,7 @@
 #define ERP_CHECKED 112             /* the check covers bytes 0 to 111, stored at 112 and 113 */
 #define ERP_REPLY 36
 #define ERP_STANDBY_LIGHT_AT 104    /* bit 0: the standby light */
-#define ERP_MODE_AT 108             /* a mode of the controller's own (spec: not read further) */
+#define ERP_MODE_AT 108             /* the mode of the request and write lines (erp_req, erp_write) */
 #define ERP_UNMUTE_AT 109           /* bit 0: the SoC asks for the outputs */
 #define ERP_UPDATE_AT 110
 #define ERP_UPDATE 0x55
@@ -188,9 +194,15 @@ bool erp_lights_dark(const Erp *e);
 /* The standby light: in standby with the switch on the controller lights it; with the
  * supply on, as the last accepted frame's byte 104 bit 0 says; blank in the update. */
 bool erp_standby_light(const Erp *e);
-/* The last accepted frame's byte 108, 0 before one: a mode of the controller's own, 1 to 5,
- * whose effects beyond the standby light are not read. */
+/* The last accepted frame's byte 108, 0 before one: the mode of the controller's request
+ * and write lines (low in standby whatever it is). */
 uint8_t erp_mode(const Erp *e);
+/* ERP_REQ, its output to the SoC, with its input ERP_CONT at `cont`: mode 3 copies ERP_CONT,
+ * mode 4 holds it high, every other mode low (as the deck runs). */
+bool erp_req(const Erp *e, bool cont);
+/* ERP_WRITE and ERP_PNL_WRITE, its outputs to the SoC, the mixer and the jogs, and to the
+ * panel's microcontroller: mode 5 has both copy ERP_CONT, every other mode low. */
+bool erp_write(const Erp *e, bool cont);
 /* The reply the next transfer gets. */
 void erp_reply(const Erp *e, uint8_t reply[ERP_REPLY]);
 

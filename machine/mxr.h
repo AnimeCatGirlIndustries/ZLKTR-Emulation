@@ -30,8 +30,8 @@
  * The firmware's own in the reply: byte 0 bit 3, the idle flag (set from the second reply on,
  * clear in test mode; the firmware clears it while a control moves or a meter lights, which
  * the model does not: assumed set), bytes 24 to 39 (the on-air flags and the effects' state)
- * zero unless running, its version at 48
- * and 49 (01 16), and the first reply after a reset (zero but 31 = 02 and the version). At
+ * zero unless running, byte 11 bit 7 the level of ERP_WRITE at its pin (the power
+ * controller's line, mxr.erp_write), its version at 48 and 49 (01 16), and the first reply after a reset (zero but 31 = 02 and the version). At
  * rest the inputs are stock's second reply's: the selector's count at 8000, the DSP's, the
  * panel's and the XPAD's versions.
  *
@@ -93,6 +93,7 @@ typedef struct {
     uint16_t counter;
     bool first_reply;           /* the first reply after a reset: idle flag clear */
     uint8_t test_number;
+    bool erp_write;             /* the net ERP_WRITE at its pin: reply byte 11 bit 7 */
     uint8_t inputs[MXR_REPLY_CHECKED];
     uint8_t queue[MXR_QUEUE][MXR_REPLY_CHECKED];
     uint32_t queued, queue_head;

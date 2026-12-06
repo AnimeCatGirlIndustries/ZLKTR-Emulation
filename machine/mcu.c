@@ -36,8 +36,10 @@
  *
  * The power controller and the panel have a chip select ("cs", active low) and are polled
  * by the SoC every 2 ms: a select period is a frame, answered from its first byte with the
- * reply the model holds; their request lines never move, as on the unit. The mixer and the
- * jogs have none: a frame is their DMA's count of bytes (96, 148), and their ready lines
+ * reply the model holds. The panel's request line never moves, as on the unit; the power
+ * controller's (ERP_REQ) and its write lines (ERP_WRITE, ERP_PNL_WRITE: "write-lines") follow
+ * byte 108 of its last frame and its input ERP_CONT ("cont"), low as the deck runs (erp.h);
+ * the mixer and the panel take ERP_WRITE in ("erp-write"). The mixer and the jogs have none: a frame is their DMA's count of bytes (96, 148), and their ready lines
  * (low: ready) follow the model.
  *
  * The socket's peer is the outside world: a whole reply it writes stands the inputs of the
@@ -109,6 +111,9 @@ struct XzMcuState {
     uint32_t lost;                  /* a gated one: bytes clocked while its port was not armed */
     int64_t lost_ns;                /* when the last of them was */
     uint32_t hold_us;               /* the gated links' hold after a frame; 0: the firmware's */
+    qemu_irq write_line;            /* the power controller: ERP_WRITE and ERP_PNL_WRITE out */
+    bool cont;                      /* the power controller: its input ERP_CONT, from the SoC */
+    bool erp_write;                 /* the mixer and the panel: ERP_WRITE (ERP_PNL_WRITE) in */
     uint8_t mxr_reply[MXR_FRAME];
     bool jog;
     Jog jg;
@@ -127,6 +132,14 @@ struct XzMcuState {
     guint outbox_watch;
     uint32_t dropped;
 };
+
+/* The power controller's side lines from byte 108 of its last frame and ERP_CONT (erp.h):
+ * the request line on "ready", the write lines on "write-lines" */
+static void xz_erp_lines(XzMcuState *s)
+{
+    qemu_set_irq(s->ready, erp_req(&s->erp, s->cont));
+    qemu_set_irq(s->write_line, erp_write(&s->erp, s->cont));
+}
 
 static void xz_mcu_update_ready(XzMcuState *s)
 {
@@ -158,7 +171,11 @@ static void xz_mcu_update_ready(XzMcuState *s)
         }
         return;
     }
-    /* the polled two: their request lines never move */
+    if (s->power_controller) {
+        xz_erp_lines(s);
+        return;
+    }
+    /* the panel: its request line never moves as the deck runs */
     qemu_set_irq(s->ready, 0);
 }
 
@@ -286,6 +303,28 @@ static void xz_erp_update(XzMcuState *s)
     } else {
         timer_mod(s->erp_timer, next);
     }
+    xz_erp_lines(s);
+}
+
+/* ERP_CONT, the SoC's output into the power controller */
+static void xz_erp_cont(void *opaque, int n, int level)
+{
+    XzMcuState *s = XZ_MCU(opaque);
+
+    s->cont = level;
+    if (s->power_controller) {
+        xz_erp_lines(s);
+    }
+}
+
+/* ERP_WRITE into the mixer, ERP_PNL_WRITE into the panel */
+static void xz_mcu_erp_write(void *opaque, int n, int level)
+{
+    XzMcuState *s = XZ_MCU(opaque);
+
+    s->erp_write = level;
+    s->mxr.erp_write = level;
+    s->pnl.write = level;
 }
 
 static void xz_erp_restart(void *opaque)
@@ -526,6 +565,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
         s->supply_seen = xz_supply_cycles_n;
         s->pos = 0;
         mxr_reset(&s->mxr, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), MXR_ARM_NS);
+        s->mxr.erp_write = s->erp_write;
         if (s->hold_us) {
             s->mxr.busy_ns = (int64_t)s->hold_us * 1000;
         }
@@ -534,6 +574,7 @@ static void xz_mcu_reset_hold(Object *obj, ResetType type)
     if (s->panel && s->supply_seen != xz_supply_cycles_n) {
         s->supply_seen = xz_supply_cycles_n;
         pnl_reset(&s->pnl);
+        s->pnl.write = s->erp_write;
         memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }
 }
@@ -846,6 +887,9 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         xz_erp_properties(s);
     }
     qdev_init_gpio_out_named(DEVICE(dev), &s->ready, "ready", 1);
+    qdev_init_gpio_out_named(DEVICE(dev), &s->write_line, "write-lines", 1);
+    qdev_init_gpio_in_named(DEVICE(dev), xz_erp_cont, "cont", 1);
+    qdev_init_gpio_in_named(DEVICE(dev), xz_mcu_erp_write, "erp-write", 1);
     qdev_init_gpio_in_named(DEVICE(dev), xz_mcu_cs, "cs", 1);
     qemu_chr_fe_set_handlers(&s->chr, xz_mcu_can_receive, xz_mcu_receive,
                              NULL, NULL, s, NULL, true);

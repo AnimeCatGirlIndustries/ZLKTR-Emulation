@@ -9,7 +9,7 @@
  *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
  *   - the touch controller on I2C3 at 0x48 (tsc2007_dev.c);
  *   - the USB-A hub on the second host port, its SMBus side at 0x44 on I2C1 (tusb4020_dev.c);
- *   - the board's pull-ups on the I2C buses' data lines (pullup.c);
+ *   - the board's pull-ups on the I2C buses' data lines and three active-low inputs (pullup.c);
  *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
  *     line on the SoC's GPIO (mcu.c);
  *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
@@ -123,12 +123,62 @@ static const MemoryRegionOps xz_digprog_ops = {
 };
 
 /*
+ * The boot ROM's last page, 0x17000 to 0x17fff: a read raises a bus error on the running
+ * unit, where the other 23 pages read (xz-linux, xz/docs/kernel/notes/board-values.md, "What
+ * the ROM image shows"; no call or branch in the ROM lands there, and its one table entry
+ * of 0x17000 reads as the start of a region it protects). Whether the ROM reads the page
+ * itself before it is closed is not known, nor what a write does: the model refuses every access, counted
+ * ("rom-page-refused" of /machine), and a ROM start shows whether it ever makes one.
+ */
+#define XZ_ROM_CLOSED_ADDR 0x17000
+#define XZ_ROM_CLOSED_SIZE 0x1000
+static uint32_t xz_rom_closed_refused;
+
+static MemTxResult xz_rom_closed_read(void *opaque, hwaddr offset, uint64_t *data,
+                                      unsigned size, MemTxAttrs attrs)
+{
+    xz_rom_closed_refused++;
+    *data = 0;
+    return MEMTX_ERROR;
+}
+
+static MemTxResult xz_rom_closed_write(void *opaque, hwaddr offset, uint64_t value,
+                                       unsigned size, MemTxAttrs attrs)
+{
+    xz_rom_closed_refused++;
+    return MEMTX_ERROR;
+}
+
+static const MemoryRegionOps xz_rom_closed_ops = {
+    .read_with_attrs = xz_rom_closed_read,
+    .write_with_attrs = xz_rom_closed_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+};
+
+/*
  * The reset controller, where QEMU's model of it differs from the part: the two boot-mode
  * words read as the unit's, and a write of a self-clearing reset bit does not leave the bit
  * set. Everything else goes to QEMU's model, which starts and stops the processors.
  */
-/* GPR10 keeps its value over a reset: it is not part of any device's reset state here. */
+/*
+ * GPR10 is reset only by a power-on reset (reference manual rev. 2, 60.7.16: "Reset only by
+ * POR"; 8.x "Persistent Bits": bit 30 selects the secondary firmware copy across a warm
+ * reset). On this board the power controller drives POR_B, so the register keeps its value
+ * over a watchdog's or the reset controller's own reset and is cleared when the controller
+ * cuts the supply and brings it back.
+ */
 static uint32_t xz_src_gpr10;
+static uint32_t xz_src_gpr10_supply;   /* the supply's cycles as of the last reset */
+
+static void xz_src_reset(void *opaque)
+{
+    if (xz_supply_cycles() != xz_src_gpr10_supply) {
+        xz_src_gpr10_supply = xz_supply_cycles();
+        xz_src_gpr10 = 0;
+    }
+}
 
 /* the image processing unit's reset line, pulsed by the reset controller's software reset */
 static qemu_irq xz_ipu1_reset;
@@ -300,7 +350,12 @@ static void xz_init(MachineState *machine)
      * stock loader reads each as a GPIO to tell a stuck bus (its board file's
      * mx6q_i2c_gpio_check_sda: I2C1's on GPIO5_IO26, I2C2's on GPIO4_IO13, I2C3's on
      * GPIO1_IO06) and, finding one low, clocks the bus and reports a failed recovery. The
-     * clock lines it only drives. */
+     * clock lines it only drives.
+     * And three active-low lines high at rest: the USB-A ports' over-current lines, USB1_OCS
+     * (GPIO4_IO30) and USB2_OCS (GPIO7_IO12), and the debug header's card detect, SD3_xCD
+     * (GPIO6_IO15). The stock kernel runs with level-low interrupts enabled on all three and
+     * no storm of them (xz-linux, xz/docs/kernel/notes/board-values.md, gpio.interrupts and
+     * usb.a.hub; the resistors' values are not read) */
     {
         DeviceState *pullups = qdev_new(TYPE_XZ_PULLUP);
 
@@ -309,6 +364,9 @@ static void xz_init(MachineState *machine)
         qdev_connect_gpio_out_named(pullups, "line", 0, qdev_get_gpio_in(DEVICE(&s->gpio[4]), 26));
         qdev_connect_gpio_out_named(pullups, "line", 1, qdev_get_gpio_in(DEVICE(&s->gpio[3]), 13));
         qdev_connect_gpio_out_named(pullups, "line", 2, qdev_get_gpio_in(DEVICE(&s->gpio[0]), 6));
+        qdev_connect_gpio_out_named(pullups, "line", 3, qdev_get_gpio_in(DEVICE(&s->gpio[3]), 30));
+        qdev_connect_gpio_out_named(pullups, "line", 4, qdev_get_gpio_in(DEVICE(&s->gpio[6]), 12));
+        qdev_connect_gpio_out_named(pullups, "line", 5, qdev_get_gpio_in(DEVICE(&s->gpio[5]), 15));
     }
 
     /* the panel microcontrollers */
@@ -335,6 +393,26 @@ static void xz_init(MachineState *machine)
             qdev_connect_gpio_out(DEVICE(&s->gpio[xz_buses[i].cs_bank - 1]), xz_buses[i].cs_line,
                                   qdev_get_gpio_in_named(dev, "cs", 0));
         }
+    }
+
+    /* the power controller's side lines (xz-linux, xz/docs/kernel/notes/board-values.md,
+     * mcu.side_lines): ERP_CONT from the SoC (GPIO1_IO18); ERP_WRITE to the SoC (GPIO3_IO30)
+     * and the mixer, with ERP_PNL_WRITE, which moves with it, to the panel. Its ERP_REQ is
+     * its "ready" line above. The jogs take ERP_WRITE too; what they do with it is not read */
+    {
+        DeviceState *power = DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-power"));
+        DeviceState *fan = qdev_new(TYPE_SPLIT_IRQ);
+
+        qdev_connect_gpio_out(DEVICE(&s->gpio[0]), 18, qdev_get_gpio_in_named(power, "cont", 0));
+        object_property_add_child(OBJECT(machine), "erp-write", OBJECT(fan));
+        qdev_prop_set_uint16(fan, "num-lines", 3);
+        qdev_realize_and_unref(fan, NULL, &error_fatal);
+        qdev_connect_gpio_out_named(power, "write-lines", 0, qdev_get_gpio_in(fan, 0));
+        qdev_connect_gpio_out(fan, 0, qdev_get_gpio_in(DEVICE(&s->gpio[2]), 30));
+        qdev_connect_gpio_out(fan, 1, qdev_get_gpio_in_named(
+            DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-mixer")), "erp-write", 0));
+        qdev_connect_gpio_out(fan, 2, qdev_get_gpio_in_named(
+            DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-panel")), "erp-write", 0));
     }
 
     gic = DEVICE(&s->a9mpcore);
@@ -417,6 +495,17 @@ static void xz_init(MachineState *machine)
         memory_region_add_subregion_overlap(get_system_memory(), XZ_DIGPROG_ADDR, digprog, 1);
     }
 
+    /* the boot ROM's last page, closed */
+    {
+        MemoryRegion *closed = g_new(MemoryRegion, 1);
+
+        memory_region_init_io(closed, OBJECT(machine), &xz_rom_closed_ops, NULL,
+                              "xdj-xz-rom-closed", XZ_ROM_CLOSED_SIZE);
+        memory_region_add_subregion_overlap(get_system_memory(), XZ_ROM_CLOSED_ADDR, closed, 1);
+        object_property_add_uint32_ptr(OBJECT(machine), "rom-page-refused",
+                                       &xz_rom_closed_refused, OBJ_PROP_FLAG_READ);
+    }
+
     /* the reset controller's boot-mode words and self-clearing bits, over QEMU's model */
     {
         MemoryRegion *under = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->src), 0);
@@ -425,6 +514,7 @@ static void xz_init(MachineState *machine)
         memory_region_init_io(over, OBJECT(machine), &xz_src_ops, under, "xdj-xz-src",
                               XZ_SRC_GPR10 + 4);
         memory_region_add_subregion_overlap(get_system_memory(), FSL_IMX6_SRC_ADDR, over, 1);
+        qemu_register_reset(xz_src_reset, NULL);
     }
 
     /* the pad controller, where the SoC has it and QEMU's model of the SoC has nothing */

@@ -275,7 +275,7 @@ estimate = 2
 
 [[task]]
 id = "emulator.usb-port"
-title = "The USB host port as on the deck: the board's hub (TUSB4020BI) with the unit's own descriptors, held off the port until the kernel's driver clears cfgActive at 0x44 on I2C1; the ChipIdea port's speed field (patch 0007); no QEMU hub made up (patch 0008); the MIDI device at both speeds. Proven in a worktree build (93ea95a15280, 2026-11-22): released, enumerated at 480 with the unit's descriptor byte for byte, a stick (1-1.1) and the MIDI device (1-1.2) together at 480, MIDI bytes both ways, pulled and plugged again; with the tree's node off the hub stays held and the port empty. Landed as build e412e597c3ca with xz-linux's key a24a39f1 (usb-hub@44 on) and xz-uboot's repin, and measured again there with the store's own kernel and tree""
+title = "The USB host port as on the deck: the board's hub (TUSB4020BI) with the unit's own descriptors, held off the port until the kernel's driver clears cfgActive at 0x44 on I2C1; the ChipIdea port's speed field (patch 0007); no QEMU hub made up (patch 0008); the MIDI device at both speeds. Proven in a worktree build (93ea95a15280, 2026-11-22): released, enumerated at 480 with the unit's descriptor byte for byte, a stick (1-1.1) and the MIDI device (1-1.2) together at 480, MIDI bytes both ways, pulled and plugged again; with the tree's node off the hub stays held and the port empty. Landed as build e412e597c3ca with xz-linux's key a24a39f1 (usb-hub@44 on) and xz-uboot's repin, and measured again there with the store's own kernel and tree"
 state = "done"
 phase = "before-unit"
 needs = ["emulator.stick", "bench.usb-b"]
@@ -404,7 +404,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.power-switch-checked"
-title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Measured on build ef945dfdee3b: with the off reply written by a peer, the supervisor's switch-off ended in shutdown 5 s later; with no peer (switch unknown), a kernel power-off sent the last frame repeatedly, the driver reported the supply still on after 3000 ms and the machine kept running (xzii's final utility kernel; zlktr-xz's kernel 4a89c671 restarts the machine there instead, the kernel's choice)""
+title = "The power controller removes the supply only when the standing reply passes its CRC-16/X-25 and has the switch (byte 27) off, as the driver reads it. Measured on build ef945dfdee3b: with the off reply written by a peer, the supervisor's switch-off ended in shutdown 5 s later; with no peer (switch unknown), a kernel power-off sent the last frame repeatedly, the driver reported the supply still on after 3000 ms and the machine kept running (xzii's final utility kernel; zlktr-xz's kernel 4a89c671 restarts the machine there instead, the kernel's choice)"
 state = "done"
 phase = "before-unit"
 needs = ["emulator.power-controller"]
@@ -413,7 +413,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.blank-nand"
-title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start. Asked by zlktr-xz; a launcher change, no build. When it lands tell zlktr-xz and its machine-setup session, which removes the image from zlktr-xz's runner. Not while xz-uboot runs a campaign (it hashes src/xz_emu/*.py)""
+title = "`xz-emu direct` without `--nand` gives a fresh blank chip in memory (the NAND model's own when it has no image), machine.json recording no nand input: callers stop writing a 277 MB all-0xff image per start. Asked by zlktr-xz; a launcher change, no build. When it lands tell zlktr-xz and its machine-setup session, which removes the image from zlktr-xz's runner. Not while xz-uboot runs a campaign (it hashes src/xz_emu/*.py)"
 state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
@@ -421,7 +421,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.third-machine"
-title = "Two machines against three, measured 2026-11-23 on build e412e597c3ca with xz-linux a24a39f1 and xzii's final root, three machines holding all three lease places, 60 s of guest time a phase, on machines A and B: C paused, polls 338 and 344 a second, flips 61.3, no underrun, load 5 to 6; C running, polls 149 and 146, flips 40.3 and 39.4, underruns 27650 and 18834, load to 22; C reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8484, load to 51; C paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. Three machines are not sound for timing: result to xzii-services (which removes the place) and zlktr-xz; to Colin as emulator tuning, his condition (relayed 2026-11-22)""
+title = "Two machines against three, measured 2026-11-23 on build e412e597c3ca with xz-linux a24a39f1 and xzii's final root, three machines holding all three lease places, 60 s of guest time a phase, on machines A and B: C paused, polls 338 and 344 a second, flips 61.3, no underrun, load 5 to 6; C running, polls 149 and 146, flips 40.3 and 39.4, underruns 27650 and 18834, load to 22; C reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8484, load to 51; C paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. Three machines are not sound for timing: result to xzii-services (which removes the place) and zlktr-xz; to Colin as emulator tuning, his condition (relayed 2026-11-22)"
 state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
@@ -429,7 +429,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.gpu-thread"
-title = "The graphics cores render on a thread of their own, without QEMU's big lock (build 40ae87d0172e). Measured by zlktr-xz's deck thread session, the whole deck program 20 s at two periods of 128 frames, underruns per deck: with its draw thread 7/5, 2/2, 3/3 and without it 3/1, 0/0, 0/0 at load 4 to 7, against 132/30, 331/179, 406/224 and 28/28, 35/19 at load 7 to 14 before; the longest turn 3.8 to 10.6 ms against up to 114 ms. The host was quieter for the second runs, so part of the fall may be the host; the with/without gap went from five- to tenfold to about twofold""
+title = "The graphics cores render on a thread of their own, without QEMU's big lock (build 40ae87d0172e). Measured by zlktr-xz's deck thread session, the whole deck program 20 s at two periods of 128 frames, underruns per deck: with its draw thread 7/5, 2/2, 3/3 and without it 3/1, 0/0, 0/0 at load 4 to 7, against 132/30, 331/179, 406/224 and 28/28, 35/19 at load 7 to 14 before; the longest turn 3.8 to 10.6 ms against up to 114 ms. The host was quieter for the second runs, so part of the fall may be the host; the with/without gap went from five- to tenfold to about twofold"
 state = "done"
 phase = "before-unit"
 needs = ["emulator.split"]
@@ -439,5 +439,69 @@ estimate = 1
 [[task]]
 id = "emulator.stick-node-lingers"
 title = "After a stick's pull (device_del, then blockdev-del of its throttle, raw and file nodes, each answered {}), a node named as the file node can still exist: a blockdev-add of the same node-name is refused as a duplicate for more than five seconds (zlktr-xz, GitHub run 47522983281 on v20261205-3, about one start in five there; 10 to 125 ms here). The throttle group's object-del succeeds, so the upper nodes went; something holds the file node, a request still in flight from the guest's last reads being the likely holder (not yet shown). QEMU's block layer, not a model of the deck; callers use fresh node names for each plug meanwhile. Next: reproduce in a loop of plug, read, pull and find the reference"
+state = "todo"
+phase = "before-unit"
+
+# The vault's findings not yet in the machine (an inventory of 2026-12-05 of xz-vault's
+# sittings and runs and the projects' board documents against parity.md). Each names its
+# source; a done one is the model changed and parity.md with it.
+
+[[task]]
+id = "emulator.slip-fault"
+title = "A fault that leaves the power controller's link 6 bits and the panel's 3 bits out of step over the SoC's restarts, cleared only by a supply cycle, as the unit shows (xz-linux, mculink/spec/README.md, Behaviour: about 30 % and 5 % of kexecs), so the driver's realignment is exercised"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.jog-first-exchange"
+title = "The jog's first exchange after its clocking starts 7 bits out of step (xz-linux, mculink/spec/jog.md, The first exchanges)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.dp-sf-end"
+title = "IPU1 raises DP_SF_END (INT_STAT_15 bit 3) at a frame's end while the display processor runs, which the unit's kernel waits for at shutdown (xz-uboot, docs/display.md, Driver adaptations)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.dsp-clock-start"
+title = "At a cold start the DSP drives the sound links' clocks only once the mixer has reset and loaded it (xz-linux, mculink/spec/mixer.md, Its states), not from the machine's reset"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.panel-scan"
+title = "The panel samples its select once a scan (about 120 us) and counts a frame only after three high samples and a low one: a select period that falls between samples is lost (xz-linux, mculink/spec/panel.md, The transfer)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.erp-fault-input"
+title = "The power controller's fault input as a --fault: low over 4 ms mutes, over 50 ms powers down (xz-linux, mculink/spec/power-controller.md)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.hub-reset"
+title = "USBAHUB_xRST (GPIO3_IO31, active low, pulled up in the hub) resets the USB-A hub model (xz-linux, board-values.md, usb.a.hub)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.rearm-spread"
+title = "The polled microcontrollers' re-arm drawn from the measured spread (0.37 to 0.85 ms, stock's zero shares by 0.1 ms bands) rather than its median, 0.5 ms (vault runs/xz-linux/20261205-erp-zero-replies)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.ldb-parent"
+title = "ldb_di0's parent: a CS2CDR selector change outside clock init refused and counted, as the unit's clock tree will not move it (xz-linux, board-values.md, clk.ldb_di0_parent)"
+state = "todo"
+phase = "before-unit"
+
+[[task]]
+id = "emulator.snvs-supply"
+title = "SNVS's low-power registers kept over a warm reset and reset when the supply comes back (VSNVS from the PMIC, no coin cell: xz-linux, board-values.md, pmic.supply; xz-uboot, docs/display.md)"
 state = "todo"
 phase = "before-unit"
