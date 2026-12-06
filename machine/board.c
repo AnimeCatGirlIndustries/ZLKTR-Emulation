@@ -264,10 +264,14 @@ static uint32_t xz_periphclk(void *opaque)
  * controller's switch, the monitor). The machine's property "resets", for a check that must
  * tell a reset of the machine from a restart of a program on it. */
 static uint32_t xz_resets;
+/* and "reset-ns": the machine's time (QEMU's virtual clock, the clock of the power
+ * controller's `mute-changes`) at the last of them, when the SoC's resets were released */
+static uint64_t xz_reset_ns;
 
 static void xz_count_reset(void *opaque)
 {
     xz_resets++;
+    xz_reset_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 }
 
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
@@ -287,6 +291,7 @@ static void xz_init(MachineState *machine)
 
     qemu_register_reset(xz_count_reset, NULL);
     object_property_add_uint32_ptr(OBJECT(machine), "resets", &xz_resets, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(OBJECT(machine), "reset-ns", &xz_reset_ns, OBJ_PROP_FLAG_READ);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
