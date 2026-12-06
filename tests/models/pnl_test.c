@@ -119,23 +119,78 @@ static void steady_polls_are_all_taken(void)
     CHECK(p.accepted == 50 && q.missed == 0 && q.unseen == 0);
 }
 
-/* A select low for 100 us that falls between two samples: the port is never re-armed, so
- * the next period is answered with zeros ("unseen"); its own low is seen, and the one after
- * is taken */
+/* A select low for 100 us that falls between two samples (each 125.5 us or more apart):
+ * the port is never re-armed, so the next period is answered with zeros ("unseen"); its own
+ * low is seen, and the one after is taken */
 static void a_short_select_between_samples_loses_the_next(void)
+{
+    uint8_t b[PNL_FRAME];
+    int64_t after;
+
+    pnl_reset(&p);
+    pnl_port_reset(&q, 0);
+    poll(1000 * US, 130 * US, 1, b);
+    CHECK(p.accepted == 1);
+    pnl_port_advance(&q, 3000 * US, false);
+    after = q.next_sample + 1 * US;             /* just after a sample */
+    poll(after, 100 * US, 2, b);
+    CHECK(p.accepted == 2 && q.unseen == 0);
+    poll(after + 2000 * US, 150 * US, 3, b);
+    CHECK(all_zero(b) && q.unseen == 1 && p.accepted == 2);
+    poll(after + 4000 * US, 150 * US, 4, b);
+    CHECK(!all_zero(b) && p.accepted == 3 && q.unseen == 1 && q.missed == 0);
+}
+
+/* 10,000 polls 2 ms apart with the select low for `low_ns`: how many were unseen */
+static uint32_t unseen_of(int64_t low_ns)
 {
     uint8_t b[PNL_FRAME];
 
     pnl_reset(&p);
     pnl_port_reset(&q, 0);
-    poll(1000 * US, 130 * US, 1, b);            /* samples every 120 us from 120 */
-    CHECK(p.accepted == 1);
-    poll(3005 * US, 100 * US, 2, b);            /* 3005 to 3105: between 3000 and 3120 */
-    CHECK(p.accepted == 2 && q.unseen == 0);
-    poll(5000 * US, 130 * US, 3, b);
-    CHECK(all_zero(b) && q.unseen == 1 && p.accepted == 2);
-    poll(7000 * US, 130 * US, 4, b);
-    CHECK(!all_zero(b) && p.accepted == 3 && q.unseen == 1 && q.missed == 0);
+    for (int i = 0; i < 10000; i++) {
+        poll((2 + 2 * (int64_t)i) * 1000 * US + (i * 37 % 11) * US, low_ns, (uint8_t)i, b);
+    }
+    return q.unseen;
+}
+
+/* Against the harness's curve (2 ms polls, 10k each): 117 us low 4.9 to 9.3 % unseen; 137 us
+ * none; a select longer than the longest interval, 144 us, always seen */
+static void unseen_against_the_harness(void)
+{
+    uint32_t short_select = unseen_of(117 * US);
+
+    CHECK(short_select >= 300 && short_select <= 1200);
+    CHECK(unseen_of(127 * US) < 200);
+    CHECK(unseen_of(145 * US) == 0);
+    CHECK(q.missed == 0);
+}
+
+/* 2,000 pairs: a poll, then one `gap_ns` after its select went high: how many were missed */
+static uint32_t missed_of(int64_t gap_ns)
+{
+    uint8_t b[PNL_FRAME];
+    int64_t at = 1000 * US;
+
+    pnl_reset(&p);
+    pnl_port_reset(&q, 0);
+    for (int i = 0; i < 2000; i++) {
+        poll(at, 150 * US, 1, b);
+        poll(at + 150 * US + gap_ns, 150 * US, 2, b);
+        at += 3000 * US + (i * 53 % 17) * US;
+    }
+    return q.missed;
+}
+
+/* Against the harness's re-arm curve: 350 us after the select went high all are missed; four
+ * samples of at most 144 us after the last low one, so none past 576 us; between, some */
+static void missed_against_the_harness(void)
+{
+    uint32_t mid = missed_of(500 * US);
+
+    CHECK(missed_of(350 * US) == 2000);
+    CHECK(mid > 20 && mid < 1500);
+    CHECK(missed_of(580 * US) == 0);
 }
 
 /* A period begun under four samples after the last one ended: answered with zeros
@@ -178,6 +233,8 @@ int main(void)
     RUN(steady_polls_are_all_taken);
     RUN(a_short_select_between_samples_loses_the_next);
     RUN(a_poll_too_soon_is_missed);
+    RUN(unseen_against_the_harness);
+    RUN(missed_against_the_harness);
     RUN(the_write_line);
     return check_report("pnl");
 }

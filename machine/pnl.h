@@ -20,8 +20,8 @@
  * 20261205-panel-firmware-read/listing.txt, read by the mculink errors remediation session,
  * 2026-12-06): the select, CS1, is read only in the third phase of its scan tick, a timer
  * interrupt of three phases of 10, 100 and 10 us (counts 30, 300 and 30 at 3 MHz), each
- * loaded at its handler's entry, so the samples are 120 us apart plus the handlers' latency
- * (not yet in the model: PNL_TICK_NS is the nominal interval). A sample that reads the select
+ * loaded at its handler's entry, so the samples are 120 us apart plus the handlers' latency:
+ * 125.5 to 144 us, drawn from the interval measured by executing the firmware (pnl.c). A sample that reads the select
  * low clears the port's software flags and its count, nothing in the hardware; one that reads
  * it high counts: the third arms the port (the UART's transmit and receive off, the DMA set
  * for the 20 bytes in and the reply out, the reply's first byte loaded), the fourth enables
@@ -32,8 +32,9 @@
  * fourth high sample after the last low one ("missed"), or when no sample saw the select of
  * the period before low, as a select shorter than the interval can fall between two
  * ("unseen").
- * Not modelled: its loader (a controller with empty data flash), an update, the handlers'
- * latency in the interval.
+ * Not modelled: its loader (a controller with empty data flash), an update; the stretch of
+ * the interval by the key grid, the encoder and the XPAD, which stock's trace shows (the
+ * re-arm's edge 0.1 to 0.2 ms later there than in the harness).
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: MIT
@@ -64,10 +65,13 @@ typedef struct {
     uint32_t refused;
 } Pnl;
 
-#define PNL_TICK_NS 120000          /* the select's samples: 10 + 100 + 10 us, nominal */
+#define PNL_TICK_NS 120000          /* the scan tick's counts: 10 + 100 + 10 us */
+#define PNL_TICK_MEAN_NS 129600     /* the measured interval's mean, the handlers' latency in */
+#define PNL_SEED 0x2545f491u
 
 typedef struct {
     int64_t next_sample;        /* the next phase-2 read of the select */
+    uint32_t seed;              /* the draws of the intervals */
     uint8_t highs;              /* high samples since the last low one, up to 4 */
     bool hw_on;                 /* the UART's transmit and receive on (enabled) */
     bool dma_live;              /* armed and its 20 bytes not yet in */
