@@ -52,6 +52,7 @@ typedef enum {
     TUSB4020_COUNT_READS,       /* bytes read */
     TUSB4020_COUNT_UNREAD,      /* accesses to a register whose data sheet page was not read */
     TUSB4020_COUNT_RELEASES,    /* cfgActive cleared */
+    TUSB4020_COUNT_PIN_RESETS,  /* its reset pin driven low (tusb4020_dev.c) */
     TUSB4020_COUNT_KINDS,
 } Tusb4020Count;
 

@@ -118,6 +118,15 @@ static void a_frames_end_is_the_displays_interrupt(void)
     ipu_frames(&u, 1);
     ipu_take(&u);
     CHECK(ipu_read(&u, IPU_INT_STAT) == (1u << 23) && !ipu_sync_line(&u) && u.count[IPU_COUNT_FRAMES] == 1);
+    /* no display processor: no flow's end; with it on, its start and end each frame */
+    CHECK(ipu_read(&u, IPU_INT_STAT + 4 * IPU_INT_DP) == 0);
+    ipu_write(&u, IPU_CONF, IPU_CONF_DI0_EN | IPU_CONF_DP_EN);
+    ipu_frames(&u, 1);
+    CHECK(ipu_read(&u, IPU_INT_STAT + 4 * IPU_INT_DP) == (IPU_INT_DP_SF_START | IPU_INT_DP_SF_END));
+    CHECK(!ipu_sync_line(&u));
+    ipu_write(&u, IPU_INT_STAT + 4 * IPU_INT_DP, IPU_INT_DP_SF_START | IPU_INT_DP_SF_END);
+    ipu_write(&u, IPU_CONF, IPU_CONF_DI0_EN);
+    u.count[IPU_COUNT_FRAMES] = 1;
     /* the kernel asks for it: the line is up until the status is cleared, and again a frame on */
     ipu_write(&u, IPU_INT_CTRL, 1u << 23);
     CHECK(ipu_sync_line(&u) && !ipu_error_line(&u));

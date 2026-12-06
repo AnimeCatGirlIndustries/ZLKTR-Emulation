@@ -12,6 +12,7 @@ const char *const tusb4020_count_name[TUSB4020_COUNT_KINDS] = {
     [TUSB4020_COUNT_READS] = "reads",
     [TUSB4020_COUNT_UNREAD] = "unread",
     [TUSB4020_COUNT_RELEASES] = "releases",
+    [TUSB4020_COUNT_PIN_RESETS] = "pin-resets",
 };
 
 /* The registers whose data sheet page was read (docs/reference/usb-hub.md). */

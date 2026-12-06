@@ -313,7 +313,8 @@ static void xz_init(MachineState *machine)
     memory_region_add_subregion(get_system_memory(), FSL_IMX6_MMDC_ADDR, machine->ram);
 
     /* the USB-A hub: on the SoC's second host controller's one port, and its SMBus side at
-     * 0x44 on I2C1, which keeps it off the port until the host releases it. Devices plugged
+     * 0x44 on I2C1, which keeps it off the port until the host releases it and is held in
+     * reset while GPIO3_IO31 is driven low. Devices plugged
      * into the host port over the monitor go to the hub's two ports, 1.1 and 1.2 */
     {
         USBBus *bus = &SYS_BUS_EHCI(&s->usb[1])->ehci.bus;
@@ -326,6 +327,8 @@ static void xz_init(MachineState *machine)
         object_property_add_child(OBJECT(machine), "tusb4020", OBJECT(smbus));
         object_property_set_link(OBJECT(smbus), "hub", OBJECT(hub), &error_fatal);
         i2c_slave_realize_and_unref(smbus, s->i2c[0].bus, &error_fatal);
+        /* its reset pin, USBAHUB_xRST, on GPIO3_IO31 */
+        qdev_connect_gpio_out(DEVICE(&s->gpio[2]), 31, qdev_get_gpio_in_named(DEVICE(smbus), "reset-n", 0));
     }
 
     /* PF0100 on I2C2; stock XZ_PMIC_INT is GPIO7_IO13, active low. */

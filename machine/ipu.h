@@ -105,9 +105,14 @@ enum {
     IPU_CHANNEL_FG = 27,
 };
 
+#define IPU_CONF_DP_EN (1u << 5)
 #define IPU_CONF_DI0_EN (1u << 6)
 #define IPU_CONF_DI1_EN (1u << 7)
 #define IPU_MEM_RST_START (1u << 31)
+/* INT_STAT_15 (index 14): the display processor's synchronous flow started and ended */
+#define IPU_INT_DP 14
+#define IPU_INT_DP_SF_START (1u << 2)
+#define IPU_INT_DP_SF_END (1u << 3)
 /* the channels a running display has enabled: the two synchronous planes and the DC's */
 #define IPU_DISPLAY_CHANNELS ((1u << 23) | (1u << 27) | (1u << 28))
 

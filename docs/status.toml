@@ -447,32 +447,8 @@ phase = "before-unit"
 # source; a done one is the model changed and parity.md with it.
 
 [[task]]
-id = "emulator.slip-fault"
-title = "A fault that leaves the power controller's link 6 bits and the panel's 3 bits out of step over the SoC's restarts, cleared only by a supply cycle, as the unit shows (xz-linux, mculink/spec/README.md, Behaviour: about 30 % and 5 % of kexecs), so the driver's realignment is exercised"
-state = "todo"
-phase = "before-unit"
-
-[[task]]
-id = "emulator.jog-first-exchange"
-title = "The jog's first exchange after its clocking starts 7 bits out of step (xz-linux, mculink/spec/jog.md, The first exchanges)"
-state = "todo"
-phase = "before-unit"
-
-[[task]]
 id = "emulator.dp-sf-end"
 title = "IPU1 raises DP_SF_END (INT_STAT_15 bit 3) at a frame's end while the display processor runs, which the unit's kernel waits for at shutdown (xz-uboot, docs/display.md, Driver adaptations)"
-state = "todo"
-phase = "before-unit"
-
-[[task]]
-id = "emulator.dsp-clock-start"
-title = "At a cold start the DSP drives the sound links' clocks only once the mixer has reset and loaded it (xz-linux, mculink/spec/mixer.md, Its states), not from the machine's reset"
-state = "todo"
-phase = "before-unit"
-
-[[task]]
-id = "emulator.panel-scan"
-title = "The panel samples its select once a scan (about 120 us) and counts a frame only after three high samples and a low one: a select period that falls between samples is lost (xz-linux, mculink/spec/panel.md, The transfer)"
 state = "todo"
 phase = "before-unit"
 
@@ -485,12 +461,6 @@ phase = "before-unit"
 [[task]]
 id = "emulator.hub-reset"
 title = "USBAHUB_xRST (GPIO3_IO31, active low, pulled up in the hub) resets the USB-A hub model (xz-linux, board-values.md, usb.a.hub)"
-state = "todo"
-phase = "before-unit"
-
-[[task]]
-id = "emulator.rearm-spread"
-title = "The polled microcontrollers' re-arm drawn from the measured spread (0.37 to 0.85 ms, stock's zero shares by 0.1 ms bands) rather than its median, 0.5 ms (vault runs/xz-linux/20261205-erp-zero-replies)"
 state = "todo"
 phase = "before-unit"
 

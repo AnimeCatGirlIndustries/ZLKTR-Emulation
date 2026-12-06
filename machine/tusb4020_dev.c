@@ -18,7 +18,8 @@
  * writes none.
  *
  * QOM: the hub is /machine/usb-hub, its ports usb-bus.1's "1.1" and "1.2"; the SMBus side is
- * /machine/tusb4020, properties "released" (read) and "count-<name>" (tusb4020_count_name).
+ * /machine/tusb4020, properties "released" (read) and "count-<name>" (tusb4020_count_name); its
+ * input "reset-n", the reset pin.
  *
  * Copyright (c) the xzii authors
  * SPDX-License-Identifier: MIT
@@ -476,12 +477,13 @@ struct XzTusb4020State {
     I2CSlave parent_obj;        /* first, as above */
     Tusb4020 chip;
     USBDevice *hub;
+    bool held;                  /* its reset pin low: USBAHUB_xRST driven low by the SoC */
 };
 
 /* The hub on its upstream port while released, off it otherwise. */
 static void xz_tusb4020_follow(XzTusb4020State *s)
 {
-    bool released = tusb4020_released(&s->chip);
+    bool released = !s->held && tusb4020_released(&s->chip);
 
     if (!s->hub) {
         return;
@@ -500,6 +502,10 @@ static void xz_tusb4020_follow(XzTusb4020State *s)
 
 static int xz_tusb4020_event(I2CSlave *i2c, enum i2c_event event)
 {
+    if (XZ_TUSB4020(i2c)->held) {
+        /* in reset the chip answers nothing on its SMBus */
+        return -1;
+    }
     if (event == I2C_START_SEND) {
         tusb4020_write_begins(&XZ_TUSB4020(i2c)->chip);
     }
@@ -531,6 +537,28 @@ static void xz_tusb4020_reset_exit(Object *obj, ResetType type)
     xz_tusb4020_follow(XZ_TUSB4020(obj));
 }
 
+/*
+ * Its reset pin, USBAHUB_xRST (GPIO3_IO31), active low and pulled up inside the hub, so high
+ * while the SoC does not drive it (xz-linux, xz/docs/kernel/notes/board-values.md,
+ * usb.a.hub). Low: the chip held in reset, off its upstream port, its SMBus silent; high
+ * again: out of reset, waiting for its configuration as after power-on.
+ */
+static void xz_tusb4020_reset_pin(void *opaque, int n, int level)
+{
+    XzTusb4020State *s = XZ_TUSB4020(opaque);
+    bool held = !level;
+
+    if (held == s->held) {
+        return;
+    }
+    s->held = held;
+    if (held) {
+        s->chip.count[TUSB4020_COUNT_PIN_RESETS]++;
+        tusb4020_reset(&s->chip);
+    }
+    xz_tusb4020_follow(s);
+}
+
 static bool xz_tusb4020_get_released(Object *obj, Error **errp)
 {
     return tusb4020_released(&XZ_TUSB4020(obj)->chip);
@@ -541,6 +569,7 @@ static void xz_tusb4020_init(Object *obj)
     XzTusb4020State *s = XZ_TUSB4020(obj);
 
     object_property_add_bool(obj, "released", xz_tusb4020_get_released, NULL);
+    qdev_init_gpio_in_named(DEVICE(obj), xz_tusb4020_reset_pin, "reset-n", 1);
     for (int i = 0; i < TUSB4020_COUNT_KINDS; i++) {
         g_autofree char *name = g_strdup_printf("count-%s", tusb4020_count_name[i]);
 
