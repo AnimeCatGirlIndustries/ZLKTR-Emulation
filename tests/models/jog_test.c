@@ -113,7 +113,7 @@ static void test_mode(void)
 static void the_lights(void)
 {
     jog_reset(&j, 0, 0);
-    CHECK(jog_backlight(&j) == 5);
+    CHECK(jog_backlight(&j) == 5 && !j.standby);
     frame(0x00, 0x35, 0x05, 0x81, true);
     jog_frame(&j, f, 1 * MS);
     CHECK(jog_lights(&j) == 0x05 && jog_ring(&j) && jog_backlight(&j) == 4);
@@ -122,10 +122,13 @@ static void the_lights(void)
     CHECK(!jog_ring(&j) && jog_backlight(&j) == 0);
     frame(0x80, 0x35, 0x0f, 0x81, true);
     jog_frame(&j, f, 3 * MS);
-    CHECK(jog_lights(&j) == 0 && !jog_ring(&j) && jog_backlight(&j) == 0);
+    CHECK(jog_lights(&j) == 0 && !jog_ring(&j) && jog_backlight(&j) == 0 && j.standby);
     frame(0x00, 0x35, 0x0f, 0x81, true);
     jog_frame(&j, f, 4 * MS);
-    CHECK(jog_lights(&j) == 0x0f && jog_ring(&j) && jog_backlight(&j) == 0);
+    CHECK(jog_lights(&j) == 0x0f && jog_ring(&j) && jog_backlight(&j) == 0 && j.standby);
+    /* only its reset brings the display back */
+    jog_reset(&j, 5 * MS, 0);
+    CHECK(!j.standby);
 }
 
 int main(void)
