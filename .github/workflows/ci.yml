@@ -62,6 +62,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          ZLKTR_HOLDER: ci
+          # xs before ZLKTR-Services 3a16354 reads the old name
           XZII_HOLDER: ci
           BASELINE: ${{ github.event.inputs.baseline || 'v20261205-3' }}
         run: |
