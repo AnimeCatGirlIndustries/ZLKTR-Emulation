@@ -17,7 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESOURCE = "emulator"
 # Where the services checkout is, when it is not the directory beside the main checkout.
-SERVICES_VARIABLE = "XZII_SERVICES"
+SERVICES_VARIABLE = "ZLKTR_SERVICES"
+# Its old name, still read when the new one is not set, while linux's harness and xz-uboot's
+# xzboot move to the new (zlktr-xz moves with the lock to the first tag that has it). Removed
+# by emu, with this fallback and its test, once both say they have.
+OLD_SERVICES_VARIABLE = "XZII_SERVICES"
 # `xs lease run` exits with this when another holds the resource (sysexits' EX_TEMPFAIL).
 REFUSED = 75
 
@@ -25,7 +29,7 @@ REFUSED = 75
 def services():
     """The xzii-services checkout: named by the environment, else `xzii-services` beside the
     main checkout (the parent of git's common directory, so every worktree finds the same)."""
-    named = os.environ.get(SERVICES_VARIABLE)
+    named = os.environ.get(SERVICES_VARIABLE) or os.environ.get(OLD_SERVICES_VARIABLE)
     if named:
         return Path(named)
     common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],

@@ -4,7 +4,7 @@
 # tests/speed/init.c, under the lease, and says the kernel's time to `Run /init` and the
 # probe's loop times, for each emulator given (its xz-emu command and any options after it).
 #   sh tests/speed/run.sh KERNEL_DIR "XZ_EMU [OPTION...]" ...
-# Needs zig (for the probe), uv, and the lease (XZII_SERVICES).
+# Needs zig (for the probe), uv, and the lease (ZLKTR_SERVICES).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 K=$1; shift

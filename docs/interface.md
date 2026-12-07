@@ -23,7 +23,8 @@ starts on its tree's.
 ## Two machines at a time
 
 A start runs under `xs lease run emulator` (xzii-services, beside this checkout, or
-`XZII_SERVICES`). The lease has two places and gives whichever is free: refused at once with
+`ZLKTR_SERVICES`; tags before v20261207-1 read `XZII_SERVICES`, which this one still reads when
+`ZLKTR_SERVICES` is not set, until its callers have moved). The lease has two places and gives whichever is free: refused at once with
 the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
 first served, and a start that does not wait is refused while another is waiting. With `--sole` a start takes
 both places or none: for a machine whose timing is what is tested, since two machines share
@@ -189,7 +190,7 @@ and `build/qemu/build.json` (that build's `commit` and `qemu_sha256`), `src/`, `
 and `uv.lock`; `uv sync` in it gives `.venv/bin/xz-emu`. The binary links the system's GLib,
 pixman and libslirp (on Ubuntu: `libglib2.0-0t64`, `libpixman-1-0`, `libslirp0`). Starting a
 machine from it needs the lease as any start does: ZLKTR-Services checked out and synced, with
-`XZII_SERVICES` naming it. A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.
+`ZLKTR_SERVICES` naming it. A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.
 
 ## The store of tagged builds
 
@@ -197,8 +198,8 @@ Every tag's build is kept on this machine in `/Volumes/PMD/build/emulator/TAG/`,
 checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
 `build/qemu/build.json`, `src/`, `pyproject.toml`, `uv.lock`, `.venv/`, and `manifest.json`
 (`tag`, `commit`, `qemu_sha256`). A caller that pins a tag starts that entry's own command,
-`/Volumes/PMD/build/emulator/TAG/.venv/bin/xz-emu`, with `XZII_SERVICES` naming
-xzii-services' checkout (an entry is not beside it), and is then independent of what the main
+`/Volumes/PMD/build/emulator/TAG/.venv/bin/xz-emu`, with `ZLKTR_SERVICES` naming
+xzii-services' checkout (`XZII_SERVICES` for a tag before v20261207-1) (an entry is not beside it), and is then independent of what the main
 checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
 its release asset's SHA-256 and its build.json's `commit`, which a caller pins. The main
 checkout's build is the work in hand.

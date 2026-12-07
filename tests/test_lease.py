@@ -25,10 +25,20 @@ def test_the_command_is_looked_for_where_the_environment_says_or_beside_the_main
     monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path))
     assert lease.services() == tmp_path
     monkeypatch.delenv(lease.SERVICES_VARIABLE)
+    monkeypatch.delenv(lease.OLD_SERVICES_VARIABLE, raising=False)
     # beside the main checkout, whichever worktree asks: this file is three or more levels
     # below a checkout whose main checkout's parent holds both
     beside = lease.services()
     assert beside.name == "xzii-services" and beside.parent in lease.ROOT.parents
+
+
+def test_the_old_name_is_read_while_the_new_is_not_set(tmp_path, monkeypatch):
+    # goes with lease.OLD_SERVICES_VARIABLE
+    monkeypatch.delenv(lease.SERVICES_VARIABLE, raising=False)
+    monkeypatch.setenv(lease.OLD_SERVICES_VARIABLE, str(tmp_path / "old"))
+    assert lease.services() == tmp_path / "old"
+    monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path / "new"))
+    assert lease.services() == tmp_path / "new"
 
 
 def test_without_the_command_no_machine_is_started_and_the_line_says_where_it_looked(tmp_path, monkeypatch):
