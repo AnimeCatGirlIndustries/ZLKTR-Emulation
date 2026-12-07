@@ -63,8 +63,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ZLKTR_HOLDER: ci
-          # xs before ZLKTR-Services 3a16354 reads the old name
-          XZII_HOLDER: ci
           BASELINE: ${{ github.event.inputs.baseline || 'v20261205-3' }}
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
