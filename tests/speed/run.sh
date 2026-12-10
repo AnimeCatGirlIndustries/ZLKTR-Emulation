@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 # The machine's own speed: boots KERNEL_DIR's utility kernel with an initramfs holding only
 # tests/speed/init.c, under the lease, and says the kernel's time to `Run /init` and the
-# probe's loop times, for each emulator given (its xz-emu command and any options after it).
+# probe's loop times, for each emulator given (its zlktr-emu command and any options after it).
 #   sh tests/speed/run.sh KERNEL_DIR "XZ_EMU [OPTION...]" ...
-# Needs zig (for the probe), uv, and the lease (ZLKTR_SERVICES).
+# Needs zig (for the probe), uv, and the lease (ZLKTR_SERVICES_DIR).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 K=$1; shift

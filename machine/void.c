@@ -14,7 +14,7 @@
  * Counters, as read-only QOM properties: "accesses", and "addresses" (distinct ones, up to
  * the table's size; "overflowed" once the table is full and further addresses go unlisted).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

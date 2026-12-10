@@ -35,7 +35,7 @@
  * to zero leaves the FIFOs as they are; a transmit FIFO found empty at a
  * frame sends zero and is counted, a receive FIFO found full drops the word and is counted.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

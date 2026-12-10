@@ -1,11 +1,14 @@
 # NAND reference: what the sources say
 
-Four digests, one per source, each with
-section, page or file-and-line references back to it. They are extracts, not specs: each
-was written by one reader in one pass and spot-checked on the points listed in
-[the sources note](needs.md). Check a line against its source before
-building on it. The sources themselves are not in the repository
-([plan](unit.md), Sources gathered).
+Four digests, one per source, each with section, page or file-and-line references back to
+it. They are extracts, not specs: each was written by one reader in one pass and
+spot-checked on the points [needs.md](needs.md) lists, which also says what each client
+needs of the models. Check a line against its source before building on it. The sources
+themselves are not in the repository: the reference manual is under
+`../xz-vault/references/nxp-imx6/`, the chip's datasheet under `../xz-vault/datasheets/`,
+and the vendor's U-Boot and Linux trees in the XDJ-XZ GPL release under
+`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/`. What the unit's own chip holds is in
+[unit.md](unit.md).
 
 | File | From | Holds |
 |---|---|---|

@@ -1,7 +1,7 @@
 /*
  * The pad controller's registers: iomuxc.h says what is modelled and from where.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

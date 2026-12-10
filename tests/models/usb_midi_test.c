@@ -3,7 +3,7 @@
  * event packets and event packets as bytes, by the class definition's table 4-1 and the
  * examples under it.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

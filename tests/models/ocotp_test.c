@@ -3,7 +3,7 @@
  * with it, register by register, and what it refuses.
  * docs/reference/fuses-and-power-domains.md, sections 2 and 3.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

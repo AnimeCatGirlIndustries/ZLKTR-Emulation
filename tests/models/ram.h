@@ -3,7 +3,7 @@
  * a bus error anywhere else; and a pool of DMA command structures laid out as the drivers
  * lay them out.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

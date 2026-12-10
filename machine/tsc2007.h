@@ -33,7 +33,7 @@
  * measure. The temperature and auxiliary
  * inputs have no model: they convert to zero and are counted.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

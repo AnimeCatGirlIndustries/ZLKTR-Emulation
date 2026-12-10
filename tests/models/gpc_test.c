@@ -3,7 +3,7 @@
  * switching the graphics and video supply, the interrupt masks, and what is refused.
  * docs/reference/fuses-and-power-domains.md, section 5.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

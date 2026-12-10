@@ -19,7 +19,7 @@
  * the kernel driver's comments give them (PWMPR 0xfffe; the status register's empty flag).
  * Assumed: every other reset value is zero; the sample is taken at once.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

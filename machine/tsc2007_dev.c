@@ -7,7 +7,7 @@
  * harder press), "up" releases; one step, so a move is never half made. Read-only:
  * "count-<name>" (tsc2007_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

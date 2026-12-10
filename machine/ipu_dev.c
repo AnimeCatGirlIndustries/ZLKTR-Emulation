@@ -23,7 +23,7 @@
  * enabled), "conf" and "cha-en" (IPU_CONF and IDMAC_CHA_EN), "count-<name>"
  * (ipu_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

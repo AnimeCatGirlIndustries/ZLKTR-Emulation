@@ -21,7 +21,7 @@
  * /machine/tusb4020, properties "released" (read) and "count-<name>" (tusb4020_count_name); its
  * input "reset-n", the reset pin.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

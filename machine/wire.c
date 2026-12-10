@@ -1,7 +1,7 @@
 /*
  * Two machines' Ethernet on one wire: wire.h says what it is.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

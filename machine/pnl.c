@@ -1,7 +1,7 @@
 /*
  * The panel microcontroller on its link: pnl.h says what it does and from where.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

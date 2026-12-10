@@ -4,7 +4,7 @@
  * must leave in memory for them: the cases gfx-probe --3d judges on the unit, and what the
  * model refuses.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

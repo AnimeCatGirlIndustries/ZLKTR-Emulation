@@ -2,7 +2,7 @@
  * Host tests of the pad controller's registers (machine/iomuxc.c): the table's shape, the
  * reset values from the reference manual, storage, the counts, and what a reset restores.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -1,7 +1,7 @@
 /*
  * The deck's Ethernet switch as its management port shows it: rtl8309.h.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

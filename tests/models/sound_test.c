@@ -3,7 +3,7 @@
  * xz/docs/audio/notes/ssi-model.md): the drivers' own sequences, register by register, with
  * the values the contract gives, and the unit's readings where it has them.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

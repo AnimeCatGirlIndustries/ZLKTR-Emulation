@@ -7,7 +7,7 @@
  * output is high, in thousandths: the backlight's level; 0 when off), "period", "sample",
  * "count-<name>" (pwm_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

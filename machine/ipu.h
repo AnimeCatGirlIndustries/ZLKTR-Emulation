@@ -44,7 +44,7 @@
  * low and high channels, and 20 and 21 for BUF2: the kernel sets all six together); a
  * channel not in double-buffer mode takes buffer 0 at a frame's end when it is ready.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

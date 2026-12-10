@@ -1,7 +1,7 @@
 /*
  * The i.MX6's DDR memory controller: see mmdc.h.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

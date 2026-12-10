@@ -10,7 +10,7 @@
  * (ocotp_count_name). A reset keeps the fuses and what was programmed into them since the
  * machine started.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 
@@ -36,7 +36,8 @@ struct XzOcotpState {
  * (xz-linux's xz docs, kernel/notes/board-values.md#fuses), and a calibration word that is no
  * unit's (the fuses digest's made-up one, section 4.2: room count 1500, hot count 1320 at
  * 125 C). It has no unique ID, no keys and no Ethernet address, as the unit's fuses hold
- * no address either.
+ * no address either. MEM1 and MEM2, the memory trims (read on the unit, nonzero), are left 0:
+ * a trim may be the part's own, and no client reads them.
  */
 static const struct {
     uint8_t word;
@@ -45,6 +46,7 @@ static const struct {
     { 0x00, 0x20220003 }, /* LOCK: the tester words locked */
     { 0x03, 0x2002001f }, /* CFG2: silicon revision field 2, four cores */
     { 0x04, 0x00620302 }, /* CFG3: speed grade 2 (996 MHz) */
+    { 0x08, 0x000000c0 }, /* MEM0: temperature grade 11, automotive (-40 to 125 C) */
     { 0x0e, 0x5dc5287d }, /* ANA1: temperature calibration, made up */
 };
 

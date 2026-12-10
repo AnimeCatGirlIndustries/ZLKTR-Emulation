@@ -3,7 +3,7 @@
  * parities from an implementation that is not ours (bch_vectors.h), and whole pages in the
  * layouts the NAND clients program.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

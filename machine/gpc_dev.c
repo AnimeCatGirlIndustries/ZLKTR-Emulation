@@ -7,7 +7,7 @@
  * the unit did. Every counter the controller keeps is a read-only QOM property,
  * "count-<name>" (gpc_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

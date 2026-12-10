@@ -1,7 +1,7 @@
 /*
  * The deck's touch controller and its panel: tsc2007.h says what they are.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -1,56 +1,62 @@
-# xz-emu: how to work here
+# ZLKTR-Emulation: how to work here
 
 This project is the emulated XDJ-XZ: QEMU with the `xdj-xz` machine and its device models, our
-patches to upstream QEMU, and the one launcher, `xz-emu`. Other projects (`xzii`, `xz-uboot`,
-`xz-linux`, `xzii-services`) use it by its command and the files it writes, never by importing
-it. [docs/interface.md](docs/interface.md) has the command's verbs and the run directory, [docs/architecture.md](docs/architecture.md) how the pieces fit; [docs/](docs/) has
-the machine's spec, its parity with the board, and the open tasks (`docs/status.toml`).
+patches to upstream QEMU, and the one launcher, `zlktr-emu`. Other projects (zlktr-xz, xz-linux,
+xz-uboot, ZLKTR-Services) use it by its command and the files it writes, never by importing it.
+[docs/interface.md](docs/interface.md) has the command's verbs, its environment, the run
+directory and the store of tagged builds; [docs/architecture.md](docs/architecture.md) how the
+pieces fit; [docs/](docs/) the machine's spec, its parity with the board, and the open tasks
+(`docs/status.toml`).
 
 The session named `emu` owns this checkout. Changes here are made by it; another project that
-needs one asks `emu` (xzii's go through "xzii - Orchestrator").
+needs one asks `emu`.
 
 ## The stack, to confirm before acting
 
 | Question | Answer | How to confirm |
 |---|---|---|
-| Repository | `/Volumes/PMD/Projects/xz-emu`, branch `main`, no worktrees; remote `origin`, github.com/AnimeCatGirlIndustries/ZLKTR-Emulation (public) | `git rev-parse --show-toplevel --abbrev-ref HEAD`; `git worktree list`; `git remote -v` |
+| Repository | `/Volumes/PMD/Projects/xz-emu` (the checkout's directory; the project is ZLKTR-Emulation), branch `main`; remote `origin`, github.com/AnimeCatGirlIndustries/ZLKTR-Emulation (public). Work in progress is built in a worktree, never in the main checkout | `git rev-parse --show-toplevel --abbrev-ref HEAD`; `git worktree list`; `git remote -v` |
 | Python | uv only: `uv run`, `uv sync`, `uv add` | `pyproject.toml` |
-| The command | `xz-emu`, installed as `.venv/bin/xz-emu`; source in `src/xz_emu` | `.venv/bin/xz-emu --help` |
-| The QEMU build | `build/qemu/qemu-system-arm`, with `build/qemu/build.json` (ignored) | `.venv/bin/xz-emu status` |
+| The command | `zlktr-emu`, installed as `.venv/bin/zlktr-emu`; source in `src/zlktr_emu` | `.venv/bin/zlktr-emu --help` |
+| The QEMU build | `build/qemu/qemu-system-arm`, with `build/qemu/build.json` (ignored) | `.venv/bin/zlktr-emu status` |
 | QEMU's source | release 10.2.1, fetched once into `.cache/qemu/`; a tree per checkout there | `build_qemu.sh` |
 | C compiler for the model tests | `zig cc` (`~/.local/bin/zig`), or `$CC` | `tests/models/run.sh` |
 | Tests | `uv run pytest -q` (the command and the lease) and `sh tests/models/run.sh` (the device models, on the host) | run them |
-| The lease's command | `xs`, at `../xzii-services/.venv/bin/xs`, or under `$XZII_SERVICES` | `src/xz_emu/lease.py` |
+| The lease's command | `xs`, the `.venv/bin/xs` of the ZLKTR-Services checkout that `ZLKTR_SERVICES_DIR` names (here `/Volumes/PMD/Projects/xzii-services`) | `src/zlktr_emu/lease.py` |
+| Tagged builds | `/Volumes/PMD/build/emulator/TAG/`, one immutable entry a tag, each with its own `.venv/bin/zlktr-emu`; callers start the entry their lock names | docs/interface.md, "The store of tagged builds" |
 
 ## Two machines at a time
 
 Two emulated machines run on this computer at a time, or one that asked for the host to
-itself (`--sole`, for a machine whose timing is what is tested). The lease is xzii-services'
+itself (`--sole`, for a machine whose timing is what is tested). The lease is ZLKTR-Services'
 resource `emulator`; its rules are in that project's `AGENTS.md`, and they hold here.
 
-- Every start goes through `xz-emu`, which runs QEMU under `xs lease run emulator` and becomes
-  it with the same process id. QEMU is never started any other way, in a test or by hand.
-- Look first: `.venv/bin/xz-emu status` names the holders and those waiting.
+- Every start goes through `zlktr-emu`, which runs QEMU under `xs lease run emulator` and
+  becomes it with the same process id. QEMU is never started any other way, in a test or by hand.
+- Set `ZLKTR_SERVICES_DIR` (the ZLKTR-Services checkout) and name yourself with
+  `ZLKTR_HOLDER=emu` (the holder's name `xs` shows in the lease's status).
+- Look first: `.venv/bin/zlktr-emu status` names the holders and those waiting.
 - Both places held, or another waiting: exit status 75 and their line. Wait with
-  `--wait SECONDS` (first come, first served) or do something else. Never work around a refusal, and never ask another session to.
-- Name yourself: `export XZII_HOLDER=emu`.
-- Stop what you started (`xz-emu stop --run DIR`) before going idle.
-- Another program calls `.venv/bin/xz-emu` directly when it needs the machine's process id:
-  `uv run` stays as a parent of what it starts.
+  `--wait SECONDS` (first come, first served) or do something else. Never work around a
+  refusal, and never ask another session to.
+- Stop what you started (`zlktr-emu stop --run DIR`) before going idle.
+- Another program calls `.venv/bin/zlktr-emu` directly when it needs the machine's process
+  id: `uv run` stays as a parent of what it starts.
 
-`xz-emu build`, `uv run pytest` and `tests/models/run.sh` start no machine and need no lease. A
-build replaces the binary other projects' machines start from: say so to their sessions before
-a build that changes behaviour, and not while another holds the lease.
+`zlktr-emu build`, `uv run pytest` and `tests/models/run.sh` start no machine and need no
+lease. A build replaces the binary that machines started from this checkout use: build work in
+progress in a worktree, never while a check runs from the same build, and give callers new
+builds as tags.
 
 ## The command is an interface
 
-`uboot`, `xzii` and `xzii-services` call `xz-emu` and read `machine.json` and the run
-directory's files; xzii-services' emulator tests take the binary itself,
-`build/qemu/qemu-system-arm`, checked against `build/qemu/build.json` (`commit`, `modified`,
-`qemu_sha256`). A verb, an option, an exit status, a file's name or place, or a field of
-`machine.json` or `build.json` is changed only with its callers told first, and docs/interface.md changed in the same
-commit. There is one launcher: no project keeps its own QEMU command line, and none is added
-here beside `launch.py`.
+zlktr-xz's test-deck runner, xz-linux's harness, xz-uboot's `xzboot` and ZLKTR-Services'
+emulator tests call `zlktr-emu` and read `machine.json` and the run directory's files; each
+pins a tag and checks `build/qemu/build.json` (`commit`, `modified`, `qemu_sha256`). A verb, an
+option, an environment variable, an exit status, a file's name or place, or a field of
+`machine.json` or `build.json` is changed only with its callers told first, and
+docs/interface.md changed in the same commit. There is one launcher: no project keeps its own
+QEMU command line, and none is added here beside `launch.py`.
 
 ## Never in a commit or a message
 
@@ -79,10 +85,13 @@ Nothing is hidden from Colin: keeping a value out of a commit never means keepin
 - A correction to an upstream QEMU device is a patch in `patches/`, applied by the build. The
   QEMU tree under `.cache/` is never edited by hand.
 - One current way to do each thing. Docs state how the machine works now; history is git's.
+- Names say what a thing is: the project's name (ZLKTR) on what is ours, and an environment
+  variable names what its value is (`..._DIR` for a directory) and is read in one place.
 - Nothing is written into another project's checkout from here. What it must change is asked
   of its session.
 - A change is checked by `uv run pytest -q` and `sh tests/models/run.sh`; a change to
-  `machine/`, `patches/` or `launch.py` also by a build and a start of the path it touches.
+  `machine/`, `patches/` or `launch.py` also by a build, a start of the path it touches, and
+  zlktr-xz's test-deck before it is tagged.
 
 ## How a session talks and acts
 

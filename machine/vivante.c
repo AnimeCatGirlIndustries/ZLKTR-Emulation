@@ -4,7 +4,7 @@
  * interface and the front end and differ in what they are and what they execute.
  * One device model per file in this directory; xdj-xz.h says how a model is added.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 
@@ -124,9 +124,7 @@ typedef struct XzGcCore {
 
 /* The identity of the unit's cores: what the kernel's etnaviv driver reads from each on the
  * unit, which is also what the stock driver records at its start and the etnaviv project's
- * record of the i.MX6 Quad's cores says. Until the board description generates
- * them (build.board-data) these words are declared here for C and in
- * xzii's tests/e2e/emulator/cases/gfx_probe.py and gpu3d.py for the check. */
+ * record of the i.MX6 Quad's cores says (docs/reference/gpu-drivers.md). */
 static const XzGcCore xz_gc320 = {
     .type = TYPE_XZ_GC320,
     .model = 0x00000320,
@@ -408,7 +406,8 @@ static bool xz_gc_fetch(XzGcState *s, uint32_t addr, uint32_t *word)
 /* A blend factor. `alpha` is the other side's: on the unit's core a source factor is taken
  * from the destination's alpha and a destination factor from the source's (the bits that
  * choose otherwise belong to a feature this core does not have), as the unit's core does
- * (xzii's docs/components/deck/spec/display.md, The 2D core's command streams). */
+ * (../xzii/docs/components/deck/spec/display.md, the retired project's, The 2D core's command
+ * streams). */
 static uint32_t xz_gc_factor(uint32_t mode, uint32_t alpha, bool *ok)
 {
     switch (mode) {

@@ -1,7 +1,7 @@
 /*
  * The power controller's firmware on its link: erp.h says what it does and from where.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

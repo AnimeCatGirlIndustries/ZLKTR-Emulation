@@ -15,7 +15,7 @@
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 14, and the three drivers
  * that use the block, as digested in docs/reference/nand/.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

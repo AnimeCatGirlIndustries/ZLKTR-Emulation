@@ -1,7 +1,7 @@
 /*
  * The deck's sound path inside the SoC: sound.h.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

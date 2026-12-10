@@ -16,7 +16,7 @@
  *
  * This is no part of the deck: it is a device plugged into its USB-A port, made here.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

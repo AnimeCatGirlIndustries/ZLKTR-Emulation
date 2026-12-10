@@ -4,7 +4,8 @@
 
 Runs the deck's software without a deck, on a QEMU model of the XZ's main board, so that every
 change is exercised before a unit sees it. One machine and one launcher; the checks are their
-projects' (xz-uboot's `xzboot`, xzii, xzii-services), which call the launcher
+projects' (xz-uboot's `xzboot`, zlktr-xz's test-deck runner, xz-linux's harness `xzk`,
+ZLKTR-Services' `tests/emulator/kexec_run.py`), which call the launcher
 ([the interface](../interface.md): the command, the lease, the run directory, the monitor).
 
 For correctness only. QEMU emulates the cores in software, so no timing means anything
@@ -13,14 +14,14 @@ for a Cortex-A9.
 ## How a machine starts
 
 A deck starts one way: the SoC's boot ROM reads the loader from the NAND chip, and the loader
-fetches or reads the kernel. `xz-emu boot` is that path and the only one that stands for a
+fetches or reads the kernel. `zlktr-emu boot` is that path and the only one that stands for a
 deck: the unit's own ROM image at the reset vector, the NAND chip's cells from a file, four
 processors, the board's Ethernet. Nothing is placed in memory for the guest.
 
 | Start | What it skips | Still here because |
 |---|---|---|
 | `boot` | nothing | |
-| `direct` | the ROM and the loader: QEMU places a kernel, a tree and a root and starts the kernel | xzii's check of the deck's program starts this way; it moves to `boot` through xz-uboot's `xzboot boot`, and `direct` goes then (`emulator.one-start`) |
+| `direct` | the ROM and the loader: QEMU places a kernel, a tree and a root and starts the kernel | zlktr-xz's test-deck runner, xz-linux's harness `xzk` and ZLKTR-Services' `tests/emulator/kexec_run.py` start this way |
 
 Both put the network on the board's own Ethernet controller, on QEMU's user network: `boot`
 restricted to its TFTP and DHCP, `direct` not (its guest reaches the host's loopback at
@@ -32,7 +33,7 @@ and touch the board's own controller.
 
 ### The `xdj-xz` machine (`machine/`)
 
-A board for QEMU 10.2.1, built by `xz-emu build` (`build_qemu.sh`) into
+A board for QEMU 10.2.1, built by `zlktr-emu build` (`build_qemu.sh`) into
 `build/qemu/qemu-system-arm` (`-M xdj-xz`). QEMU's source and objects live in the main
 checkout's `.cache/qemu/` ([Building QEMU](#building-qemu)).
 
@@ -49,10 +50,11 @@ It is QEMU's i.MX6 Quad SoC model with the XZ main board's wiring:
 | Part | In the model | Not modelled |
 |---|---|---|
 | PF0100 PMIC, I2C2 address 0x08 | answers the driver's identification; a 128-byte register file, kept over the SoC's reset as on the unit (a warm restart left Linux's rail settings) and reset when the main supply comes back (assumed); inactive `INT_B` drives GPIO7_IO13 high after GPIO reset | no rail or interrupt event does anything; every other register resets to 0 |
-| The five microcontrollers | SPI peripherals, each as its firmware behaves on its link, to xz-linux's `xz/docs/mculink/spec/`: the power controller (`erp.c`), the panel (`pnl.c`), the mixer (`mxr.c`) and the jogs (`jog.c`), each a core with host tests. Each checks the SoC's frames, builds its own reply, drives its own ready line and keeps its state over the SoC's reset; a far end on the run directory's socket stands its inputs and sees every byte the SoC sends ([the interface](../interface.md#the-microcontrollers)). The power controller drives the audio outputs' mute line and the SoC's supply: its supply off stops the machine (QEMU runs with `-no-shutdown`, so it waits, as a unit in standby) and its return resets it | the mixer's DSP, converters, meters and idle logic; the jogs' display, encoder and key debounce; the panel's loader; the power controller's fault input (see [parity](parity.md)) |
-| Their lines | each device drives its ready or request GPIO; `power` and `panel` have their GPIO chip selects | `CONT`, `WRITE`, the resets |
+| The five microcontrollers | SPI peripherals, each as its firmware behaves on its link, to xz-linux's `xz/docs/mculink/spec/`: the power controller (`erp.c`), the panel (`pnl.c`), the mixer (`mxr.c`) and the jogs (`jog.c`), each a core with host tests. Each checks the SoC's frames, builds its own reply, drives its own ready line and keeps its state over the SoC's reset; a far end on the run directory's socket stands its inputs and sees every byte the SoC sends ([the interface](../interface.md#the-microcontrollers)). The power controller drives the audio outputs' mute line and the SoC's supply: its supply off stops the machine (QEMU runs with `-no-shutdown`, so it waits, as a unit in standby) and its return resets it | the mixer's DSP, converters, meters and idle logic; the jogs' display, encoder and key debounce; the panel's loader and the stretch of its scan tick by its keys, encoder and XPAD; the power controller's fault input, the starting state's held resets and standby's own sub-states (see [parity](parity.md)) |
+| Their lines | each device drives its ready or request GPIO; `power` and `panel` have their GPIO chip selects. The panel's port is armed from samples of its select in its firmware's scan tick, 125.5 to 144 us apart (`PnlPort`, `pnl.h`): a period begun before the fourth high sample after a low one, or after a select no sample saw low, is answered with zeros (`missed`, `unseen`). The power controller's side lines follow byte 108 of its last frame and its input `ERP_CONT` (GPIO1_IO18, from the SoC): its request line `ERP_REQ` (GPIO1_IO16), and `ERP_WRITE` (GPIO3_IO30 and the mixer) with `ERP_PNL_WRITE` (the panel); all low as the deck runs | what the jogs do with `ERP_WRITE`; reset lines: the four others are reset when the main supply returns, as the power controller cycles it, and none by the SoC's reset |
 | The 2D graphics core, at the SoC's address `0x00134000`, interrupt 10 | a stand-in the kernel's etnaviv driver binds to as a GC320 revision 5007: identity, reset, idle state, interrupts, the version-1 MMU, the front end (`LOAD_STATE`, `DRAW_2D`, `LINK`, `WAIT`, `END`, `NOP`, `STALL`), and clear and bit-blit of 32-bit pixels, copied or blended as the unit's core blends (factors zero, one, alpha and one minus alpha, a source factor's alpha being the destination's and a destination factor's the source's; the source's colour multiplied by its own alpha when asked; the unit's arithmetic), clipped, drawn into guest memory | every other operation, format, raster operation, blend factor, rotation and state: not executed, counted as an error. Timing |
-| The 3D graphics core, at the SoC's address `0x00130000`, interrupt 9 | a stand-in the kernel's etnaviv driver binds to as a GC2000 revision 5108, the same model as the 2D core's with another identity (`vivante.c`): identity and limits, reset, idle state, interrupts, the version-1 MMU, the front end, and what the driver's ring puts around a 3D stream (the flushes, its pipe select, the event), so a stream that draws nothing completes and signals its fence | every 3D state and draw (`DRAW_PRIMITIVES`, `DRAW_INDEXED_PRIMITIVES`, `DRAW_INSTANCED`): not executed, counted as an error. Timing |
+| The 3D graphics core, at the SoC's address `0x00130000`, interrupt 9 | a stand-in the kernel's etnaviv driver binds to as a GC2000 revision 5108, the same model as the 2D core's with another identity (`vivante.c`): identity and limits, reset, idle state, interrupts, the version-1 MMU, the front end, and the pipeline of `gc3d.c` for the subset the deck's program's 3D encoder emits: every state a stream loads is kept; the resolve engine's clear and copy between linear buffers and the resolve of a drawn target; `DRAW_PRIMITIVES` of a triangle list or strip from one vertex stream of floats, through shaders of NOP, MOV, ADD and MUL (the fragment shader's also TEXLD); one 2D texture in linear layout, A8R8G8B8 or A8L8, nearest or bilinear, clamped or repeating; source-alpha blending; an A8R8G8B8 or X8R8G8B8 target; read and written in guest memory through the MMU | anything else a draw or a resolve depends on: refused, not done, counted as an error with its reason; `DRAW_INDEXED_PRIMITIVES` and `DRAW_INSTANCED`: not executed, counted. The core's own layout of a drawn target: the model keeps one of its own, read only by its resolve engine. Timing |
+| The vector graphics core (GC355), at `0x02204000`, interrupt 11 (the SoC model names neither) | a stand-in in `vivante.c` with the unit's identity as its drivers read it, answering clock control, reset and idle as the other two cores do; its own front end as far as the stock kernel's driver start uses it: a buffer at a physical address whose state loads are taken, the event state and an `END` raising the interrupt they name | vector drawing: anything else in a buffer is counted as an error and stops the run. The emulator's tree has its node off |
 | The NAND controller's DMA engine (APBH), at the SoC's address `0x00110000`, interrupt 13 | every register of the block with its reset value and set, clear and toggle aliases; soft reset and clock gates; command structures fetched from guest memory and run as a chain to its end inside the register write that lets it run; PIO words, both transfer directions, the semaphore, chain, wait-for-ready, wait-for-end, halt-on-terminate; completion and error interrupts; channel reset and freeze. The kernel's `mxs-dma` driver binds to it and the NAND controller is behind channel 0 | channels 1 to 3 have nothing behind them; the sense command and a chain of more than 256 structures stop the channel with its error interrupt, counted. Counters are QOM properties `count-<name>` of `/machine/apbh` |
 | The NAND controller (GPMI), at `0x00112000`, interrupt 16 | every register with its reset value; soft reset and clock gate; as the peripheral of DMA channel 0: commands for the chip's command, address and data latches with the address increment, reads, wait-for-ready (it tells the engine when the chip is ready again), any chip select from channel 0 when decoupled; transfers with error correction, where the page goes between the chip and the BCH block; the ready lines in its status register; the chip's write-protect pin follows `CTRL1` | read-and-compare, a word length other than eight bits, a buffer mask other than the whole page, and the processor driving the controller without the DMA engine are refused; no time-out is raised. Counters `count-<name>` of `/machine/gpmi` |
 | The BCH block, at `0x00114000`, interrupt 15 | every register with its reset value and aliases, soft reset, the completion status and its enable; the code: binary BCH over GF(2^13), any strength the block has (2 to 40 in twos), pages in whatever layout the layout registers describe (metadata, the first block, later blocks, each followed by its parity, bit-packed), from the chip's current column; decoding corrects each block, writes the data and the metadata to guest memory and a status byte per block after the metadata (clean, the count of bits corrected, uncorrectable, erased), with the erased threshold; encoding makes the page from guest memory | the parity is the Linux kernel's `lib/bch.c` parity with each byte taken least significant bit first, the convention of the tools that write boot control blocks for this hardware; raw pages read off the unit decode with it ([the unit's NAND](../reference/nand/unit.md#against-the-units-raw-pages)). GF(2^14), blocks over 960 bytes and memory-to-memory operations are refused. The completion status is raised at once: nothing is held back while an earlier one is uncleared, which is counted. Counters `bch-<name>`, and its work `bch-stat-<name>`, of `/machine/gpmi` |
@@ -60,24 +62,24 @@ It is QEMU's i.MX6 Quad SoC model with the XZ main board's wiring:
 | The fuse controller (OCOTP), at `0x021bc000` | every register of the block, the 128 fuse words and their shadows: fuse read, program with the unlock key (ones only, shown in the shadow after a reload), shadow override, the lock word's fields with `ERROR` on a locked access, the sticky and lock bits. The part's words come from the device's own table (the unit's lock, configuration and speed-grade words; a calibration word that is no unit's; no unique ID, keys or address) or from the file property `fuses` names (`<word> <value>` a line) | busy time: every operation ends inside the access that starts it; a power-on reset as distinct from any other (a reset keeps what was programmed since the machine started) |
 | The temperature sensor, at `0x020c8180` over the words QEMU's clock model keeps there | the two registers with their aliases; a measurement that finishes when it is started; a repeating one that has a new result once the last is acknowledged and follows the die; the alarm count kept. The die's temperature is the property `die-count` (1464: 45 C by the manual's formula with the machine's calibration word), settable while the machine runs | the alarm interrupt (a result at or below the alarm count is counted, not raised); time |
 | The power controller (GPC) with its two power-gating blocks, at `0x020dc000` | every register: the two request bits for the graphics and video supply, which clear themselves and switch it (a power-down only with the block's `PCR` set); the interrupt masks, which read back; the sequence registers; the load-tracking block as stored words. A power-gating register reached from user mode is a bus error, as on the unit. Output line `pu-power` is the supply's state: the 2D core takes it as `powered` and without it keeps nothing and answers nothing (its counter `unpowered`) | routing of interrupts through the masks; the ARM domain's gating; load tracking |
-| The pad controller (IOMUXC), at `0x020e0000` (`iomuxc.c`) | its 590 registers, GPR0 to GPR13, the pads' mux, pad control and select-input registers, as storage with the reference manual's reset values at every reset, each write counted; the window's other offsets read 0 and are counted | any effect of a register: no mux mode routes a signal and no pull drives a line; the reserved bits are kept as written |
+| The pad controller (IOMUXC), at `0x020e0000` (`iomuxc.c`) | its 590 registers, GPR0 to GPR13, the pads' mux, pad control and select-input registers, as storage with the reference manual's reset values at every reset, each write counted; the window's other offsets read 0 and are counted. Properties `reg-OOO` and `writes-OOO` (OOO the offset in three hex digits), `dump` (every register on a line) and `count-<name>` of `/machine/iomuxc` | any effect of a register: no mux mode routes a signal and no pull drives a line; the reserved bits are kept as written |
 | The reset controller's boot-mode words and the silicon revision word | `SBMR1` and `SBMR2` read as the unit's (`0x00000ac3`, `0x02000001`: internal boot from NAND), the revision word reads i.MX 6Quad 1.5 (`0x00630005`), and the three software-reset bits the manual calls self-clearing do not stay set; `GPR10`, where the boot ROM leaves its word to start the second copy, keeps its value over a warm reset and is cleared by a power-on reset (the power controller cycling the supply), as the manual has it ("Reset only by POR"); laid over QEMU's models, which answer everything else | the resets themselves: nothing is reset by those bits. |
 | The two DDR memory controllers (MMDC), at `0x021b0000` and `0x021b4000` | the registers as stored words; a configuration request acknowledged while it stands; the power-saving requests acknowledged; the bits that start a calibration, a forced measurement, a reset or a dummy access clear themselves in the write that sets them, with no error, and a dummy read compares equal | the memory behind them: QEMU's memory works whatever is written, so nothing is trained and no calibration can fail |
 | The crypto block's secure memory, at `0x00100000` | memory, laid over QEMU's read-only region: the boot ROM keeps its own records there | the crypto block itself, at `0x02100000`: no model, and the ROM goes on without it |
-| What no model answers (`void.c`), under everything from `0x00100000` to the start of memory | a read is zero and a write is dropped, as before on this machine; each access is counted (`accesses`, `addresses`), and with a chardev called `void` each address is listed the first time it is touched, with the value written and the program counter | |
+| What no model answers (`void.c`), under everything from `0x00100000` to the start of memory | a read is zero and a write is dropped; each access is counted (`accesses`, `addresses`), and with a chardev called `void` each address is listed the first time it is touched, with the value written and the program counter | |
 | The Ethernet switch (RTL8309M), on the Ethernet controller's management port | its registers at MDIO addresses 0 to 8, paged as Realtek's accessors use them; its reset on GPIO4_IO31; each port's cable, set over the monitor (`link-0` to `link-7` of `/machine/rtl8309`); the two registers the loaders write, readable there; each port's PHY page 0 as a 10/100 PHY shows it (status 0x7805 with the link, the unit's; an identity, the unit's 0x001c:0xc860), which the stock 3.0 kernel's FEC driver scans for | no frames pass through it and the controller's link does not depend on it; the reset values, the other ports' identity and the status after the stock software has run are assumed ([parity](parity.md)) |
 | The first image processing unit (IPU1), at `0x02400000`, interrupts 6 and 5 | its registers, as a display that runs is told from one that does not: every register of the unit's blocks holds what was written; `IPU_MEM_RST`'s start bit reads clear at once; the reset controller's reset of the unit (`SCR` bit 3, which reads clear) puts every register back; interrupt status bits clear by writing ones; while a display interface and channel 23 are enabled, channel 23's end of frame is set every 16.24 ms and raises the unit's line when asked for. A display plane's ready buffer (channels 23 and 27) is taken 0.48 ms after a frame's end, in the blanking, as measured on the unit (a ready bit set before that instant is taken at it, one set after waits a frame), and `IPU_CHA_CUR_BUF` says which is scanned out, as the kernel's page flip reads it; `IPU_GPR` turns a one written to a ready register to clearing. The picture: what channel 23 scans out, by its parameter memory (the buffer's address, size, line length and pixel layout), is a QEMU display of the device, made the first time a display scans out and read from the guest's memory when looked at: `screendump` over the monitor with device `ipu1` gives it as a PPM, each eight-bit colour unchanged. | the frame's time is a property (`frame-ns`), not the display interface's counters; reset values taken as zero; the picture is channel 23's alone, in interleaved RGB of 16, 24 or 32 bits (anything else is no picture, counted): no second plane, no blending, no colour conversion, and it is shown whatever the display interface, the LVDS bridge and the backlight are set to. Properties `scanning`, `conf`, `cha-en` and `count-<name>` of `/machine/ipu1` |
 | The first pulse-width modulator (PWM1), at `0x02080000`: the backlight | its registers: control, status, interrupt, sample, period; the software reset reads clear at once and resets them; a sample written is in use at once, so the FIFO reads empty; the status's event flags clear by ones. Properties `enabled`, `duty-permille`, `period`, `sample` and `count-<name>` of `/machine/pwm1` | no waveform, no time: the counter reads zero and is counted; PWM2 to PWM4 have no model |
-| The touch controller, a TSC2007 on I2C3 at `0x48`, with its panel (`tsc2007.c`) | the chip's command byte: a measurement converts when written and is read as twelve bits in two bytes or eight in one; X and Y as the test gives them, Z1 and Z2 from the plates (the X plate 4005 ohms, the unit's) and the touch's resistance, so the kernel's driver computes that resistance back; the pen line, GPIO4_IO14, low while touched and the last command left it enabled. Property `touch` of `/machine/tsc2007`: `"X Y OHMS"` in the controller's raw values, or `"up"`; `count-<name>` | the Y plate's resistance, the readings with nothing touching and the pen line while disabled are assumed; no noise or settling; temperature and the auxiliary input convert to zero and are counted. A touch set takes effect at once, so one set between the driver's reading of one axis and the other is reported in two reports, one axis new and the other old, then both (seen by xzii's and zlktr-xz's touch cases); a release inside the driver's readings gives one report at the greatest pressure before the key goes up, which the circuit predicts and the unit has not been seen to do or not |
+| The touch controller, a TSC2007 on I2C3 at `0x48`, with its panel (`tsc2007.c`) | the chip's command byte: a measurement converts when written and is read as twelve bits in two bytes or eight in one; X and Y as the test gives them, Z1 and Z2 from the plates (the X plate 4005 ohms, the unit's) and the touch's resistance, so the kernel's driver computes that resistance back; the pen line, GPIO4_IO14, low while touched and the last command left it enabled. Property `touch` of `/machine/tsc2007`: `"X Y OHMS"` in the controller's raw values, or `"up"`; `count-<name>` | the Y plate's resistance, the readings with nothing touching and the pen line while disabled are assumed; no noise or settling; temperature and the auxiliary input convert to zero and are counted. A touch set takes effect at once, so one set between the driver's reading of one axis and the other is reported in two reports, one axis new and the other old, then both (seen by zlktr-xz's touch cases); a release inside the driver's readings gives one report at the greatest pressure before the key goes up, which the circuit predicts and the unit has not been seen to do or not |
 | The sound path: SSI1 and SSI2 (`0x02028000`, `0x0202c000`), the audio mux (`0x021d8000`), SDMA (`0x020ec000`, interrupt 2) | as the kernel's three drivers use them, to their contract (xz-linux, `xz/docs/audio/notes/ssi-model.md`): the SSIs' control registers held from the unit's probe-time values, FIFO 0 of each direction fifteen deep with its counts live, the request to SDMA while enabled with room for (or holding) eight words; the audio mux's ports held, and routing each SSI to its link; SDMA's registers, a channel's context loaded through channel 0 inside the write, a burst of 32 bytes a request between the current descriptor's buffer and the FIFO, a descriptor's word written before its interrupt bit, a channel stopping on a descriptor it does not own. The far end, the mixer DSP's two links: one clock of 44,100.4 frames a second of guest time (`rate-millihertz`), counted at every look and by a timer set to the frame an SSI next asks at; the record input is the decks' mix, each at half. For a test, `/machine/sound`: `clock-1`, `clock-2` hold and release a link's clock, `capture` sends everything the far end sees to the run directory's `sound` socket in records of 20 bytes (the frame on the one clock, 64 bits; kind; link; flags, 16 bits; two words: a frame sent with a flag for a missing word, a frame of the record input, a transmitter or receiver starting or stopping, a clock stopping or returning, records dropped), `frames`, `count-<name>` | SDMA's processor and every script but the two; the SSI's interrupt line (it never rises, as on the unit) and its status flags beyond underrun and overrun; the second FIFOs; a rate of the SoC's own (the SSI is clocked from outside). The transmit watermark's comparison (room for eight words) is the unit's, measured; assumed: one request one burst, `SSIEN` off leaving the FIFOs |
 | The machine's resets | `resets` of `/machine`: 1 once started, one more for every reset after; `reset-ns`, the machine's time of the last, in the clock of the power controller's `mute-changes` | |
-| Entropy | eight virtio-mmio transports at `0x02300000`, 0x200 apart, on shared peripheral interrupts 100 to 103, 110, 111, 115, 116 | the IPU and LVDS, the vector graphics core, the SSIs and the audio mux, SDMA |
+| Entropy | one virtio-mmio transport at `0x02300000`, shared peripheral interrupt 100, carrying QEMU's `virtio-rng-device` | the SoC's own random number generator, in the crypto block |
 
 Each graphics core's stand-in counts what it does in read-only QOM properties of
 `/machine/gpu2d` and `/machine/gpu3d`: `draws` (`DRAW_2D` commands on the 2D core,
 `DRAW_PRIMITIVES` on the 3D core), `rects` (the 2D core's rectangles),
 `events` (event interrupts raised; the driver ends every stream with one) and `errors`
-(what it refused). With the cores in one card the kernel numbers the 3D core pipe 0 and
+(what it refused); the vector core's `events` and `errors` are in `/machine/gpuvg`. With the cores in one card the kernel numbers the 3D core pipe 0 and
 the 2D core pipe 1; a program finds each by its feature word.
 With a chardev called `gpu2d` or `gpu3d` a core also writes one line per operation: `clear x0 y0 x1 y1
 colour`, `blit x0 y0 x1 y1 from sx sy copy|blend`, `draw3d type start count N fragments`,
@@ -86,9 +88,9 @@ waits looks at its `WAIT` again every millisecond of host time, because the driv
 by rewriting that command in memory.
 
 A kernel runs on the emulator variant of the deck's tree, xz-linux's
-`arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz-emu.dts`: the deck's tree with three blocks the machine
-has no model of turned off (the vector graphics core, the video codec, the second IPU), the
-ECSPIs' DMA channels removed and the eight virtio transports declared. Everything else is the
+`arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz-emu.dts`: the deck's tree with three blocks turned off
+(the vector graphics core, whose stand-in serves only the stock kernel's driver; the video
+codec and the second IPU, which have no model) and the one virtio transport declared. Everything else is the
 deck's: the display path, the sound card on the two SSIs, the USB-A hub, the backlight, the
 microcontrollers' links. That difference is what is left between the machine's tree and a
 deck's (`emulator.release-pair`).
@@ -106,9 +108,7 @@ emulator fragment has nothing left in it (`emulator.release-pair`).
 
 The machine is not tied to one kernel: the ROM starts whatever loader the NAND image holds,
 the captured stock one included, on no tree of the emulator's and with no virtio device. The
-stock Linux 3.0 started that way is not yet qualified (`emulator.stock-boot`).
-The [NAND/DMA contract](nand-dma.md) separates the hardware blocks, driver
-behaviour and independent evidence required to qualify that storage path.
+stock Linux 3.0 started that way is not qualified (`emulator.stock-boot`).
 
 Each model is data and a function of it, like the code it stands for: a device's state is
 one structure, its registers are a table, and what a write does is a `switch` over the
@@ -129,22 +129,21 @@ disk drivers; nothing is mounted for it by the machine. Reads and writes are slo
 QEMU's block throttle (a throttle group's `limits`, set while the machine runs). A pull is seen
 by the kernel as a USB disconnect.
 
-The throttle slows; it does not hold. Measured on build e412e597c3ca, the stick behind the hub,
-1 MiB written in 64 KiB writes and synced: unthrottled 1.1 s; `bps-write` at 256 KiB/s 4.1 s
-(the rate as set); `iops-write` at 1 a second 8.0 s; `bps-write` at 4 KiB/s, lifted 3 s in,
-30.1 s: a request already waiting keeps the delay it was given when the limit is lifted, so a
-stall is made by the rate chosen for the writes it falls on, not ended on demand. The guest saw
-slow requests, no error and no reset; a single request held past the kernel's SCSI command
-timeout (30 s for a USB disk) would be reset.
+The throttle slows; it does not hold. The stick behind the hub, 1 MiB written in 64 KiB writes
+and synced: unthrottled 1.1 s; `bps-write` at 256 KiB/s 4.1 s (the rate as set); `iops-write`
+at 1 a second 8.0 s; `bps-write` at 4 KiB/s, lifted 3 s in, 30.1 s: a request already waiting
+keeps the delay it was given when the limit is lifted, so a stall is made by the rate chosen
+for the writes it falls on, not ended on demand. The guest sees slow requests, no error and no
+reset; a single request held past the kernel's SCSI command timeout (30 s for a USB disk) is
+reset.
 
 Read errors are QEMU's blkdebug, placed between the stick's `raw` node and its `file` node
 (its rules are armed by the `read_aio` event the raw driver sends its child) and swapped in and
-out with `blockdev-reopen` of the raw node's `file` while the stick is plugged. On this build an
-EIO reaches the guest as ABORTED COMMAND (ASC 0x00, ASCQ 0x06), which the guest's disk driver
-retries five times: one failed read in the guest costs six failing reads of the device
-(measured on build 096b226d44b0: one rule, the guest's read succeeded; six, one I/O error;
-twelve, two). Each guest read of up to 128 KiB is one device read. Through a mounted file system and its page cache the count differs: one
-failed read of a file cost about seven device reads in zlktr-xz's runner (the readahead's
+out with `blockdev-reopen` of the raw node's `file` while the stick is plugged. An EIO reaches
+the guest as ABORTED COMMAND (ASC 0x00, ASCQ 0x06), which the guest's disk driver retries five
+times: one failed read in the guest costs six failing reads of the device (one rule: the
+guest's read succeeds; six: one I/O error; twelve: two). Each guest read of up to 128 KiB is one device read. Through a mounted file system and its page cache the count differs: one
+failed read of a file costs about seven device reads in zlktr-xz's runner (the readahead's
 request, which is not retried, then the page's read and its five retries), and rules spread
 over any read are mostly spent by readaheads, so a rule aimed at one sector (`sector`) is the
 way to fail a chosen read. The guest's printk rate limit hides most of its I/O error lines.
@@ -184,52 +183,33 @@ guest to take it.
 ### Building QEMU
 
 ```
-xz-emu build        # build/qemu/qemu-system-arm, and build/qemu/build.json
+zlktr-emu build     # build/qemu/qemu-system-arm, and build/qemu/build.json
 ```
 
 QEMU 10.2.1 with the machine, built on the host. It needs ninja, pkg-config, glib and
 pixman (Homebrew: `ninja pkgconf glib pixman`). Its configure runs under the project's
 Python, which the script names to it. Its trees live in the project, under the
-main checkout's `.cache/qemu/` (ignored), which the checkout's worktrees share:
+main checkout's `.cache/qemu/` (ignored), which the checkout's worktrees share.
 
-Tracked patches under `patches/` correct upstream devices before the
-machine is compiled; the QEMU build stamp includes them. MAC traffic uses the
-FEC MAC interrupt and timestamp events use its separate timer interrupt. The
-upstream compatibility broadcast onto both lines caused an interrupt storm in
-modern Linux's dedicated PPS handler. Older kernels requiring the ERR006687 GPIO
-route still need an IOMUX model; timestamp/PPS timing is not qualified here. The
-FEC's management port takes a board's peer in place of its built-in PHY: the
-machine's is the Ethernet switch's registers (`machine/rtl8309.c`), which answer
-at MDIO addresses 0 to 8; no frames pass through the switch. The
-Cortex-A9's private timers take their clock, PERIPHCLK, from the board, which
-reads it from the clock controller's registers as the kernel's clock driver does:
-half the ARM clock, 498 MHz at 996 MHz. QEMU's count at a fixed 100 MHz, so a
-kernel that loads counts for the real rate got every timer event 4.98 times
-later than it asked: measured as sleeps of 23 ms taking 47 ms on an idle
-processor, with wakes seconds late.
+The patches under `patches/` correct upstream devices; the build applies the whole series,
+in order, to a fresh copy of the release, and a tree whose recorded series is not the
+checkout's is made again.
 
-The ChipIdea host port reports the attached device's speed in its PORTSC bits 27:26, where the
-kernel's EHCI driver reads it (`patches/0007`); QEMU's EHCI did not set them, and every device
-on the port was taken for full speed. QEMU no longer makes up a hub for a bus's last free
-port (`patches/0008`).
-
-On macOS QEMU's timed waits are critical kqueue timers (`patches/0006`). The system puts an
-ordinary timed wait off, by 25 to 40 ms for a process started as a build host's sessions are
-(measured: a 5 ms `select` woke a median 25 to 37 ms late with processors idle; a kqueue
-timer with `NOTE_CRITICAL`, 0.05 ms), and QEMU ran every one of its timers from such a wait:
-each guest timer interrupt and each model's own. An idle guest's 23 ms sleeps took 27.3 ms
-before the patch and 23.3 after; xzii's frames case, whose flips had been landing a frame
-late three times in ten, went from 40 a second back to the panel's 61.6. A screen dump that
-names a device no longer aborts QEMU when a text console stands before the device's own
-(`patches/0005`); the Cortex-A9's private timers take their clock from the board
-(`patches/0004`).
-
-The i.MX watchdog patch backports the reviewed WCR lock corrections linked in
-its header. Locked fields retain WCR's own bits, and WDE/WDT preserve only
-their respective sticky bits. This is necessary for Linux to restart after
-the supervisor has enabled the watchdog. The secondary-loader installation
-test in sibling xz-uboot exercises recovery's RESTART2 through the real driver,
-ROM and NAND; neither the kernel nor the guest reset path is substituted.
+| Patch | Corrects |
+|---|---|
+| `0001-imx-fec-separate-mac-and-timer-interrupts` | the FEC raises MAC events on its MAC interrupt and timestamp events on its timer interrupt, each on its own line, not MAC events on both; timestamp and PPS timing are not qualified |
+| `0002-imx2-wdt-preserve-wcr-locks` | the watchdog's `WCR` locks, backported from the reviewed upstream corrections its header links: locked fields keep `WCR`'s own bits, the sticky `WDE` and `WDT` keep only their own, and reset releases `WDT`'s lock, so Linux's watchdog start followed by `RESTART2` resets the machine; xz-uboot's secondary-loader installation test exercises it through the real driver, ROM and NAND |
+| `0003-imx-fec-board-mdio-peer` | the FEC's management port takes a board's peer in place of its built-in PHY: the machine's is the Ethernet switch's registers (`machine/rtl8309.c`), at MDIO addresses 0 to 8; no frames pass through the switch |
+| `0004-arm-mptimer-periphclk-from-the-board` | the Cortex-A9's private timers count at PERIPHCLK from the board, taken afresh at each write that starts or changes a count; the board reads it from the clock controller's registers as the kernel's clock driver does, half the ARM clock (498 MHz at 996 MHz), not a fixed 100 MHz |
+| `0005-ui-console-lookup-by-device-skips-text-consoles` | a screen dump that names a device skips text consoles while it looks for the device's, instead of aborting QEMU |
+| `0006-util-darwin-poll-timeouts-are-critical-timers` | on macOS the main loop's timed wait is a one-shot `NOTE_CRITICAL` kqueue timer, which the system does not put off: an ordinary timed wait is woken tens of milliseconds late in a process run at a lowered quality of service, as a build host's sessions are (a 5 ms `select` a median 25 to 37 ms late with processors idle, a critical timer 0.05 ms), and every guest timer interrupt and model timer runs from that wait |
+| `0007-usb-chipidea-tdi-port-speed` | the ChipIdea host port reports the attached device's speed in `PORTSC` bits 27:26, where the kernel's EHCI driver reads it, so a high-speed device is seen at 480 |
+| `0008-usb-no-hub-made-up-for-the-last-free-port` | a device added with no port takes a free one, and with none left is refused; QEMU makes up no hub of its own for a bus's last free port |
+| `0009-arm-gic-access-with-no-cpu` | an access to the GIC with no processor behind it (the monitor's `xp`, a debugger) sees CPU 0's banked registers instead of ending QEMU |
+| `0010-imx-fec-drop-a-frame-with-no-descriptor` | the FEC takes every frame off the wire and drops one that finds no empty descriptor (`RDAR` clear), as the part does, instead of holding it for the next `RDAR` write; the receive FIFO is not modelled |
+| `0011-usb-chipidea-otg-core-device-capable` | the i.MX6's OTG core answers `DCCPARAMS` as host and device capable with 8 endpoints, as the reference manual gives; the three host controllers are unchanged and the device side is not emulated |
+| `0012-imx-spi-transfers-take-their-wire-time` | an ECSPI transfer takes its time on the wire: each word at SCLK, the 60 MHz reference over `CONREG`'s pre- and post-dividers, with the RX FIFO filling, the TX FIFO draining and `TC` set at that pace; `PERIODREG`'s wait states are not counted |
+| `0013-imx-spi-one-event-a-fifo-load` | the words taken from the TX FIFO at once go out together, in one timer event, when their wire time has passed: only then are they clocked to the device, their replies pushed to the RX FIFO and `TC` set; the timing is `0012`'s |
 
 | Path | Holds |
 |---|---|
@@ -280,9 +260,9 @@ its own clock, as the stock kernel and mainline do after one second. That matter
 `release`: mainline's driver does not cancel its DMA chain when it gives up, so a chip
 that comes back later lets the abandoned chain finish into a buffer the driver has
 freed, which corrupts the guest's memory (a kernel panic). On the
-deck the controller's time-out would have ended the wait within milliseconds. Until the
-time-out is modelled (`emulator.gpmi-busy-timeout`), a stuck chip is not released under
-a running kernel: the machine is reset. Memory keeps its
+deck the controller's time-out ends the wait within milliseconds. While the time-out is not
+modelled (`emulator.gpmi-busy-timeout`), a stuck chip is not released under a running
+kernel: the machine is reset. Memory keeps its
 contents over the reset a power cut causes, which it would not on a deck.
 
 ## Limits and budgets
@@ -305,12 +285,13 @@ sanitizer:
 | `tests/models/ocotp_test.c` (8 tests) | reset values and the shadows loaded from the fuses; a fuse read as the stock U-Boot does it; a program that needs the key, adds ones only and shows after a reload; a shadow override undone by a reload; locked words: `ERROR` set, nothing changed, cleared only through the clear alias; the read lock of the SJC response; the sticky and lock bits across a reset; what is no register |
 | `tests/models/tempmon_test.c` (6 tests) | reset values; the stock U-Boot's five readings from one start; a repeating measurement following the die unacknowledged, as the kernel reads it; one reading after a start, and a single measurement not repeating; what the guest cannot set; the alarm count kept and a result at or below it counted |
 | `tests/models/gpc_test.c` (6 tests) | reset values; the boot loader switching the supply off with an unbounded poll; a kernel switching it on for use and off when idle; a power-down that needs `PCR`; the masks reading back; the power-gating registers from user mode, and what is no register |
+| `tests/models/iomuxc_test.c` (4 tests) | the pad controller's table: 590 registers in the manual's order, offsets rising inside the window, each kind counted; the reference manual's reset values; storage, the write counts and what is no register; a reset restoring the values and keeping the counts |
 | `tests/models/mmdc_test.c` (5 tests) | registers keeping what is written; a configuration request acknowledged; each calibration, the forced measurement, the reset and the dummy accesses over when started, with no error; power-saving requests acknowledged; what is no register |
 | `tests/models/bch_test.c` (10 tests) | the register window; the parity of eight blocks of different lengths and strengths against `tests/models/bch_vectors.h`, which is generated by `tests/models/bch_vectors.py` from the Python package `bchlib` (the Linux kernel's `lib/bch.c`), an implementation that is not ours; a page encoded and decoded in the deck's layout, with every part of it where the layout puts it, 2112 bytes long with two zero bytes at the end under the stock clients' layout and 2110 under mainline's; one to eight wrong bits in each block, in data and parity, corrected and counted; nine to fourteen reported uncorrectable with the block handed over as read; erased pages and the erased threshold; mainline's part-page layouts and a block with no code; every refusal |
-| `tests/models/gc3d_test.c` (12 tests) | the 3D core's pipeline on the streams the deck's program emits |
+| `tests/models/gc3d_test.c` (13 tests) | the 3D core's pipeline on the states the deck's 3D encoder loads, with its values, and what the core leaves in memory: a clear of both halves; a copy to RGB565 truncating each channel; a textured quad landing every texel on its pixel, upright; the screen's bands whole; a blended quad as the formula; an A8L8 texel; tinted glyphs in one draw within two of the formula; a repeating filtered texture between rows; a fill sampling one texel; a draw with depth on and a resolve with a flip refused, writing nothing; a load outside the core counted; a texture outside memory a bus error |
 | `tests/models/ipu_test.c` (9 tests) | a loader's display read back as the kernel's probe reads it; the memory reset and the unit's reset; status bits cleared by ones; channel 23's end of frame and the two lines; a page flip's buffer taken at the frame's end; the loader's picture from the words it writes (800 by 480, RGB565, at its address) and the kernel's XRGB8888 following its flips, pixel for pixel; formats that are no picture; what is no register |
-| `tests/models/erp_test.c` (14 tests) | the power controller's firmware on the link: frames by their check, the mute line from a cold start, the 10 s timer from 0.44 s and the 2000 ms release, the power-down with its 8 ms and 310 ms, the switch's 100 s and a flick, the latch, the update and the link off, standby and its wake, the reply's fixed bytes, the standby light and mode |
-| `tests/models/pnl_test.c` (4 tests) | the panel on the link: the reply after a reset, the echo one transfer late, refused and short transfers, the write line |
+| `tests/models/erp_test.c` (15 tests) | the power controller's firmware on the link: frames by their check, the mute line from a cold start, byte 109 read while muted, the 10 s timer from 0.44 s and the 2000 ms release, the power-down with its 8 ms and 310 ms, the switch's 100 s and a flick, the latch, the supply back, the update and the link off, standby and its wake, the light blocks told dark, the reply's fixed bytes, the standby light and mode, byte 108 setting the side lines from `ERP_CONT`, the log of the line's changes |
+| `tests/models/pnl_test.c` (10 tests) | the panel on the link: the reply after a reset, the echo one transfer late, refused and short transfers, the write line taken with a frame; its port (`PnlPort`): armed on the fourth high sample after the supply, steady polls all taken, a short select between two samples losing the next period (`unseen`), a poll too soon after the last (`missed`), and both counts against the firmware harness's curves |
 | `tests/models/mxr_test.c` (7 tests) | the mixer on the link: the check and the ready line's hold and 2 ms, the counter rule, the 7 s and the start-up flag read from the last frame, on-air and effects only while running, standby's prepared and done, test mode, the inputs, the firmware's own reply bytes |
 | `tests/models/jog_test.c` (5 tests) | a jog on the link: the 6 s, the check and the 2 ms, the two-transfer reply lag, the version's order, the inputs' bits and the jog's own bytes, test mode only without standby, the lights, ring and backlight (the fifth level before any frame) |
 | `tests/models/mcu_check_test.c` (3 tests) | the links' check: the CRC's standard value; the power controller's two replies the kernel's driver took, passing; the all-zero reply, a wrong check and every one-bit change of a good reply, failing |
@@ -320,20 +301,20 @@ sanitizer:
 | `tests/models/wire_test.c` (3 tests) | which of a guest's frames go to its router, to the other machine or to both; the stream's frames in one piece, a byte at a time and cut at many places; lengths that are no frame |
 | `tests/models/tusb4020_test.c` (5 tests) | the USB-A hub's SMBus side: held off its port from reset, released by the kernel driver's one write and only once, the SMBus reset reloading and holding it again, writes and reads running on, the fixed bits, the unread registers counted |
 | `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
-| `tests/models/rtl8309_test.c` (6 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board |
+| `tests/models/rtl8309_test.c` (7 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board; the stock 3.0 kernel's PHY scan finding port 0 with the unit's identity and status |
 
-Each test was also run against the model with one deliberate fault at a time (79 faults
-across the four cores, 30 of them in the fault code). 77 failed a test; the other two are
-guards that repeat what a later step already decides, so removing them changes nothing a
-test could see.
+A machine as a whole is checked by its callers: xz-uboot's suites through `xzboot`, which
+starts `zlktr-emu boot` (the ROM, the loaders, their recovery paths, TFTP); xz-linux's harness
+`xzk` (the kernel's cases), zlktr-xz's test-deck runner (the program's cases) and
+ZLKTR-Services' `tests/emulator/kexec_run.py` (kexec loads of recovery), which start
+`zlktr-emu direct`.
 
-A machine as a whole is checked by its callers, through `xz-emu boot`: xz-uboot's suites (the
-ROM, the loaders, their recovery paths, TFTP), and the kernel's and the program's cases.
-
-Not covered: anything timed; the display pipeline, the vector graphics core, the audio links
-and the Ethernet switch's frames of the real board. The 2D core's stand-in
-shows that the program's streams pass the kernel's driver and mean what the stand-in takes
-them to mean; that the real core means the same is settled on a deck.
+Not covered on the host: what has no core of its own (the graphics cores' front ends and the
+2D core's operations in `vivante.c`, the vector core, the microcontrollers on their buses in
+`mcu.c`, the PMIC, and what no model answers in `void.c`); the Ethernet switch's frames, which
+no model passes; the time anything takes on the board. The graphics cores' stand-ins show that
+the program's streams pass the kernel's driver and mean what the stand-ins take them to mean;
+that the real cores mean the same is settled on a deck.
 
 ## Decisions
 
@@ -342,18 +323,15 @@ them to mean; that the real core means the same is settled on a deck.
 | One machine, the board's | the stack on the deck talks to the board's buses through the board's drivers; a generic virtual machine tests the program against stand-ins that the deck does not have |
 | The board model is a QEMU source file built from a release, not a patch to an installed QEMU | QEMU has no plug-in interface for boards or bus devices |
 | Each microcontroller is a model of its firmware's behaviour on the link, and a far end stands only its inputs | xz-linux's mculink spec has each link from the firmwares; a test drives the controls a deck's user would, not the microcontroller's answers |
-| virtio transports for entropy | the SoC's own random number generator has no model; the transports are declared only in the emulator's device tree. The display, NAND, sound, touch and the directly started kernel's network each had a stand-in of this kind until the machine got its own model of the block; each went in the change that moved its callers |
-| The 2D core is a stand-in in the machine, bound by the real driver, and it executes the streams | the program draws with the 2D core and nothing else, so without one it does not start; behind the real driver the submit path, the relocations and the MMU are exercised as on the deck; executing the streams makes the picture the evidence, and refusing what it does not know keeps a wrong stream from passing |
+| a virtio transport for entropy | the SoC's own random number generator has no model; the transport is declared only in the emulator's device tree |
+| The graphics cores are stand-ins in the machine, bound by the real driver, and they execute the streams | the program draws with the 2D and 3D cores, so without them it does not start; behind the real driver the submit path, the relocations and the MMU are exercised as on the deck; executing the streams makes the picture the evidence, and refusing what it does not know keeps a wrong stream from passing |
 
 ## Gaps
 
 | Gap | Task |
 |---|---|
-| Two ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | `emulator.one-start` |
-| A kernel on the machine runs on the emulator's variant of the device tree: the deck's with the blocks that have no model yet turned off (the USB-A hub, the vector core, the VPU, the second image processing unit; the sound card until its key lands) and virtio stand-ins for entropy and `direct`'s network | `emulator.release-pair` |
-| The sockets behind the buses are driven by fixed test frames; nothing behaves like a microcontroller. Real frames from the unit, both directions, all five links, are in xzii's capture archive and panel protocol reference: the scripted far end is to answer with those | `emulator.mcu-scripted`, `emulator.mcu-models` |
+| Two ways to start a machine, of which one is a deck's; what a start attaches differs between them ([How a machine starts](#how-a-machine-starts)) | |
+| A kernel on the machine runs on the emulator's variant of the device tree: the deck's with the vector core, the VPU and the second image processing unit turned off, and a virtio transport for entropy | `emulator.release-pair` |
 | Every other difference between the machine and the board | [parity with the board](parity.md) |
-| The 2D core's stand-in has the unit's model, revision and feature words and blends as the unit's core does for the probe's cases; its limit registers and chip date and time are zero, unread on the unit; its blend arithmetic is fitted to one measured value a channel | `emulator.gpu2d-values` |
-| The 3D core's stand-in executes no 3D state or draw; its limit registers are reconstructed from the limits the stock driver recorded, not read on the unit | `emulator.gpu3d`, `bench.gpu-stock-route` |
-| No audio path on the board's own blocks: SSI, audio mux and SDMA have no QEMU models, so the sound card node is never bound | `emulator.audio` |
+| The 2D core's stand-in has the unit's model, revision and feature words and blends as the unit's core does for the probe's cases; its limit registers and chip date and time read zero, where the unit's limits do not; its blend arithmetic is fitted to one measured value a channel | `emulator.gpu2d-values` |
 | The model's PMIC has zero in every rail register, so Linux rewrites rails at boot; a deck's PMIC holds real values | `emulator.pmic-values` |

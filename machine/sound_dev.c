@@ -26,7 +26,7 @@
  * kept for one that is not there, so a reader connects once, for the machine's life, before
  * it sets capture; a connection made an instant before may not have been accepted yet.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

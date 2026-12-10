@@ -18,7 +18,7 @@
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 17, and the three drivers,
  * as digested in docs/reference/nand/.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -20,7 +20,7 @@
  * registers the loaders write), "select", "released", and "count-<name>"
  * (rtl8309_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -25,7 +25,7 @@
  * the device has no way to give the host). Otherwise nothing a peer sends is dropped: when
  * the host has not taken its events the peer is made to wait.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 
@@ -73,8 +73,8 @@ enum {
 };
 
 static const USBDescStrings xz_usb_midi_strings = {
-    [STR_MANUFACTURER] = "xz-emu",
-    [STR_PRODUCT] = "xz-emu USB MIDI",
+    [STR_MANUFACTURER] = "ZLKTR",
+    [STR_PRODUCT] = "ZLKTR-Emulation USB MIDI",
     [STR_SERIAL] = "1",
 };
 
@@ -488,7 +488,7 @@ static void xz_usb_midi_class_init(ObjectClass *klass, const void *data)
     DeviceClass *dc = DEVICE_CLASS(klass);
     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
 
-    uc->product_desc = "xz-emu USB MIDI";
+    uc->product_desc = "ZLKTR-Emulation USB MIDI";
     uc->usb_desc = &xz_usb_midi_desc_both;
     uc->realize = xz_usb_midi_realize;
     uc->unrealize = xz_usb_midi_unrealize;

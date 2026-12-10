@@ -14,7 +14,7 @@
  * Sources: Macronix PM2129 rev. 1.4 and ONFI 1.0, as digested in
  * docs/reference/nand/chip.md.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

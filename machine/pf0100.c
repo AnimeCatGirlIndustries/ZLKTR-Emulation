@@ -2,7 +2,7 @@
  * Pioneer DJ XDJ-XZ machine: the PF0100 power-management chip.
  * One device model per file in this directory; xdj-xz.h says how a model is added.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

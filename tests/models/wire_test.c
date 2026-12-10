@@ -3,7 +3,7 @@
  * to its router, to the other machine or to both; the stream's frames in any pieces; what is
  * no frame.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

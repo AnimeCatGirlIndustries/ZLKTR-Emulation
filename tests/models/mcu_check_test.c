@@ -4,7 +4,7 @@
  * kernel 02a7a410, QEMU 9428c0655582: "the power switch is on", "... is off"), against what
  * fails.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

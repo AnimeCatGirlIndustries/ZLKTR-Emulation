@@ -1,10 +1,10 @@
 # i.MX6 Quad fuses, temperature monitor and power domains: what the sources say
 
-A digest made on 2026-11-14 for the fuse controller model (OCOTP_CTRL, with the temperature
-monitor that needs one fuse word) and the power gating model (GPC with its PGC blocks, with
-the anatop/PMU registers the domains use). It is an extract, not a spec: one reader, one
-pass. Check a line against its source before building on it. The sources are not in the
-repository.
+A digest, made on 2026-11-14, of what the fuse controller (OCOTP_CTRL, `machine/ocotp.c`),
+the temperature monitor that needs one fuse word (`machine/tempmon.c`) and the power
+controller (GPC with its PGC blocks, `machine/gpc.c`, with the anatop/PMU registers the
+domains use) are built from. It is an extract, not a spec: one reader, one pass. Check a
+line against its source before building on it. The sources are not in the repository.
 
 How each statement is marked:
 
@@ -30,14 +30,14 @@ kind, a made-up one of the same format is given and said to be made up.
 | U- | stock U-Boot 2009.08, `pioneerdj_xdj_xz/BUILD/u-boot-2009.08` in the XDJ-XZ GPL release (`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/pioneerdj_xdj_xz.tar.bz2`), configuration `mx6q_sabresd` with `CONFIG_PDJ=3` | what the boot loader reads and writes, and which fuse code the configuration compiles out |
 | S-, G- | stock Linux 3.0.101, `.../BUILD/linux-3.0.101` (G- is the Vivante driver in `drivers/mxc/gpu-viv`) | the PU power sequence with its two unbounded polls, the fuse readers, the thermal driver, the Galcore start path |
 | M- | mainline Linux 7.3.4, the kernel project, `xz-linux` | the same for the release kernel; which drivers fail without fuses |
-| Q- | QEMU 10.2.1, `.cache/qemu/pristine/qemu-10.2.1` | what the SoC model answers today at each address |
-| X- | this repository: `tools/qemu/xdj-xz/board.c`, `vivante.c`; xz-linux's `arch/arm/boot/dts/nxp/imx/`; `tools/emu/cases/bound.py` | what our machine adds and how unmapped addresses behave on it |
+| Q- | QEMU 10.2.1, `.cache/qemu/pristine/qemu-10.2.1` | what QEMU's SoC model answers at each address the machine does not take over |
+| X- | this repository: `machine/board.c`, `machine/ocotp.c` and `ocotp_dev.c`, `machine/tempmon.c` and `tempmon_dev.c`, `machine/gpc.c` and `gpc_dev.c`, `machine/vivante.c` and `gc3d.c`, `machine/void.c`; xz-linux's `arch/arm/boot/dts/nxp/imx/` | what the machine answers at each address (section 7) |
 | unit | `../xz-vault/sittings/2026-11-xzii-bench/`: `stock-regs.txt`, `stock-survey-1.txt`, `stock-survey-2.txt`, `stock-dmesg.txt`, `boot-rehearsal/stock/` (`cpuinfo.txt`, `kallsyms.txt`) | eleven fuse words, the silicon revision, the stock kernel's messages on a real deck |
-| probe | `.tmp/boot-rehearsal/probe-verified/` and `stock-probe-log/` (`kernel/kernel.log`, `kernel/monitor.log`, `result.json`) | the last kernel lines and the program counter of the stalled stock kernel on our machine |
+| BV | xz-linux's `xz/docs/kernel/notes/board-values.md` (SoC, clocks, reset; Fuses) | the unit's later readings: `DIGPROG`, `GPC_CNTR` at rest, the bus error on a user-mode read of the PGC, the clock rates, and the fuse words section 3 lists as read there |
 
-The existing write-up of the unit's readings is
-stock-software.md (xzii's `docs/boards/xdj-xz/stock-software.md`) (Secure boot: open; Compute,
-memory, thermal; GPIO, fuses, Ethernet). It is extended here, not repeated.
+The earlier write-up of the unit's readings is the retired project's
+`../xzii/docs/boards/xdj-xz/stock-software.md` (Secure boot: open; Compute, memory, thermal;
+GPIO, fuses, Ethernet). It is extended here, not repeated.
 
 ### 1.2 File keys
 
@@ -82,7 +82,7 @@ memory, thermal; GPIO, fuses, Ethernet). It is extended here, not repeated.
 | Q-ccm, Q-ccmh | `hw/misc/imx6_ccm.c`, `include/hw/misc/imx6_ccm.h` |
 | Q-src, Q-srch | `hw/misc/imx6_src.c`, `include/hw/misc/imx6_src.h` |
 | Q-mem | `system/memory.c` |
-| X-board, X-gc | `tools/qemu/xdj-xz/board.c`, `tools/qemu/xdj-xz/vivante.c` |
+| X-board | `machine/board.c` |
 
 ### 1.3 Addresses
 
@@ -140,8 +140,8 @@ GPU addresses and numbers: M-dtsi:229-250, M-q:201-210, stock `arch/arm/plat-mxc
 
 ### 2.3 What each client does
 
-Clock rate: the stock U-Boot reports ipg at 66,000,000 Hz on our machine (probe:
-`uboot/console.log`). TIMING values below are for that rate (computed here).
+Clock rate: ipg is 66,000,000 Hz on the unit (BV, `clk.ipg_hz`). TIMING values below are
+for that rate (computed here).
 
 | Step | U-Boot 2009.08 | Stock Linux 3.0.101 | Mainline 7.3.4 |
 |---|---|---|---|
@@ -182,14 +182,14 @@ mainline nvmem device can read every word on request; only the fixed readers are
 | 0x420 | 0/2, 0x02 | CFG1 | UNIQUE_ID[63:32] (RM p. 346; the table's own bit range reads "[42:32]" (sic)) | none | present, not copied. unit: `stock-regs.txt` |
 | 0x430 | 0/3, 0x03 | CFG2 | [19:16] SI_REV; [21:20] NUM_CORES (00 four, 10 two); [24] SATA_RST_SRC (RM p. 346). Stock disable fuses: [30] OpenVG, [28] DSI/CSI2, [27] Ethernet, [26] MLB; a 1 means the block is not available (S-fuse:56-82) | S at device registration | 0x2002_001F: SI_REV 2, four cores, no disable fuse set; bits 29 and 4:0 are set and are in neither source (unit: `stock-regs.txt`) |
 | 0x440 | 0/4, 0x04 | CFG3 | [17:16] SPEED_GRADING (RM p. 346). Stock disable fuses: [15] VPU, [10] DivX3, [9] RV, [8] Sorensen, [7] HDMI, [6] PCIe, [5] SATA, [4] DTCP, [3] GPU 2D, [2] GPU 3D (S-fuse:92-154) | S at device registration, and for the top CPU rate: the smaller of the fuse code and the command line's choice, printed as "arm_max_freq=" (S-cpuop:342-365); M: cell `speed_grade`, byte 0x10 (M-dtsi:1211-1213; M-q:52-53; M-cf:226-268) | 0x0062_0302: speed grade 2; RV and Sorensen disabled; 3D, 2D, VPU available; bits 22, 21 and 1 are set and are in neither source (unit: `stock-regs.txt`) |
-| 0x450 | 0/5, 0x05 | CFG4 | BOOT_CFG1 [7:0], BOOT_CFG2 [15:8], BOOT_CFG3 [23:16], BOOT_CFG4 [31:24] (RM Tables 5-1, 5-9 pp. 335, 343-344) | none | not read on the unit |
+| 0x450 | 0/5, 0x05 | CFG4 | BOOT_CFG1 [7:0], BOOT_CFG2 [15:8], BOOT_CFG3 [23:16], BOOT_CFG4 [31:24] (RM Tables 5-1, 5-9 pp. 335, 343-344) | none | read on the unit: no boot configuration in fuses (BV) |
 | 0x460 | 0/6, 0x06 | CFG5 | [1] SEC_CONFIG[1]; [3] DIR_BT_DIS; [4] BT_FUSE_SEL; [15:8] DDR3_CONFIG; [20] SJC_DISABLE; [21] WDOG_ENABLE; [23:22] JTAG_SMODE; [26] KTE; [27] JTAG_HEO; [28] TZASC_ENABLE; [29] SDMMC_HYS_EN; [30] eMMC_RESET_EN (RM pp. 347-348) | U only with secure boot built in (not this build) | 0x0: open, boot configuration not taken from fuses, JTAG enabled, watchdog fuse off (unit: `stock-regs.txt`) |
-| 0x470 | 0/7, 0x07 | CFG6 | [7:0], [15:8] NAND read command codes; [20] BT_LPB_POLARITY; [22:21] LPB_BOOT; [30:24] MMC_DLL_DLY (RM pp. 348-349) | none | not read |
-| 0x480 | 1/0, 0x08 | MEM0 | [7:6] temperature grade: 00 commercial 0 to 95 C, 01 extended commercial -20 to 105, 10 industrial -40 to 105, 11 automotive -40 to 125 (RM p. 349) | M: cell `temp_grade`, byte 0x20 (M-dtsi:1219-1221; M-th:421-451) | not read |
-| 0x490-0x4C0 | 1/1-1/4, 0x09-0x0C | MEM1-MEM4 | memory trim (RM 46.5.18-21) | none | not read |
-| 0x4D0 | 1/5, 0x0D | ANA0 | [31] power-gate cores 2 and 3 (dual parts) (RM p. 349) | none | not read |
+| 0x470 | 0/7, 0x07 | CFG6 | [7:0], [15:8] NAND read command codes; [20] BT_LPB_POLARITY; [22:21] LPB_BOOT; [30:24] MMC_DLL_DLY (RM pp. 348-349) | none | read on the unit (BV) |
+| 0x480 | 1/0, 0x08 | MEM0 | [7:6] temperature grade: 00 commercial 0 to 95 C, 01 extended commercial -20 to 105, 10 industrial -40 to 105, 11 automotive -40 to 125 (RM p. 349) | M: cell `temp_grade`, byte 0x20 (M-dtsi:1219-1221; M-th:421-451) | read on the unit (BV) |
+| 0x490-0x4C0 | 1/1-1/4, 0x09-0x0C | MEM1-MEM4 | memory trim (RM 46.5.18-21) | none | MEM1 and MEM2 read on the unit (BV); MEM3 and MEM4 not read |
+| 0x4D0 | 1/5, 0x0D | ANA0 | [31] power-gate cores 2 and 3 (dual parts) (RM p. 349) | none | read on the unit (BV) |
 | 0x4E0 | 1/6, 0x0E | ANA1 | temperature calibration, section 4.2 | U at every start; S at thermal probe; M: cell `calib`, byte 0x38 (M-dtsi:1215-1217) | present, not copied: it is a per-part trim. Its HOT_TEMP field is 125. unit: `stock-regs.txt` and `stock-dmesg.txt:206` |
-| 0x4F0 | 1/7, 0x0F | ANA2 | [15:0] USB_VID, [31:16] USB_PID (RM p. 349) | none | not read |
+| 0x4F0 | 1/7, 0x0F | ANA2 | [15:0] USB_VID, [31:16] USB_PID (RM p. 349) | none | read on the unit (BV) |
 | 0x500-0x570 | 2/0-2/7, 0x10-0x17 | reserved in the manual; `OTPMK0`-`OTPMK7` in the stock table | not described | none | not read |
 | 0x580-0x5F0 | 3/0-3/7, 0x18-0x1F | SRK0-SRK7 | SRK_HASH[255:0] (RM p. 349) | none | SRK0 is given as 0x0 in stock-software.md; `stock-regs.txt` does not hold it |
 | 0x600 | 4/0, 0x20 | RESP0 | SJC_RESP[31:0]; read and write locked by SJC_RESP_LOCK (RM pp. 349, 4054) | none | not read |
@@ -200,9 +200,9 @@ mainline nvmem device can read every word on request; only the fixed readers are
 | 0x660 | 4/6, 0x26 | GP1 | general purpose (RM p. 350). The reference U-Boot keeps a board id in [15:8]; that code is compiled out here | none | 0x0 |
 | 0x670 | 4/7, 0x27 | GP2 | general purpose | none | 0x0 |
 | 0x680-0x6C0 | 5/0-5/4, 0x28-0x2C | reserved; `DTCP_KEY0`-`DTCP_KEY4` in the stock table | not described | none | not read |
-| 0x6D0 | 5/5, 0x2D | MISC_CONF | [5:0] PAD_SETTINGS (RM p. 350) | none | not read |
-| 0x6E0 | 5/6, 0x2E | FIELD_RETURN | [0] FIELD_RETURN | none | not read |
-| 0x6F0 | 5/7, 0x2F | SRK_REVOKE | not described beyond the name (RM 46.5.41 p. 4058) | none | not read |
+| 0x6D0 | 5/5, 0x2D | MISC_CONF | [5:0] PAD_SETTINGS (RM p. 350) | none | read on the unit (BV) |
+| 0x6E0 | 5/6, 0x2E | FIELD_RETURN | [0] FIELD_RETURN | none | read on the unit (BV) |
+| 0x6F0 | 5/7, 0x2F | SRK_REVOKE | not described beyond the name (RM 46.5.41 p. 4058) | none | read on the unit (BV) |
 | 0x700-0xB70 | 6/0-14/7, 0x30-0x77 | reserved; `HDCP_KEY0`-`HDCP_KEY71` in the stock table | not described | none | not read |
 | 0xB80-0xBF0 | 15/0-15/7, 0x78-0x7F | reserved; `CRC0`-`CRC7` in the stock table | not described | none | not read |
 
@@ -406,8 +406,7 @@ sets bit 31 of IMR4 (S-cpureg:125-139). The board file sets no name for the PU s
 (S-board:3094-3095 set the other two; S-board:2895-2897), so `regulator_get(NULL, NULL)`
 fails with "_regulator_get: get() with no identifier" and "mx6_cpu_regulator_init: failed
 to get pu regulator" (S-cpureg:112-115). The unit prints both (unit:
-`stock-dmesg.txt:130-131`), and so does our machine (probe: `stock-probe-log`
-`kernel.log`): the message is normal and is not the fault.
+`stock-dmesg.txt:130-131`): the message is normal.
 
 ### 5.4 The ARM domain and the interrupt masks
 
@@ -465,7 +464,7 @@ Target codes: 0x00 = power gated off; 0x01 = 0.725 V; each step 25 mV; 0x10 = 1.
 | U-Boot | reads 0x280 first (the SoloLite's register; chip id 0x60 there ends the search), then 0x260. system_rev = id << 12, or (major << 4) + 0x10, or minor, or 0x700 for the XZ board. Prints "TO%d.%d" from it | U-rev:74-94; U-gen:1006-1008 |
 | Stock Linux | chip type = bits 23:16; revision = the low byte, 0 to 5 meaning 1.0 to 1.5 | S-mm:77-81; S-cpu:76-101 |
 | Mainline | revision = ((bits 11:8 + 1) << 4) or bits 3:0; chip type = bits 23:16 | M-ana:94-156 |
-| The unit | the stock kernel reports Revision 63715 (unit: `stock-survey-1.txt`), which is U-Boot's system_rev; undoing the arithmetic above gives DIGPROG = 0x0063_0005, revision 1.5 (inferred). The manual's minor table stops at 0x01 | |
+| The unit | DIGPROG reads 0x0063_0005: revision 1.5 (BV). The stock kernel reports Revision 63715 (unit: `stock-survey-1.txt`), U-Boot's system_rev from that word by the arithmetic above. The manual's minor table stops at 0x01 | |
 | What changes with the revision | Stock: memory clocks in wait need 1.2 or later (S-cpu:243-245); suspend choices (S-sys:219, 264; S-pm:324). Mainline: the cpuidle driver is registered only above revision 1.1 ("WAIT mode is broken on imx6 Dual/Quad revision 1.0 and 1.1", M-mach:195-201) | |
 
 ### 6.4 PLL and USB registers
@@ -478,27 +477,27 @@ Only where one of these paths touches them.
 | PFD_480 0x0F0, PFD_528 0x100 | U-Boot gates and ungates all PFDs through the SET and CLR aliases at start (U-gen:1124-1148) |
 | GPU clock roots and gates | in the CCM, not anatop; the stock clock code's waits there are bounded and end in `panic` (S-clk:1502-1504, 1560-1562, 1651-1653) |
 
-## 7. What QEMU's SoC model answers today
+## 7. What the machine answers
 
 ### 7.1 By address
 
-| Address | In QEMU 10.2.1 | Read | Write |
-|---|---|---|---|
-| 0x021B_C000 OCOTP | no device: the header has the address and nothing maps it (Q-soch:125-126; Q-soc has no OCOTP object) | 0 | dropped |
-| 0x020D_C000 GPC | no device (Q-soch:223-224) | 0 | dropped |
-| 0x0013_0000 GPU 3D, 0x0220_4000 GPU VG | no device. Our machine puts its 2D stand-in at 0x0013_4000 only (X-board:137-148) | 0 | dropped |
-| 0x020C_4000 CCM | 35 words, 0x00-0x88; every write stored whole, no read-only bits (Q-ccm:466-492; Q-ccmh:18-49). The gate registers reset to all on | the stored word | stored |
-| 0x020C_408C-0x020C_7FFF, 0x020C_8264-0x020C_8FFF | inside the CCM's container, no register (Q-ccm:724-739) | 0 | dropped |
-| 0x020C_8000-0x020C_8263 anatop | 153 words (Q-ccmh:151), section 7.2 | | |
-| 0x020D_8000 SRC | 18 words, 0x00-0x44; reset SCR 0x0000_0521, SRSR 0x1, SIMR 0x1F, all others 0 including SBMR1 and SBMR2 (Q-src:75-87). The manual gives SCR the same reset (RM 60.7 p. 5069) | the stored word; beyond 0x44: 0 and a guest-error log line | SCR: the core enable and core reset bits act on the CPUs and the reset bits clear; bits 3 and 12 (IPU resets) clear at once; every other bit is stored as written (Q-src:150-250; Q-srch:51-53) |
+| Address | What answers |
+|---|---|
+| 0x021B_C000 OCOTP | the fuse controller (`machine/ocotp.c` behind `ocotp_dev.c`), section 9.1. QEMU's header has the address and nothing of QEMU's maps it (Q-soch:125-126) |
+| 0x020D_C000 GPC | the power controller (`machine/gpc.c` behind `gpc_dev.c`), section 9.3; QEMU has no device there (Q-soch:223-224) |
+| 0x0013_0000 GPU 3D, 0x0013_4000 GPU 2D, 0x0220_4000 GPU VG | the stand-ins for the GC2000, GC320 and GC355 (`machine/vivante.c`, the 3D core's pipeline in `machine/gc3d.c`), on SPI 9, 10 and 11, each powered by the GPC's `pu-power` line: with the domain off a core reads 0, ignores writes and counts the access (`unpowered`) |
+| 0x020C_4000 CCM | QEMU: 35 words, 0x00-0x88; every write stored whole, no read-only bits (Q-ccm:466-492; Q-ccmh:18-49). The gate registers reset to all on |
+| 0x020C_408C-0x020C_7FFF, 0x020C_8264-0x020C_8FFF | QEMU: inside the CCM's container, no register (Q-ccm:724-739): reads 0, writes dropped |
+| 0x020C_8180-0x020C_819F TEMPSENSE0, TEMPSENSE1 and their aliases | the temperature sensor (`machine/tempmon.c` behind `tempmon_dev.c`), laid over QEMU's stored words, section 9.2 |
+| 0x020C_8260 DIGPROG | `machine/board.c`: reads 0x0063_0005, the unit's revision 1.5; writes dropped |
+| the rest of 0x020C_8000-0x020C_8263, anatop | QEMU: 153 words (Q-ccmh:151), section 7.2 |
+| 0x020D_8000 SRC | QEMU's model: 18 words, 0x00-0x44; reset SCR 0x0000_0521, SRSR 0x1, SIMR 0x1F, the manual's SCR reset too (Q-src:75-87; RM 60.7 p. 5069); the core enable and core reset bits act on the CPUs (Q-src:150-250). `machine/board.c` lays over it: SBMR1 and SBMR2 read the unit's words; SCR bits 1 (sw_gpu_rst), 2 (sw_vpu_rst) and 4 (sw_open_vg_rst), each "a self clearing bit" in the manual (RM 60.7.1 pp. 5073-5074), read clear after the write, where QEMU's model keeps them set (it clears only bits 3 and 12, the IPU resets, Q-srch:51-53), and bit 3 also resets the IPU1 model; GPR10 survives a warm reset |
 
-A read of an address with no device returns 0 (Q-mem:1335) and raises no fault on our
-machine, because the board sets `ignore_memory_transaction_failures` (X-board:200).
+An address that no model answers reads 0 and drops a write (`machine/void.c`, which counts it
+and lists it on its chardev), with no fault: the board also sets
+`ignore_memory_transaction_failures` (X-board).
 
-SRC_SCR bits 1 (sw_gpu_rst), 2 (sw_vpu_rst) and 4 (sw_open_vg_rst) are each "a self
-clearing bit" in the manual (RM 60.7.1 pp. 5073-5074). In QEMU they stay set once written.
-
-### 7.2 The anatop block, register by register
+### 7.2 QEMU's anatop block, register by register
 
 Index = offset / 4. A write to an index the model has no case for is stored at that index;
 a read returns what is stored there (Q-ccm:576-578, 673-678).
@@ -526,38 +525,38 @@ a read returns what is stored there (Q-ccm:576-578, 673-678).
 Every PLL has LOCK (bit 31) set at reset. A whole-word write that leaves bit 31 clear
 clears it, since writes are stored as given (Q-ccm:673-678; inferred).
 
-### 7.3 What each client sees on our machine now
+The machine takes over two rows of this table: TEMPSENSE0 and TEMPSENSE1 with their aliases
+(0x180-0x19C) and DIGPROG (0x260), section 7.1. The rest is QEMU's.
+
+### 7.3 What each client sees on the machine
+
+By source, from what the models answer:
 
 | Point | U-Boot | Stock Linux | Mainline |
 |---|---|---|---|
 | Bandgap wait | passes: QEMU's MISC0 has bit 7 set | | |
-| Silicon revision | "TO1.0", board word 0x63710 (probe: `uboot/console.log`); the unit is 1.5 | 1.0 | 1.0: the cpuidle driver is not registered (6.3) |
-| Calibration fuse | 0: "Temperature: can't get valid data!" (probe: `uboot/console.log`), no TEMPMON access | 0: would print "invalid calibration data, disable cooling!!!"; not reached, the kernel stops earlier (section 8) | 0: tempmon does not bind; the `bound` case lists `fsl,imx6q-tempmon` under NO_MODEL (X: `tools/emu/cases/bound.py`) |
-| Other fuses | none read | 0x430 and 0x440 read 0: every block "available" (by source); speed code 0: "arm_max_freq=800MHz" (probe: `stock-probe-log` `kernel.log`), where the unit prints "arm_max_freq=1GHz" (unit: `stock-dmesg.txt:26`); MAC words 0, as on the unit; sysfs files would read 0x0 | the OCOTP driver binds and returns zeros: speed grade 0, so the 996 MHz point is removed and the top rate is 792 MHz (M-cf:256-266, by source); the unit runs 996 MHz. Temperature grade 0 = commercial. MAC bytes zero |
-| PU power down | 0x260 and CNTR writes dropped; CNTR reads 0, the poll ends at its first read; REG_CORE becomes 0x0050_0010 | not called at start | registers read 0: iso + iso2sw = 0, no delay |
-| PU power up | | writes dropped; CNTR reads 0, the poll ends at once; MISC2 bit 13 stored | the poll ends at its first read; no time-out message (by source) |
+| Silicon revision | 1.5, from DIGPROG (6.3) | 1.5 | 1.5: the cpuidle driver is registered (6.3) |
+| Calibration fuse | the machine's made-up word (4.2), valid: it measures, and the sensor finishes each measurement in the access that starts it | valid: the thermal driver measures every 2 s | valid: tempmon binds |
+| The die | `die-count` 1464 by default, 45 C by the manual's formula with that word; the clients report 43 C (stock) and 47.517 C (mainline) for it (4.3) | | |
+| Other fuses | none read | CFG2 and CFG3 are the unit's: every block available, speed grade 2, so "arm_max_freq=1GHz" as on the unit (unit: `stock-dmesg.txt:26`); MAC words 0, as on the unit | speed grade 2: the 996 MHz point is kept (M-cf:256-266). The words not in the machine's table read 0: temperature grade 0, commercial. MAC bytes zero |
+| PU power down | the request completes in its write; the poll ends at its first read; REG_CORE becomes 0x0050_0010 | not called at start | the delay from PDNSCR's reset 0x0101; the domain switches off |
+| PU power up | | the poll `while (GPC_CNTR & 2)` ends at its first read; MISC2 bit 13 stored | the poll ends at its first read; no time-out message |
 | REG_CORE | written and stored | all three targets 0x1F stored | read at regulator probe: after the stock U-Boot REG1 is 0 and becomes selector 22; when QEMU starts the kernel directly all three read 0x10 |
-| IMR | | writes dropped, reads 0 | writes dropped: each unmask writes 0 and each mask writes a single bit, because the register reads 0. Nothing depends on it today |
-| TEMPSENSE0 | not touched (fuse invalid) | not reached | not touched (no bind) |
-| SRC | SBMR1 reads 0: "Boot Device: NOR" (probe: `uboot/console.log`); SRSR 1: "POR" | clears SCR bit 0 (S-cpu:195-199) | |
+| IMR | | stored, read back | stored: each mask and unmask reads back what was written |
+| SRC | SBMR1: "Boot Device: NAND"; SRSR 1: "POR" | clears SCR bit 0 (S-cpu:195-199) | |
 
-A fuse model alone changes this: once ANA1 is valid, U-Boot starts a measurement and waits
-on FINISHED without limit (4.4), and QEMU's TEMPSENSE0 never sets it. The fuse model and
-the TEMPMON behaviour have to arrive together, or the stock boot loader stops at
-"CPU: Freescale i.MX6 family" (inferred from U-gen:960-963 and 7.2).
+The fuse model and the sensor model depend on each other: once ANA1 is valid, U-Boot starts
+a measurement and waits on FINISHED without limit (4.4), and QEMU's stored TEMPSENSE0 never
+sets it; without the sensor the stock boot loader stops at "CPU: Freescale i.MX6 family"
+(U-gen:960-963 and 7.2).
 
 ## 8. The stock kernel's Galcore start
 
-### 8.1 Evidence from the probes
+### 8.1 Evidence from the unit
 
 | Fact | Where |
 |---|---|
-| With `initcall_debug`: "calling gpu_init+0x0/0xc @ 1", then "Galcore version 4.6.9.9754", then no return line; only USB suspend messages follow | probe: `probe-verified/kernel/kernel.log` |
-| The log line is printed at G-drv:809, before the device is constructed at G-drv:857 | G-drv |
-| CPU 0 at the end of the 30 s limit: PC 0x803bce2c = `cpu_v7_do_idle+0x8`, LR 0x803be288 = `ca9_do_idle+0x10`, interrupts masked, supervisor mode: the idle loop | probe: `probe-verified/kernel/monitor.log`, `result.json`; unit: `boot-rehearsal/stock/kallsyms.txt` |
-| The monitor printed CPU 0 only; the other three were not sampled | the same `monitor.log` |
-| Earlier probes, before the PMIC interrupt was corrected, stopped elsewhere (`__delay`, `_clk_ipg_perclk_get_rate`) | probe: `stock-probe-01`, `stock-probe-02` `result.json` |
-| On the unit the line after "Galcore version" is "Thermal calibration data is ...": `gpu_init` returns there | unit: `stock-dmesg.txt:205-207` |
+| The line after "Galcore version 4.6.9.9754" is "Thermal calibration data is ...": `gpu_init` returns there | unit: `stock-dmesg.txt:205-207` |
 | The shipped kernel has all three cores built in: `gckHARDWARE_Construct` and `gckVGHARDWARE_Construct` are both in its symbol table | unit: `boot-rehearsal/stock/kallsyms.txt` |
 
 ### 8.2 The call path, with every clock enable, power request and wait
@@ -584,23 +583,20 @@ the TEMPMON behaviour have to arrive together, or the stock boot loader stops at
 | 18 | `gckGALDEVICE_Start`: threads, each core's interrupt, then each core to power-off; the regulator is disabled with the last core, which is `pu_disable` | the power-down list of 5.3, with `while (GPC_CNTR & 1)` (S-reg:283) | G-drv:878; G-dev:1622-1670; G-os:7171 |
 | not on this path | `gckOS_ResetGPU`: sets SRC_SCR bit 1 (3D) or bit 4 (2D, VG) and polls `while (SRC_SCR & bit)` with no limit. Called only from `gckHARDWARE_Reset`, the recovery of a stuck GPU | | G-os:7201-7240; G-hw:6043; G-k:3064 |
 
-### 8.3 Where it stops on our machine: candidates, ranked
+### 8.3 What the stock kernel needs to get past `gpu_init`, and what the machine gives
 
-| Rank | Candidate | For | Against |
-|---|---|---|---|
-| 1 | Step 14 for the 3D core: `_ResetGPU` polling the GC2000's idle and clock-control registers at 0x0013_0004 and 0x0013_0000 | Nothing is mapped at 0x0013_0000 on our machine, so both read 0 and the exit condition is never met. The loop has no limit. It sleeps 2 ms per pass, which matches a CPU found in the idle loop. It is the first core constructed, right after the last line printed. The steps before it pass by source: the regulator exists (the unit takes the same path), and the GPC poll ends because GPC_CNTR reads 0 | Not observed directly: no breakpoint or register trace was taken. Only CPU 0 was sampled, so a busy loop on another CPU is not excluded by the sample alone |
-| 2 | Step 17: the VG core's `_ResetGPU` at 0x0220_4000 | The same reasoning: nothing is mapped there and the loop has no limit. It is where the kernel would stop next once the 3D core answers | Reached only after steps 14 and 16 pass, so it cannot be the stop seen now |
-| 3 | Step 9: `while (GPC_CNTR & 2)` in `pu_enable` | Unbounded, on the path, and the GPC is not modelled | The unmodelled GPC reads 0, so the loop ends at its first read. It is a busy loop: the CPU running it would not be idle. It becomes a real stop the day a GPC model stores bit 1 and does not clear it |
-| 4 | `gckOS_ResetGPU`: `while (SRC_SCR & bit)` | QEMU's SRC keeps bits 1 and 4 set for ever (7.1), so this loop would never end | Not called during start (8.2, last row) |
-| 5 | A clock wait: PLL lock, or a CCM busy bit | The path enables five GPU clocks | Those waits are bounded at 1.2 ms and end in `panic` with a message; none is in the log. QEMU's lock bits are set |
-| 6 | The 2D stand-in failing step 14 or 16 | The stand-in was written for the etnaviv driver | It returns bit 0 of 0x004 set when not running and bits 16 and 17 of 0x000 always (X-gc:452-455), and identifies as model 0x320, which Galcore takes as 2D (G-hw:824-827). What Galcore does to it after the reset loop was not read |
+| Need | The machine |
+|---|---|
+| Step 9: the GPC's power-up request to complete | the request bits clear in the write that sets them (9.3), so `while (GPC_CNTR & 2)` ends at its first read and the PU domain is switched on |
+| Steps 14 and 17: at 0x0013_0000, 0x0013_4000 and 0x0220_4000, a register 0x004 that reads bit 0 set and a register 0x000 that reads bits 16 and 17 set | each stand-in's 0x000 reads with both idle bits set, and its 0x004 reads every module idle while its front end is not running (`machine/vivante.c`) |
+| Steps 13, 15, 16, 17: identification each driver half accepts | the stand-ins answer model, revision and feature words; the 2D one identifies as model 0x320, which Galcore takes as 2D (G-hw:824-827); the vector core's are the unit's ([gpu-drivers.md](gpu-drivers.md)) |
+| The vector core's own front end, which Galcore starts and waits on | its start buffer's state loads are taken and its event state and END raise the interrupts they name ([gpu-drivers.md](gpu-drivers.md#reset-and-start)) |
+| `gckOS_ResetGPU`, if it is ever called | SCR bits 1 and 4 read clear after the write (7.1), so its poll ends |
 
-What the stock kernel needs to get past `gpu_init` (inferred): at 0x0013_0000 and at
-0x0220_4000, a register 0x004 that reads bit 0 set and a register 0x000 that reads bits
-16 and 17 set, plus whatever identification each driver half accepts; or the disable fuses
-for the cores that are to stay out (0x440 bit 2 for 3D, 0x430 bit 30 for VG), which makes
-the stock kernel skip them. The second is not the unit's state: its fuses leave all three
-available (section 3).
+With these the captured stock kernel passes its graphics driver's start (`docs/spec/parity.md`).
+The other way past, the disable fuses for the cores that are to stay out (0x440 bit 2 for
+3D, 0x430 bit 30 for VG), is not the unit's state: its fuses leave all three available
+(section 3), and so do the machine's.
 
 ### 8.4 A reading of the unit that this corrects
 
@@ -614,62 +610,59 @@ requested and released as those cores power up and down (G-dev:536-540, 602-606;
 G-hw:4524-4526, 4659-4662), which the VG half of the driver does not do, and both were
 absent when the list was taken.
 
-## 9. What each model needs
+## 9. What the models do
 
-"Refused and counted" follows the machine's rule (`tools/qemu/xdj-xz/xdj-xz.h`): a model
-refuses what it does not implement and counts the refusal.
+Each model refuses what it does not implement and counts the refusal, in read-only QOM
+properties `count-<name>` of its device.
 
-### 9.1 OCOTP
+### 9.1 OCOTP (`machine/ocotp.c`, `ocotp_dev.c`)
 
-| Behaviour | Needed by | Simplest faithful model | The check should assert |
-|---|---|---|---|
-| 128 shadow words at 0x400 + 0x10 * n | U (0x4E0), S (0x430, 0x440, 0x4E0, 0x620, 0x630, sysfs, the `mxs_viim` mapping), M (all through nvmem) | an array of 128 words loaded at reset from the machine's fuse values; reads return the word | mainline's nvmem device returns the configured words; the stock sysfs files, when the stock kernel runs, print them |
-| The fuse values | all | a table per word with a default: LOCK 0x2022_0003, CFG2 0x2002_001F, CFG3 0x0062_0302, CFG5 0, MAC0, MAC1, GP1, GP2, SRK0-7 0, ANA1 a made-up word of the right format, MEM0 a stated grade, the unique ID a made-up pair; every word not read on the unit 0 and listed as not known | the `bound` case no longer lists `fsl,imx6q-tempmon`; mainline's cpufreq offers 996 MHz; the stock kernel prints "arm_max_freq=1GHz"; nothing unit-unique is in the repository |
-| CTRL 0x000 with SET, CLR, TOG | U and S (`imxotp`, sysfs), M | stored bits: ADDR [6:0], WR_UNLOCK [31:16], ERROR [9]; BUSY [8] and RELOAD_SHADOWS [10] read 0 always. ERROR clears only through CTRL_CLR | BUSY never observed set; a guest write of ERROR to the plain register is refused and counted |
-| TIMING 0x010 | U, S, M writes | stored; reset 0x0146_1299; no effect | reads back the three clients' values: 0x002B_02BD, 0x0146_1297 |
-| Fuse read: READ_CTRL bit 0 | U `imxotp read` | copies the word at ADDR to READ_FUSE_DATA and clears the bit; ADDR above 0x7F cannot occur with 7 bits | `imxotp read 0x04` under the stock U-Boot prints the configured word |
-| Fuse write: DATA with the key in CTRL | U `imxotp blow --force`, S sysfs store, M nvmem write | with key 0x3E77: OR the data into the fuse word unless the word's lock field forbids it, clear WR_UNLOCK; without the key: nothing, counted. A locked word: ERROR set, counted. Fuses are a second array; shadows change only on reload | a write to a word under TESTER lock sets ERROR and mainline reports "failed write to locked region"; a write without the key changes nothing |
-| Reload: RELOAD_SHADOWS | U, S, M after a write | copies fuses to shadows, reads 0 afterwards | after a blow and reload the shadow shows the new bits |
-| Shadow writes | none of the three clients | refuse and count; the manual allows them unless locked | count stays 0 across all three clients |
-| Read-locked words (SJC_RESP) | none while the lock is clear, as on the unit | when LOCK bit 6 is set: reads of 0x600, 0x610 return 0xBADABADA and set ERROR | only if a case sets the lock |
-| SW_STICKY 0x050, SCS 0x060 | none of the three | stored, with the sticky and lock rules, or refused and counted | count stays 0 |
-| VERSION 0x090 | none | reads 0x0200_0000; writes refused and counted | |
-| Any other offset | none | refused and counted, reads 0 | count stays 0 |
+| Behaviour | Needed by | The model |
+|---|---|---|
+| 128 shadow words at 0x400 + 0x10 * n | U (0x4E0), S (0x430, 0x440, 0x4E0, 0x620, 0x630, sysfs, the `mxs_viim` mapping), M (all through nvmem) | loaded from the fuses at every reset; a read returns the word, or 0xBADABADA with ERROR set for a read-locked word |
+| The fuse values | all | the part's words: the unit's LOCK, CFG2 and CFG3 (section 3), a made-up ANA1 (4.2), every other word 0; no unique ID, key or address. Property `fuses` names a file of `<word> <value>` lines to use instead |
+| CTRL 0x000 with SET, CLR, TOG | U and S (`imxotp`, sysfs), M | ADDR [6:0] and WR_UNLOCK [31:16] stored; ERROR [9] set by the controller only and cleared only by a write of the bit to CTRL_CLR; BUSY [8] never reads set; RELOAD_SHADOWS [10] reloads in the write and reads clear |
+| TIMING 0x010 | U, S, M writes | stored (bits [27:0]); reset 0x0146_1299; no effect |
+| Fuse read: READ_CTRL bit 0 | U `imxotp read` | copies the word at ADDR to READ_FUSE_DATA in the write; a read-locked word gives 0xBADABADA and ERROR |
+| Fuse write: DATA with the key in CTRL | U `imxotp blow --force`, S sysfs store, M nvmem write | with key 0x3E77: the key is used up, and unless the word's lock field forbids it the ones are ORed into the fuse word; the shadow changes only on a reload. Without the key: nothing, counted. A locked word: ERROR set, counted. An operation started with ERROR set is done all the same and counted |
+| Reload: RELOAD_SHADOWS | U, S, M after a write | copies the fuses to the shadows in the write |
+| Shadow writes | none of the three clients | the shadow takes the value unless its lock field forbids an override (ERROR, counted); LOCK's shadow is always read-only |
+| SW_STICKY 0x050, SCS 0x060 | none of the three | SW_STICKY's two bits, once set, stay until a power-on reset; SCS stored, and read-only once its LOCK bit is set |
+| VERSION 0x090 | none | reads 0x0200_0000; a write is counted |
+| Any other offset | none | reads 0, counted |
+| Resets | | a power-on reset loads the part's fuses; any other reset keeps what was programmed since the machine started, the sticky bits and SCS's lock |
 
-### 9.2 TEMPMON
+### 9.2 TEMPMON (`machine/tempmon.c`, `tempmon_dev.c`)
 
-| Behaviour | Needed by | Simplest faithful model | The check should assert |
-|---|---|---|---|
-| TEMPSENSE0, TEMPSENSE1 with working SET, CLR, TOG, reset 0x1 each | U, S, M | the two registers and their aliases, replacing QEMU's stored words at 0x180-0x19C | mainline's thermal zone exists and reads a temperature |
-| A measurement | U, S, M | 4.5: FINISHED and TEMP_CNT from a set temperature and the calibration word by the manual's formula; FINISHED re-sets after a guest clear while measuring with a period | the stock U-Boot prints "Temperature: N C, calibration data 0x..." and goes on; mainline reads within a degree of its own formula's value for the count |
-| Temperature as a machine property | the check | a QOM property in tenths of a degree; default a plain room value | setting it changes what the guest reads |
-| Alarm | S (reset on alarm), M | raise SPI 49 and MISC1 bit 29 when TEMP_CNT is at or below a non-zero ALARM_VALUE; MISC1 bit 29 write-1-to-clear | off by default; a case that sets a hot temperature sees mainline's passive trip |
-| POWER_DOWN | S, M | while set, no FINISHED | |
+| Behaviour | Needed by | The model |
+|---|---|---|
+| TEMPSENSE0, TEMPSENSE1 with SET, CLR, TOG, reset 0x1 each | U, S, M | the two registers and their aliases, laid over QEMU's stored words at 0x180-0x19C |
+| A measurement | U, S, M | finishes in the access that starts it: FINISHED and TEMP_CNT set from the die's count; a repeating one (MEASURE_FREQ not 0) has a new result at the next read once the last was acknowledged or the die's count changed |
+| The die's temperature | a test | property `die-count`, the count the sensor reports, settable while the machine runs; 1464 by default (45 C by the manual's formula with the machine's word) |
+| Alarm | S (reset on alarm), M | ALARM_VALUE kept; a result at or below it is counted, and no interrupt is raised |
+| POWER_DOWN | S, M | while set, a measurement asked for is not made, and is counted |
 
-### 9.3 GPC and PGC
+### 9.3 GPC and PGC (`machine/gpc.c`, `gpc_dev.c`)
 
-| Behaviour | Needed by | Simplest faithful model | The check should assert |
-|---|---|---|---|
-| GPC_CNTR 0x000 | U, S, M | reset 0x0010_0000; bit 20 reads 1; bit 21 stored; bits 1 and 0 read 0 after the write that sets them (the request completes at once), and each such write is counted as a power-up or power-down request; other bits refused and counted | U-Boot and both kernels pass their polls; mainline prints no "timed out" line; the counts match the client's sequence |
-| The PU domain's state | S, M | one flag: on after a power-up request, off after a power-down request with PGC_GPU_CTRL bit 0 set; PGC_GPU_SR bit 0 set on power down, write-1-to-clear | after mainline starts with etnaviv idle the domain has been switched off and on at least once |
-| PGC_GPU 0x260-0x26C | U, S, M | stored: CTRL [0]; PUPSCR reset 0x0F01, PDNSCR reset 0x0101, fields [13:8] and [5:0]; SR as above | mainline's power-off delay is computed from 0x0101 |
-| PGC_CPU 0x2A0-0x2AC | S and M on suspend only | stored, the same resets | not written during a normal run |
-| IMR1-IMR4 0x008-0x014 | S, M | stored, reset 0; no effect on interrupt delivery | reads back what mainline wrote |
-| ISR1-ISR4 0x018-0x024 | S after resume | read 0, or the pending state of the GIC lines if wake-up is ever modelled; writes refused and counted | |
-| GPC_PGR 0x004, DVFSC 0x180-0x1C0 | S only if DVFS is started | refused and counted until a client is shown to use them | count stays 0 in every run so far |
-| Power domain and the GPU models | the stock kernel (8.3) | the GPU core models decide what a powered-off core answers; the manual says the logic keeps no state | open, section 10 |
-| Anatop registers the domain uses | U, S, M | QEMU's stored words are enough for REG_CORE and MISC2 as these clients use them; REG_3P0's SET alias and MISC1's write-1-to-clear are not (7.2) | REG_CORE reads back each client's value |
+| Behaviour | Needed by | The model |
+|---|---|---|
+| GPC_CNTR 0x000 | U, S, M | reset 0x0010_0000, the unit's value at rest (BV); bit 20 reads 1; bits 21 and 22 stored; bits 1 and 0 complete the request in the write and read 0 |
+| The PU domain's state | S, M | one flag, on at reset: on after a power-up request, off after a power-down request with PGC_GPU_CTRL bit 0 set (a request without it is counted and leaves the supply on), PGC_GPU_SR bit 0 set on power down, write-1-to-clear. Output line `pu-power` carries it to the graphics cores; each switch is counted |
+| PGC_GPU 0x260-0x26C, PGC_CPU 0x2A0-0x2AC | U, S, M; the CPU block on suspend only | stored: CTRL [0]; PUPSCR reset 0x0F01, PDNSCR reset 0x0101, fields [13:8] and [5:0]; SR as above. An access from user mode is a bus error, as on the unit (BV), and is counted |
+| IMR1-IMR4 0x008-0x014 | S, M | stored, reset 0; no effect on interrupt delivery |
+| ISR1-ISR4 0x018-0x024 | S after resume | read 0: no interrupt is routed through the model; a write is counted |
+| GPC_PGR 0x004 | S only if DVFS is started | bits [30:29] stored |
+| DVFSC 0x180-0x1C0 | S only if DVFS is started | stored words with the manual's resets; not run; each write counted |
+| Anatop registers the domain uses | U, S, M | QEMU's stored words, enough for REG_CORE and MISC2 as these clients use them; REG_3P0's SET alias and MISC1's write-1-to-clear are not (7.2) |
 
 ## 10. Open questions
 
 | Question | What would settle it |
 |---|---|
-| Is the stall at the 3D core's reset loop (8.3, rank 1)? | A read-only debugger sample of all four CPUs with a back trace, or a trace of guest accesses to 0x0013_0000-0x0013_3FFF during the probe |
-| What the stock Galcore needs of each core after the reset loop (identity, feature words, the command processor, the MMU, the idle wait at power-off) | Reading `gc_hal_kernel_hardware.c` beyond the lines cited, then running the stock kernel against the models |
-| The unit's fuse words that were not read: CFG4 (boot configuration), CFG6, MEM0 (temperature grade), MEM1-4, ANA0, ANA2, words 0x10-0x17, SRK1-7, RESP, 0x24, 0x25, MISC_CONF, FIELD_RETURN, SRK_REVOKE, 0x30-0x7F | One more read of `/sys/fsl_otp/*` on the unit; SRK0 is in the write-up and not in the saved file |
+| What the stock Galcore needs of each core beyond its start (the command processor, the MMU, the stock program's drawing, the idle wait at power-off) | Reading `gc_hal_kernel_hardware.c` beyond the lines cited, then running the stock program against the stand-ins |
+| The unit's fuse words that were not read: MEM3, MEM4, words 0x10-0x17, SRK1-7, RESP, 0x24, 0x25, 0x30-0x7F | One more read of `/sys/fsl_otp/*` on the unit; SRK0 is in the write-up and not in the saved file |
 | The meaning of the bits set on the unit that neither the manual nor the code names: LOCK 17, 21, 29; CFG2 29 and 4:0; CFG3 22, 21, 1 | A later revision of the manual or the security reference manual; another unit to see which vary |
-| The unit's DIGPROG, GPC, PGC, PMU and TEMPMON register values | A read of 0x020C_8140-0x020C_8190, 0x020C_8260 and 0x020D_C000-0x020D_C2AC on the unit; none was saved |
-| The unit's SRC_SBMR1 and SBMR2 (the boot configuration actually in force) | The same kind of read at 0x020D_8004 and 0x020D_801C |
+| The unit's PMU and TEMPMON register values, and the PGC's (a user-mode read of them is a bus error on the unit, BV) | A read from the kernel of 0x020C_8140-0x020C_8190 and 0x020D_C260-0x020D_C2AC on the unit |
 | How long the real power-up request takes, and whether GPC_CNTR bit 1 can read 1 at the first poll | The manual gives PUPSCR in IPG clocks (16 periods at reset) and nothing on the bit's timing. Mainline allows 50 us; a measurement on the unit would say |
 | Whether a real power-down request with PGC_GPU_CTRL bit 0 clear completes, and what the PGC does then | Not stated; all three clients set the bit first |
 | OCOTP_CTRL after reset: BUSY for how long, given the map's reset of 0 | Not stated beyond "similar to that of a reload"; no client depends on it |
@@ -680,4 +673,3 @@ refuses what it does not implement and counts the refusal.
 | The stock VPU driver's use of the PU regulator and of SRC_SCR bit 2 | Reading `drivers/mxc/vpu`; the board registers the VPU (S-board:3156) |
 | Whether the stock program reads fuses through `/dev/mxs_viim` (a mapping of the first page of the block, which holds every shadow word) | The unit: the device node and the program's open files. With a mapping, any register of the first 4 KiB can be read or written from user space, with no driver in between |
 | The stock suspend path (`mx6_suspend.S`, S-pm) register by register | Not tabulated: it reads and writes anatop 0x130 and 0x150 and the GPC; needed only if suspend is ever emulated |
-| How a machine-side model takes over TEMPSENSE0/1 and DIGPROG, which sit inside QEMU's CCM device | A design choice for the model's author: an overlapping region above QEMU's, or leaving DIGPROG as QEMU has it. Changing DIGPROG to the unit's 1.5 turns on mainline's cpuidle driver, which no run has exercised |

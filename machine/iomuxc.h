@@ -21,7 +21,7 @@
  * (no client sets one); the GPRs' fields' own effects (GPR2's LVDS modes are read back by a
  * kernel, nothing more).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

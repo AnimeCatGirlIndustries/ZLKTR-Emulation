@@ -1,7 +1,7 @@
 /*
  * The mixer microcontroller on its link: mxr.h says what it does and from where.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

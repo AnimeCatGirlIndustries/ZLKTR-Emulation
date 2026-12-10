@@ -2,7 +2,7 @@
  * The 3D core's pipeline for the GC2000 stand-in: see gc3d.h for what it executes and what
  * it refuses.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

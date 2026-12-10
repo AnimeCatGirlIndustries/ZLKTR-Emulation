@@ -8,19 +8,26 @@
  * uses):
  *   - a PF0100 PMIC on I2C2 at 0x08 (pf0100.c);
  *   - the touch controller on I2C3 at 0x48 (tsc2007_dev.c);
- *   - the USB-A hub on the second host port, its SMBus side at 0x44 on I2C1 (tusb4020_dev.c);
+ *   - the USB-A hub on the second host port, its SMBus side at 0x44 on I2C1 and its reset on
+ *     GPIO3_IO31 (tusb4020_dev.c);
+ *   - the Ethernet switch on the FEC's management port, its reset on GPIO4_IO31 (rtl8309_dev.c);
  *   - the board's pull-ups on the I2C buses' data lines and three active-low inputs (pullup.c);
  *   - the five panel microcontrollers as SPI peripherals, each with its ready or request
- *     line on the SoC's GPIO (mcu.c);
- *   - stand-ins for the SoC's 2D and 3D graphics cores, which QEMU's SoC model lacks
- *     (vivante.c);
- *   - eight virtio-mmio transports in a hole of the SoC's map, for the entropy stand-in of
- *     a block that has no model yet. They are not on the
- *     deck; the emulator's variant of the device tree declares them.
+ *     line on the SoC's GPIO, and the power controller's side lines (mcu.c);
+ *   - the SoC blocks QEMU's model lacks or answers differently: the NAND path (apbh_dev.c,
+ *     gpmi_dev.c, with the chip), the general power controller (gpc_dev.c), the fuses (ocotp_dev.c),
+ *     the temperature sensor (tempmon_dev.c), the pad controller (iomuxc_dev.c), IPU1
+ *     (ipu_dev.c), the sound path (sound_dev.c), PWM1 (pwm_dev.c), the DDR controllers
+ *     (mmdc_dev.c), the 2D, 3D and vector graphics cores (vivante.c), and the reset
+ *     controller's boot-mode words, GPR10 and self-clearing bits (here);
+ *   - under all of them, a region that counts what no model answers (void.c);
+ *   - one virtio-mmio transport in a hole of the SoC's map (0x02300000, SPI 100, as the
+ *     emulator's variant of the device tree declares it), carrying the entropy stand-in (the
+ *     crypto block has no model). It is not on the deck.
  *
  * Wiring is from the stock board file's XZ branch; see the device tree for each line.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 
@@ -70,8 +77,6 @@ static const struct {
     { "jog-r", 2, 3, 24, 0, 0, 0, 0, "jog" },
 };
 
-/* virtio-mmio, in a reserved part of the SoC's map, on interrupts of blocks QEMU's SoC
- * model does not have (MIPI CSI/DSI/HSI, FlexCAN, HDMI) */
 /* the 2D core's interrupt (the SoC model names only the 3D core's, 9) */
 #define XZ_GPU2D_IRQ 10
 /* the vector core: its address and interrupt (the SoC model names neither) */
@@ -87,9 +92,10 @@ static const struct {
     { "gpu3d", TYPE_XZ_GC2000, FSL_IMX6_GPU_3D_ADDR, FSL_IMX6_GPU3D_IRQ },
     { "gpuvg", TYPE_XZ_GC355, XZ_GPUVG_ADDR, XZ_GPUVG_IRQ },
 };
-#define XZ_VIRTIO_BASE 0x02300000
-#define XZ_VIRTIO_STEP 0x200
-static const int xz_virtio_irqs[] = { 100, 101, 102, 103, 110, 111, 115, 116 };
+/* the one virtio-mmio transport, for the entropy stand-in, as the emulator's tree declares it:
+ * in a reserved part of the SoC's map, on an interrupt of a block the machine does not have */
+#define XZ_VIRTIO_ADDR 0x02300000
+#define XZ_VIRTIO_IRQ 100
 
 static struct arm_boot_info xz_binfo = {
     .loader_start = FSL_IMX6_MMDC_ADDR,
@@ -613,15 +619,15 @@ static void xz_init(MachineState *machine)
         sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, XZ_VOID_BASE, -1000);
     }
 
-    /* virtio-mmio transports */
-    for (i = 0; i < ARRAY_SIZE(xz_virtio_irqs); i++) {
+    /* the virtio-mmio transport */
+    {
         DeviceState *dev = qdev_new("virtio-mmio");
 
-        /* the modern transport: virtio-input does not exist as a legacy device */
+        /* the modern transport (version 2), which the tree's node and the rng device use */
         qdev_prop_set_bit(dev, "force-legacy", false);
         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
-        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, XZ_VIRTIO_BASE + XZ_VIRTIO_STEP * i);
-        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, xz_virtio_irqs[i]));
+        sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, XZ_VIRTIO_ADDR);
+        sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, qdev_get_gpio_in(gic, XZ_VIRTIO_IRQ));
     }
 
     xz_binfo.ram_size = machine->ram_size;

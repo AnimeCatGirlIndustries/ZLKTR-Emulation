@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
 """The one way to start the emulator's XZ machine: every QEMU command line is made here, and
-`xz-emu` (cli.py) is its command. What each start attaches is in docs/interface.md, "The command"."""
+`zlktr-emu` (cli.py) is its command. What each start attaches is in docs/interface.md, "The command"."""
 import socket
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from xz_emu import lease
+from zlktr_emu import lease
 
 ROOT = Path(__file__).resolve().parents[2]
 QEMU = ROOT / "build" / "qemu" / "qemu-system-arm"

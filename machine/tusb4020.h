@@ -18,7 +18,7 @@
  * Registers whose page of the data sheet was not read are held as written, from zero, and
  * counted on access: a guess, marked so.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

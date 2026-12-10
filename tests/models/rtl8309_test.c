@@ -4,7 +4,7 @@
  * wait for, and what is not answered. The sequences are those of rtl8309n_reg_set/get and
  * rtl8309n_phyReg_get in the stock loader's rtl8309n_asicdrv.c.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

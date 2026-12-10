@@ -5,7 +5,7 @@
  * a reply that fails it; a model that acts on a reply's content acts only on one that
  * passes, as the driver does.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

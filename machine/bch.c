@@ -1,7 +1,7 @@
 /*
  * The i.MX6's BCH block: see bch.h.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

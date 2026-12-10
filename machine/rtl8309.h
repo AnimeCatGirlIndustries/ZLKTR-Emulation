@@ -22,7 +22,7 @@
  * link bit does not latch.
  *
  * Measured on the unit, port 0's identity (registers 2 and 3 of PHY page 0): 0x001c, 0xc860
- * (Realtek's identifier), read by xzii-services' tools/mii_read under the stock capture
+ * (Realtek's identifier), read by ZLKTR-Services' tools/mii_read under the stock capture
  * image on 2026-11-24, which the 3.0 FEC driver, taking the first MDIO address with an
  * identity neither 0 nor all ones, attaches at address 0. The same reading gave the status
  * as 0x782d: auto-negotiation able and complete, where the stock kernel's boot read 0x7805;
@@ -43,7 +43,7 @@
  *     could not have through a MAC page the switch has not got. Inferred, not read directly;
  *   - held in reset the switch does not answer: a read gives 0xffff, as an undriven bus.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

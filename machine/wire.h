@@ -15,7 +15,7 @@
  *
  * This is no part of the deck: it stands for a cable and a switch between two decks.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

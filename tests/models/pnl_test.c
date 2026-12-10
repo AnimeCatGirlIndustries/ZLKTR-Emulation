@@ -3,7 +3,7 @@
  * reset, the echo of an accepted frame, a refused or short transfer changing nothing, the
  * write line taken with a frame.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

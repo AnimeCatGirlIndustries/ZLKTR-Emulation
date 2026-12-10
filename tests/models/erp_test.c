@@ -4,7 +4,7 @@
  * 2000 ms, the power-off command and its 310 ms, the switch's 100 s, the latch, the update
  * fault, the supply back, and the reply.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

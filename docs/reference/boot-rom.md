@@ -1,11 +1,12 @@
 # i.MX6 Quad boot ROM, NAND boot path: reference for a model
 
-A digest made on 2026-11-14 for a model of the boot ROM that starts the deck's stock U-Boot
-from a raw NAND image. It is an extract, not a spec: one reader, one pass. Check a line
-against its source before building on it. It extends, and does not repeat,
-[the unit's NAND](nand/unit.md#what-the-boot-partition-holds) and
-boot and storage (xzii's `docs/boards/xdj-xz/boot-and-storage.md`). The sources are not in the
-repository.
+A digest, made on 2026-11-14, of what the i.MX6 Quad boot ROM does on the NAND path: what the
+machine gives the unit's own ROM image, which `zlktr-emu boot` runs from the reset vector, so
+that it starts the deck's stock U-Boot from a raw NAND image. It is an extract, not a spec:
+one reader, one pass. Check a line against its source before building on it. It extends,
+and does not repeat, [the unit's NAND](nand/unit.md#what-the-boot-partition-holds) and the
+retired project's boot and storage notes (`../xzii/docs/boards/xdj-xz/boot-and-storage.md`).
+The sources are not in the repository.
 
 Every row says where it comes from:
 
@@ -37,7 +38,9 @@ Every row says where it comes from:
 | unit, raw | `../xz-vault/unit/xz-1/flash/20261114-nand-raw-01/mtd0.raw`, 3,244,032 bytes, 1536 pages | the FCB page as the ROM reads it, the DBBT page's raw form, which pages are programmed |
 | unit, error-corrected | `../xz-vault/unit/xz-1/flash/stock-boot-kernel-env-capture/mtd0.bin`, 3,145,728 bytes | DBBT fields, IVTs, boot data, image length and hashes |
 | QEMU 10.2.1 | `hw/arm/boot.c`, `hw/arm/fsl-imx6.c`, `hw/arm/sabrelite.c`, `hw/misc/imx6_src.c`, `include/hw/arm/fsl-imx6.h` | what reset leaves, what exists at the ROM and OCRAM addresses |
-| Our machine | `tools/qemu/xdj-xz/board.c`, `tools/boot/probe-stock.py` | how U-Boot is started today |
+| unit, ROM image | `../xz-vault/sittings/2026-11-xzii-bench/unit-registers-04/bootrom.bin` | the ROM's version word and function table (section 10) |
+| unit, registers | xz-linux's `xz/docs/kernel/notes/board-values.md` (SoC, clocks, reset; Fuses) | `SRC_SBMR1`, `SRC_SBMR2`, `DIGPROG` and the boot fuse words as the unit reads them |
+| Our machine | `src/zlktr_emu/launch.py` (`boot_rom`), `machine/board.c`, `machine/mmdc.c`, `machine/iomuxc.c`, `machine/ocotp_dev.c`, `machine/void.c` | how the ROM is started and what answers it (section 7.3) |
 
 ## 2. Boot mode selection
 
@@ -84,15 +87,18 @@ reads `SRC_SRSR` (0x020D8008) to print the reset cause: 0x1 "POR", 0x9 "RST", 0x
 
 | Item | Value | Source |
 |---|---|---|
-| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in hardware.md (xzii's `docs/boards/xdj-xz/hardware.md`) |
-| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | stock-software.md (xzii's `docs/boards/xdj-xz/stock-software.md`, secure boot open) |
-| So: `BT_FUSE_SEL` | 0: the boot options come from the pins | inferred from the row above and RM Table 5-9 p. 344 (bit 4 of 0x460) |
-| So: `SEC_CONFIG[1]`, `DIR_BT_DIS`, `WDOG_ENABLE` | 0, 0, 0: open; no watchdog in the serial downloader | inferred the same way (bits 1, 3, 21) |
-| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in hardware.md (xzii's `docs/boards/xdj-xz/hardware.md`); the resistor values have not been transcribed |
-| `BOOT_CFG1` as it must be | bit 7 = 1 (NAND); bit 5 = 0 (raw); bits [1:0] = `00` (3 row cycles: the chip takes 2 column and 3 row address cycles, [chip.md](nand/chip.md)) | inferred: the unit boots from this chip |
-| `BOOT_CFG2[2:1]` as it must be | `01` (64 pages a block) if the ROM uses it for the search stride (section 3, step 6) | inferred |
-| Boot search count | not known. The unit has four FCB copies; 2, 4 or 8 all find the first | unit; open |
-| `SRC_SBMR1`, `SRC_SBMR2`, `OCOTP_CFG4` on the unit | not read | open (section 9) |
+| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in `../xzii/docs/boards/xdj-xz/hardware.md` |
+| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | `../xzii/docs/boards/xdj-xz/stock-software.md` (secure boot open) |
+| So: `BT_FUSE_SEL` | 0: the boot options come from the pins | RM Table 5-9 p. 344 (bit 4 of 0x460); `SBMR2` below agrees |
+| So: `SEC_CONFIG[1]`, `DIR_BT_DIS`, `WDOG_ENABLE` | 0, 0, 0: open; no watchdog in the serial downloader | the same way (bits 1, 3, 21) |
+| `OCOTP_CFG4` (fuse word 0x450) | read on the unit: no boot configuration in fuses, so the straps decide | board-values.md, Fuses |
+| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in `../xzii/docs/boards/xdj-xz/hardware.md`; the resistor values have not been transcribed |
+| `SRC_SBMR2` on the unit | `0x02000001`: `BMOD` `10` (internal boot), `BT_FUSE_SEL` 0, `DIR_BT_DIS` 0, `SEC_CONFIG` `01` (open) | board-values.md, SoC, clocks, reset; the machine answers it (`machine/xdj-xz.h`, `XZ_SBMR2`) |
+| `SRC_SBMR1` on the unit | `0x00000ac3`: `BOOT_CFG1` 0xC3, `BOOT_CFG2` 0x0A, `BOOT_CFG3` and `BOOT_CFG4` 0 | the same; `XZ_SBMR1` |
+| So: `BOOT_CFG1` | bit 7 = 1 (NAND); bit 5 = 0 (raw); bit 4 = 0 (default pads); [3:2] = `00` (one device); [1:0] = `11`: 5 row address cycles by chapter 8, 6 by chapter 5, where the chip takes 2 column and 3 row cycles ([chip.md](nand/chip.md)). Bit 6 is set and no table defines it. The ROM boots from the chip with these straps; how it addresses it is open (section 9) | RM Table 8-11 p. 392, Table 5-9 p. 343 |
+| So: `BOOT_CFG2` | [7:5] = `000`; [4:3] = `01`: search count 2; [2:1] = `01`: 64 pages a block, the unit's stride (section 3, step 7b); [0] = 0: reset time 12 ms | RM Table 8-11 p. 392 |
+| So: `BOOT_CFG3`, `BOOT_CFG4` | 0: `BT_FREQ` 0 (ARM 792 MHz), L1 instruction cache and MMU used by the ROM, no debug loop, no recovery device | RM Table 8-2 pp. 379-380, 8.10 p. 448 |
+| Boot search count | 2: the unit has four FCB copies, and the first is read first | `SBMR1`; unit |
 
 ## 3. The NAND boot flow
 
@@ -137,7 +143,7 @@ The RM names no NAND command code anywhere in chapter 8.
 
 Fallback order, all from the rows above: next FCB copy, up to the search count; first
 firmware copy; second firmware copy after a software reset; the recovery device if
-`BOOT_CFG4[6]` is set (RM 8.10 p. 448; not the XZ's case so far as known); the serial
+`BOOT_CFG4[6]` is set (RM 8.10 p. 448; clear on the XZ, section 2.3); the serial
 downloader.
 
 ### 3.1 The serial downloader
@@ -357,7 +363,7 @@ The plugin's parameter words, near its end:
 
 ### 6.3 What the plugin does
 
-Read from the source; not run. Under `CONFIG_SD_PLUGINBOOT` the macro that would emit a DCD
+Read from the source. Under `CONFIG_SD_PLUGINBOOT` the macro that would emit a DCD
 entry emits three instructions that perform the write (FH:34-39), so the DDR set-up is
 code.
 
@@ -378,9 +384,11 @@ The RM agrees on the tables' addresses: the ROM API vector table is at 0xC0 on s
 before revision 1.3 and 0xC4 from 1.3 (RM 8.12.1 Table 8-69 p. 451). The source's
 threshold constant is named for another chip (`ROM_VERSION_TO12`, used with
 `ROM_API_TABLE_BASE_ADDR_MX6DL_TO12`, while `..._MX6DQ_TO15` is defined and unused,
-FH:133-138). The unit's kernel reports revision `63715` (capture (xzii's `docs/components/bench/spec/boot-rehearsal.md`),
-`cpuinfo.txt`), read here as silicon 1.5: inferred. The RM documents neither the function
-nor the table's contents.
+FH:133-138). The unit is silicon 1.5: its kernel reports revision `63715`
+(`../xz-vault/unit/xz-1/flash/stock-boot-kernel-env-capture/cpuinfo.txt`), its `DIGPROG`
+reads `0x00630005` (board-values.md), and its ROM's version word is `0x15` (section 10), so
+the plugin takes the table at 0xC4. The RM documents neither the function nor the table's
+contents.
 
 So on the deck the sequence is: the ROM loads 16 KiB to OCRAM at 0x00907000, runs the
 plugin at 0x00907458, the plugin brings up DDR and has the ROM copy 0x38A98 bytes of the
@@ -389,7 +397,7 @@ same firmware to 0x17800000, and the ROM enters U-Boot at 0x17800B40 through the
 
 ### 6.4 DCD, for completeness
 
-The unit's image has none. The format, should a model interpret one:
+The unit's image has none. The format, for an image that has one:
 
 | Item | Value | Source |
 |---|---|---|
@@ -444,107 +452,64 @@ bear on it.
 | MMDC0 offset 0x440 | the plugin's calibration report, printed under `CONFIG_CALIB_DEBUG` | BRD:2093-2178 |
 | GPMI, BCH, APBH | none: its driver resets and sets them up itself | [uboot-client.md](nand/uboot-client.md) |
 
-### 7.3 What QEMU's reset leaves, and how U-Boot is started today
+### 7.3 What QEMU's reset leaves, and what the machine gives the ROM
 
 | Item | State | Source |
 |---|---|---|
-| Today's start | `probe-stock.py` gives QEMU two loader devices: the captured `u-boot.bin` raw at 0x17800000, and the program counter of CPU 0 set to 0x17800B40. That is the end state of section 6.3, with no ROM and no plugin | `tools/boot/probe-stock.py:32-33, 145-146` |
-| The machine's own boot | `arm_load_kernel` with `loader_start` 0x10000000, `board_id` -1, `secure_boot` true, as sabrelite does | `tools/qemu/xdj-xz/board.c:70-73, 183-190`; QEMU `hw/arm/sabrelite.c:23-28, 97-104` |
-| CPU 0 at reset, image not Linux | `cpu_reset`, then the program counter is set to the entry; no register is loaded | QEMU `hw/arm/boot.c:655-693` |
-| CPUs 1 to 3 | start powered off | QEMU `hw/arm/fsl-imx6.c:137-141` |
-| `SRC` registers | all zero but `SCR` 0x521, `SRSR` 0x1, `SIMR` 0x1F. So `SBMR1` = 0 (U-Boot prints "NOR"), `SBMR2` = 0 (`BMOD` reads `00`), `GPR10` = 0 | QEMU `hw/misc/imx6_src.c:75-87` |
-| A device reset of `SRC` | clears every register, `GPR10` included: QEMU has no warm reset that keeps the persistent bits | QEMU `hw/misc/imx6_src.c:81` |
-| ROM, 0x00000000, 0x18000 bytes | an empty read-only region: reads return 0, so the version word at 0x48 and both API tables are 0 | QEMU `hw/arm/fsl-imx6.c:452-458`; `include/hw/arm/fsl-imx6.h:344-345` |
+| The start | `zlktr-emu boot` puts the unit's ROM image at 0x00000000 with QEMU's loader device and places nothing else in memory; the NAND chip's cells come from the image given. CPU 0 starts at the reset vector, in the ROM | `src/zlktr_emu/launch.py` (`boot_rom`) |
+| CPUs 1 to 3 | start powered off, as the ROM expects (section 7.1) | QEMU `hw/arm/fsl-imx6.c:137-141` |
+| ROM, 0x00000000, 0x18000 bytes | QEMU's read-only region, holding the image. Its last page, 0x17000 to 0x17FFF, raises a bus error on a read or write, as the unit's does, counted in `rom-page-refused` of `/machine`; no call or branch in the image lands there (section 10) | QEMU `hw/arm/fsl-imx6.c:452-458`, `include/hw/arm/fsl-imx6.h:344-345`; `machine/board.c` |
 | OCRAM, 0x00900000, 256 KiB | RAM, present, aliased up to 0x00A00000 | QEMU `hw/arm/fsl-imx6.c:468-480` |
-| MMDC and IOMUXC registers | no device. The machine sets `ignore_memory_transaction_failures`, so writes are dropped and reads return 0 | QEMU `hw/arm/fsl-imx6.c` (no MMDC or IOMUXC device); `tools/qemu/xdj-xz/board.c:200` |
+| The crypto block's secure memory, 0x00100000 | memory, where the ROM keeps its own records; the crypto block itself has no model, and the ROM goes on without it | `machine/board.c` |
+| `SRC` | QEMU's model (reset `SCR` 0x521, `SRSR` 0x1, `SIMR` 0x1F), with `SBMR1` and `SBMR2` reading the unit's words (section 2.3), the three software-reset bits the manual calls self-clearing clearing, and `GPR10` kept over a warm reset and cleared by a power-on reset (the power controller cycling the supply), as RM 60.7.16 has it | QEMU `hw/misc/imx6_src.c:75-87`; `machine/board.c`, `machine/xdj-xz.h` |
+| Fuses | the fuse controller with the part's words: open, boot configuration from the pins | `machine/ocotp_dev.c` |
+| MMDC0 and MMDC1 | registers as stored words; a configuration request acknowledged while it stands; the bits that start a calibration, a forced measurement, a reset or a dummy access clear in the write that sets them, with no error, so the plugin's polls (section 6.3, 4a) end and its calibration passes. Nothing is trained: QEMU's memory works whatever is written | `machine/mmdc.c` |
+| IOMUXC | its registers as storage with the manual's reset values; the plugin's pad writes are kept and have no effect | `machine/iomuxc.c` |
+| GPMI, BCH, APBH and the chip | the machine's models, which the ROM drives as a guest does | `machine/gpmi.c`, `machine/bch.c`, `machine/apbh.c`, `machine/nand.c` |
+| Anything else | a read is zero and a write is dropped; each address the ROM touches that no model answers is listed in the run's `void.log` | `machine/void.c` |
 | Clocks, PLL lock | QEMU's CCM model; not compared with RM Table 8-5 here | open |
 
-One consequence, from reading the sources and not from a run: if the plugin were executed
-on the machine as it is, its first calibration poll waits for bit 14 of MMDC0 offset 0x1C,
-reads 0, times out, and resets the SoC through WDOG1 (CAL:205-233, 159-162): a reset loop.
-And step 5 of section 6.3 would call address 0.
+## 8. What the stock path does not exercise
 
-## 8. What a model needs
+Starting the unit's U-Boot from the unit's NAND contents uses none of these, so the machine
+running the ROM says nothing about them:
 
-"Stock path" says whether starting the unit's U-Boot from the unit's NAND contents
-exercises the behaviour.
-
-| ROM behaviour | Stock path | Simplest faithful model |
-|---|---|---|
-| Boot mode and configuration | yes: U-Boot reads `SBMR1` | machine properties for `BOOT_MODE` and `BOOT_CFG1..4`; `SBMR1` and `SBMR2` return them. Defaults for the XZ: `BMOD` = `10`, `BOOT_CFG1[7]` = 1, 3 row cycles, 64 pages a block (section 2.3); the remaining bits stay marked unknown until read off a unit |
-| NAND reads | yes | the machine's own chip core (`nand.c`) and BCH code (`bch.c`), called host-side from a reset hook, or the GPMI path driven as a guest would. The ROM's register writes cannot be compared with anything, so a host-side read loses nothing known |
-| FCB search | yes | read raw pages 0, stride, 2 x stride ... up to the search count; stride = pages in block (inferred, step 7b); take the 2112 raw bytes; data = bytes 12 to 523, parity = bytes 524 to 1035 |
-| FCB Hamming check | yes | for each of the 512 bytes compute the 5-bit parity (section 4.1); correct a single-bit error, reject the page on a worse one. The correction rule is not in the sources: state it as the model's own |
-| FCB acceptance | yes | fingerprint bytes "FCB " at offset 4 (the unit's and the tool's value, not the RM's literal). The checksum: verify and count a mismatch separately, since the RM does not say the ROM checks it |
-| BCH layout from the FCB | yes | metadata, block 0 size and type, block N size, type and count, exactly as the FCB gives them; refuse and count any layout the BCH model does not have (`BCHType` 1, sizes other than 512) |
-| Marker swap | yes | after each BCH page read, exchange data byte `BadBlockMarkerByte` with metadata byte 0 unless `DISBBM`; the model's existing page decode already does this for the unit's values |
-| DBBT | yes, as an empty table | read at `DBBTSearchAreaStartAddress` with BCH, stride as above, 4 tries; fingerprint "DBBT"; if `DBBT_NUM_OF_PAGES` is 0, no entries; else entries from 4 pages on. Skip listed blocks at block boundaries while reading firmware |
-| No DBBT, or area 0 | no | area 0: no bad blocks (manual). Not found: not stated; refuse and count |
-| Initial load region | yes | 2 pages from the firmware start; IVT at 0x400: tag, length, version checked |
-| Image load | yes | `length` bytes from the firmware start to `start`: first 0x4000 to 0x00907000 |
-| DCD | no: the pointer is 0 in both IVTs | interpret tags 0xCC, 0xCF, 0xC0 with the address ranges of Table 8-37, or refuse and count a non-null pointer until an image needs it |
-| Plugin call | yes | two honest choices. (a) Run it: needs a ROM page (version word at 0x48, API table at 0xC4 with the set-up function at +8, which must return into the model), a return address the model traps, the three pointer arguments in OCRAM, and an MMDC model that answers the calibration polls (section 6.3, 4a). (b) Do not run it: treat a plugin image whose first 16 KiB hash is the unit's (section 6.1) as known, take `DDR_DEST_ADDR`, `COPY_SIZE` and the IVT offset from the image's own words at 0x978, 0x97C and the constant 0x42C, and refuse any other plugin. (b) is the smaller and says plainly what it skips |
-| The ROM's copy on the plugin's behalf | yes | load `COPY_SIZE` (0x38A98) bytes from the firmware start to 0x17800000: 114 pages, one more than `PagesInFirmware`. Whether the ROM limits a read to `PagesInFirmware` is not known; the unit's 114th page is programmed and reads as zeros |
-| Second IVT and jump | yes | IVT at `start + ivt_offset`; plugin flag 0; set the program counter to its entry, 0x17800B40 |
-| CPU state at the jump | U-Boot needs none | SVC, interrupts masked, MMU and caches off: QEMU's reset state. Registers not stated by the RM: leave them at reset values and say so |
-| HAB | no: `csf` is 0 and the device is open | none; refuse a non-null `csf` or a closed configuration |
-| Clocks and gates | U-Boot rewrites the gates; assumes the PLLs | whatever the CCM model reports as locked PLLs; nothing more is checkable |
-| No valid FCB | failure case | enter the downloader state (below); count it |
-| Uncorrectable firmware page, first copy | failure case | set `SRC_GPR10[30]`, reset the machine, boot the second copy. The bit has to survive the reset: keep it in the ROM model or teach the SRC a warm reset, since QEMU's SRC clears it |
-| Uncorrectable page, second copy | failure case | the downloader state |
-| Many corrected bits | failure case | set `SRC_GPR10[29]`; the threshold is not stated: make it a named constant of the model and say it is ours |
-| Bad block listed in the DBBT | failure case | skip the block and go on with the next |
-| Serial downloader | failure case | no USB model: stop the CPU in a named state the test can read ("ROM: serial downloader, reason"), with no watchdog (the unit's `WDOG_ENABLE` is 0). Not an exit: on the deck this state lasts until power-off |
-| Low-power wake, secondary core entry | no | not modelled; refuse and count a non-zero `PERSISTENT_ENTRY` use |
-| Toggle mode, ONFI synchronous mode, recovery device, more than one chip | no | refuse and count |
+| ROM behaviour | Why it is not reached |
+|---|---|
+| DCD | the pointer is 0 in both IVTs (section 6.2) |
+| HAB with a CSF, a closed device | `csf` is 0 and the device is open |
+| A DBBT with entries, a bad block in the firmware, a missing DBBT | the unit's DBBT is empty and every block of `boot` is good (section 5) |
+| An uncorrectable firmware page (second copy, `PERSIST_SECONDARY_BOOT`), the rewrite threshold (`PERSIST_BLOCK_REWRITE`) | the unit's pages correct (section 6.1); reached only with an injected fault |
+| No valid FCB, the serial downloader | the FCB is valid. The downloader needs USB OTG1 as a device, which the machine does not have (`emulator.usb-device`) |
+| Toggle mode, ONFI synchronous mode, more than one chip, the recovery device | not the XZ's straps (section 2.3) |
+| Low-power wake, the secondary cores' entry | a cold start of core 0 only |
 
 ## 9. Open questions
 
 | Question | What would settle it |
 |---|---|
-| The XZ's `BOOT_CFG` pin straps and the unit's `SRC_SBMR1`, `SRC_SBMR2`, `OCOTP_CFG4` | reading 0x020D8004, 0x020D801C and 0x021BC450 on the unit (read-only), or transcribing the boot configuration table on service manual sheet MAIN 7/15 |
-| The boot search count on the XZ | the same read (`SBMR1[12:11]`) |
-| The search stride: which value the "Stride Size Fuse" is | a ROM disassembly, or NXP's kobs-ng source or application note; the unit's layout only shows 64 works |
-| Row address cycle encoding of `BOOT_CFG1[1:0]`: chapter 8 and chapter 5 disagree | a later revision of the RM, or the `SBMR1` read set against the chip's 3 row cycles |
-| The NAND commands the ROM issues (reset, read, any ID or parameter page read), and the default read command words | a bus capture at power-on, or a ROM disassembly |
-| Whether the ROM verifies the FCB checksum and version, and how it treats double-bit Hamming errors | the same; kobs-ng's source would show what the writer expects |
+| The search stride: which value the "Stride Size Fuse" is | a disassembly of the ROM image, or NXP's kobs-ng source or application note; the unit's layout only shows 64 works |
+| How the ROM addresses a chip of 3 row cycles with `BOOT_CFG1[1:0]` = `11`, which chapter 8 reads as 5 cycles and chapter 5 as 6 (section 2.3) | the commands the ROM issues to the NAND model when it runs on the machine, or a bus capture at power-on |
+| The NAND commands the ROM issues (reset, read, any ID or parameter page read), and the default read command words | the same |
+| Whether the ROM verifies the FCB checksum and version, and how it treats double-bit Hamming errors | a disassembly of the ROM image; kobs-ng's source would show what the writer expects |
 | The RM's fingerprint literals (0x4E434220, 0x44424254) against the unit's bytes ("FCB ", "DBBT" stored low byte first) and the version word (0x00000001 against bytes `00 00 00 01`) | the unit boots, so its bytes are accepted; whether other encodings are accepted is a ROM question |
-| What the ROM does when no DBBT is found, and what `DISBB_Search` disables | a ROM disassembly or an NXP note |
+| What the ROM does when no DBBT is found, and what `DISBB_Search` disables | a disassembly of the ROM image, or an NXP note |
 | The `PERSIST_BLOCK_REWRITE` threshold | the same |
-| Where the ROM puts the initial load region before it knows the destination | the same; not visible to the stock image |
+| Where the ROM puts the initial load region before it knows the destination | the same, or the machine running the image |
 | Whether a firmware read is limited by `PagesInFirmware` (the image's length needs 114 pages, the FCB says 113) | the same; or an experiment on a unit, which is a write and is not proposed |
 | What wrote the boot partition (kobs-ng, which version, with what input), and why 114 pages | the vendor's kobs-ng source or the updater, both out of scope; the deck's root file system may carry the tool |
-| The ROM API table's contents and `pu_irom_hwcnfg_setup`'s exact behaviour (does it copy from the page after the initial region or from the firmware start; what it returns) | a ROM disassembly; the vendor's source gives only the prototype and one comment (FH:914-923) |
-| The ROM version word at 0x48 on the unit, and that "Revision 63715" means silicon 1.5 | reading address 0x48 on the unit (read-only, from a kernel with `/dev/mem`, if the ROM is mapped) |
-| Register values, CPU mode and stack at the jump; whether the instruction cache is left on; whether GPMI, BCH and the DMA are left configured | a debugger on a unit halted at 0x17800B40 (JTAG, `CN1401`), or a ROM disassembly. The stock U-Boot does not depend on any of them |
+| `pu_irom_hwcnfg_setup`'s exact behaviour (does it copy from the page after the initial region or from the firmware start; what it returns) | a disassembly of the ROM image; the vendor's source gives only the prototype and one comment (FH:914-923) |
+| Register values, CPU mode and stack at the jump; whether the instruction cache is left on; whether GPMI, BCH and the DMA are left configured | the machine running the image, halted at 0x17800B40 (`zlktr-emu boot --halted --gdb`), for what the ROM itself sets; a debugger on a unit (JTAG, `CN1401`) for the rest. The stock U-Boot does not depend on any of them |
 | Whether the clock gates of RM Table 8-6 really include the APBH DMA during a NAND boot | the same |
-| What the MMDC must answer for the calibration to pass, if the plugin is to be run in the emulator | RM chapter 44 (MMDC) set against CAL; not read for this digest |
 | QEMU's CCM state against RM Table 8-5 | reading `hw/misc/imx6_ccm.c`; U-Boot's clock code is the client that matters |
 
-## 8. What the stock software needs of the machine
+## 10. The unit's ROM image
 
-| Finding | Bearing |
-|---|---|
-| The boot control block is Hamming coded: 12 zero bytes, 512 bytes in clear, one parity byte for each, four identical copies at the first page of blocks 0 to 3. Checked here against the unit's raw page: all 512 parities, the checksum, the four copies | the ROM model reads these pages with its own code, not through the BCH layout |
-| U-Boot's image is a plugin image: two image vector tables, no device configuration table. The ROM loads 16 KiB to on-chip RAM and calls the plugin, which sets up the DDR, calibrates it, and calls back into the ROM to copy the whole image to `0x17800000`. Checked here: both tables' fields in the unit's image | the DDR setup is U-Boot's code, run before U-Boot; it needs a memory controller that answers and a ROM function to call |
-| The control block counts 113 firmware pages; the image's own length makes 114, and the unit has a 114th page | the model loads by the image's length |
-| The stock U-Boot needs one thing of the ROM's world: the boot-mode register. It sets everything else itself | `SRC_SBMR1` and `SBMR2` are part of the ROM model |
-| With a valid calibration fuse the stock U-Boot starts a temperature measurement and waits for it with no limit | the fuse model and the sensor's behaviour land together, or the stock U-Boot hangs |
-| `GPC_CNTR`'s two request bits are polled with no limit by the stock U-Boot and kernel | they clear themselves in the model |
-| The stock kernel's stall in the graphics driver's start is most likely the 3D core's reset loop: an endless wait on two registers of a core the machine does not have, at `0x00130000`. From reading the source and the probe's log; no trace was taken | `emulator.stock-gpu-init` starts by confirming it; the fuses and the GPC are not the cause |
-| The stock kernel reads the speed grade from the fuses: the machine prints `arm_max_freq=800MHz` where the unit prints `1GHz` | a visible check for the fuse model |
-
-Both digests are one reader's single pass over the sources, with the reference manual read
-from a text extraction. The rows marked "checked here" were verified against the unit's
-bytes; the rest stand on the digests' citations until a stage's test holds them.
-
-## 9. The unit's ROM image
-
-A first look at the image itself,, by scanning it; none of it has run.
+The image (section 1), scanned:
 
 | Question | Answer |
 |---|---|
 | Which ROM | its version word at `0x48` is `0x15`, which goes with the silicon revision 1.5 the unit reports; a 2007 to 2013 copyright string |
 | Where its code is | pages 0 to 16 (the first 68 KiB) hold code and tables, page 17 mostly tables, pages 18 to 22 are all `0xff`: unused |
-| The function table the plugin uses | at `0xC0`: five entries, the third the one the boot ROM digest names for the plugin's call |
+| The function table the plugin uses | at `0xC0`: five entries, the third the one section 6.3 names for the plugin's call |
 | Does anything in the readable 23 pages lead into the page that could not be read | no call or branch found: every Thumb and ARM call in the image was resolved and none lands in `0x17000` to `0x17fff`. Two aligned words in the image have a value in that range: one is an entry of a table of device codes (its neighbours are `0x16201`, `0x15201`, `0x1e202`), the other is the value `0x17000` in a table beside two fuse-register addresses, which reads as the start of a region the ROM protects, not as code it runs |

@@ -11,14 +11,17 @@ property callers use). Where those say more, they are right and this is a summar
 | Piece | Where | What it does |
 |---|---|---|
 | QEMU 10.2.1 | fetched by the build into `.cache/qemu/` | the processor emulation, QEMU's i.MX6 Quad model and the generic devices (USB storage, the user network, the monitor) |
-| Corrections to QEMU | `patches/` | ten patches to QEMU's own devices where they differ from the hardware or crash; applied before every build |
+| Corrections to QEMU | `patches/` | thirteen patches to QEMU's own devices where they differ from the hardware or crash; applied before every build |
 | The `xdj-xz` machine | `machine/` | the deck's main board on top of QEMU's i.MX6: `board.c` wires it, and each other file is one device model |
-| The launcher | `src/xz_emu/` | the `xz-emu` command: builds QEMU, starts and stops machines, writes the run directory |
-| The lease | `src/xz_emu/lease.py`, calling ZLKTR-Services' `xs` | limits one computer to two machines at a time, or one that asked for the host to itself |
+| The launcher | `src/zlktr_emu/` | the `zlktr-emu` command: builds QEMU, starts and stops machines, writes the run directory |
+| The lease | `src/zlktr_emu/lease.py`, calling ZLKTR-Services' `xs` | limits one computer to two machines at a time, or one that asked for the host to itself |
 
-Other projects never import this code. ZLKTR-UBoot's test suites, ZLKTR-XZ's checks and
-ZLKTR-Linux run `xz-emu`, read the files it writes, and talk to the machine through QEMU's
-monitor and a few sockets; ZLKTR-Services' emulator tests take the built binary itself.
+Other projects never import this code. They run `zlktr-emu`, read the files it writes, and talk
+to the machine through QEMU's monitor and a few sockets: zlktr-xz's test-deck runner, xz-linux's
+emulator cases (`xzk`) and ZLKTR-Services' `tests/emulator/kexec_run.py` start machines with
+`direct`, xz-uboot's `xzboot` with `boot`. Each pins a tag: its build kept in
+`/Volumes/PMD/build/emulator/TAG/` and released as `zlktr-emu-<tag>-linux-arm64.tar.gz`
+([the interface](interface.md#the-store-of-tagged-builds)).
 
 ## The machine
 
@@ -35,18 +38,18 @@ is marked as one. A model refuses what it does not implement and counts the refu
 property, so a driver that starts using more of a block than the model has is noticed. No
 guest is patched to make it run on the machine.
 
-QEMU runs the cores in software, so the machine is for correctness only. No timing on it says
-anything about a deck.
+QEMU runs the cores in software, so a guest's own speed on the machine says nothing about a
+deck's. The models keep the unit's timing where a guest depends on it: the microcontrollers'
+start-up times and holds, a transfer's time on the wire, the display's frame.
 
 ### Starting: from the boot ROM, or placed
 
 A deck starts with the processor's boot ROM reading the loader from the NAND flash.
-`xz-emu boot` does the same: it runs the boot ROM image (read off a unit; not in this
-repository) from the reset vector, with the NAND chip's contents from a file. `xz-emu direct`
+`zlktr-emu boot` does the same: it runs the boot ROM image (read off a unit; not in this
+repository) from the reset vector, with the NAND chip's contents from a file. `zlktr-emu direct`
 skips the ROM and the loader: QEMU places a kernel, its device tree and optionally a RAM root
-in memory and starts the kernel. `direct` is to be removed once its last caller starts
-through `boot` (task `emulator.one-start` in [status.toml](status.toml)). Names like `emulator.one-start` in
-this document are task ids in that file.
+in memory and starts the kernel. Names like `emulator.stock-boot` in this document are task ids
+in [status.toml](status.toml).
 
 ### NAND flash
 
@@ -64,18 +67,28 @@ time-out is not modelled. This is one of the most faithful parts of the machine
 
 Every control, light and jog display on the deck sits behind five microcontrollers, each an
 SPI device to the processor: the power controller, the panel, the mixer and the two jog
-displays. The machine models the wire, not the microcontrollers. Each link is a socket in the
-run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
+displays. Each is modelled as its firmware behaves on its link: `machine/erp.c`, `pnl.c`,
+`mxr.c` and `jog.c`, each a core with no QEMU in it, put on its SPI bus by `mcu.c`. Each link
+also has a socket in the run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`), on which
+a test sees what the SoC sends and stands what the microcontroller reads from the outside.
+A machine starts cold, as at the switch, with each microcontroller's start-up time counting
+from the machine's start; `--warm` starts it as after a warm restart, those times long over.
+Each transfer takes its time on the wire at the bus clock the driver set (`patches/0012`, one
+event a FIFO load by `0013`).
 
-- The panel, the mixer and the jogs are modelled as their firmware behaves on the link
-  (`machine/pnl.c`, `mxr.c`, `jog.c`, to xz-linux's `xz/docs/mculink/spec/`): each checks
+- The panel, the mixer and the jogs (to xz-linux's `xz/docs/mculink/spec/`): each checks
   frames, answers by itself, drives its ready line, and for the mixer and the jogs runs its
-  start-up times and standby. The panel echoes the frame it was sent; the mixer acknowledges
-  a standby request ("prepared") after 11 ms; the jogs answer two transfers late and show the
-  lights the deck program sets. A test's whole replies on the sockets stand the inputs:
-  keys, knobs, the wheel.
-- The power controller is modelled as its firmware behaves on the link (`machine/erp.c`, from
-  a read of the firmware): it builds its own reply from the power switch and the second key,
+  start-up times and standby. The panel echoes the frame it was sent, one transfer late, and
+  arms its port from samples of its select taken in its scan tick (`PnlPort` in `pnl.c`): a
+  period that begins before the port is armed, or after a select no sample saw, is answered
+  with zeros and counted (`missed`, `unseen`). The mixer acknowledges a standby request
+  ("prepared") after 11 ms. The jogs answer two transfers late and keep what the deck program
+  sets: their lights, ring and backlight, and the display dark after a standby request. The
+  mixer and the jogs hold their ready lines for their work after each frame (50 us; 2 ms after
+  a refused one); `--link-hold-us` sets a longer least hold, a departure from the unit. A
+  test's whole replies on the sockets stand the inputs: keys, knobs, the wheel.
+- The power controller (from reads of its firmware, to xz-linux's
+  `xz/docs/mculink/spec/power-controller.md`): it builds its own reply from the power switch and the second key,
   ignores frames whose checksum fails, and drives the audio outputs' mute line: muted at start,
   raised 2000 ms after the SoC asks once its 10 s timer is out, lowered only by the power-off
   command, which also removes the supply 310 ms later. Without supply the machine stops, as a
@@ -83,9 +96,9 @@ run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`).
   and continues it over the monitor); a flick of the switch restarts it by itself. The mute line, its changes
   with their times, and the controller's state are readable over the monitor.
 
-What the microcontrollers read from the outside (keys, faders, the wheel) a test supplies. No control
-can be pressed by name, and nothing draws or checks the jog displays (tasks
-`emulator.mcu-models`, `mculink.frame-layouts`).
+What the microcontrollers read from the outside (keys, faders, the wheel) a test supplies as
+fields of a whole reply; no control can be pressed by name. A jog's lights, ring, backlight and
+dark display are readable over the monitor, but nothing draws what its display shows.
 
 ### Audio
 
@@ -154,9 +167,11 @@ is reachable as a peer.
 
 ### Everything else
 
-Fuses, the temperature sensor, the power-gating controller, the DDR controllers, the power-management chip (PMIC) and
-the reset controller's boot-mode words are modelled from the reference manual and the unit's
-values ([spec](spec/README.md), [the fuses reference](reference/fuses-and-power-domains.md)).
+Fuses, the temperature sensor, the power-gating controller, the DDR controllers, the
+power-management chip (PMIC), the pad controller (`machine/iomuxc.c`: its 590 registers as
+storage with the reference manual's reset values, read back over the monitor, with no effect
+on any pad) and the reset controller's boot-mode words are modelled from the reference manual
+and the unit's values ([spec](spec/README.md), [the fuses reference](reference/fuses-and-power-domains.md)).
 Any address from 0x00100000 up to memory that no model answers reads zero, and each access is
 counted (`void.c`).
 
@@ -172,16 +187,15 @@ counted (`void.c`).
 | stand-in | something the deck does not have does the job |
 | absent | nothing is there |
 
-At the time of writing five parts are at unit level (the NAND path, the NAND chip, the 2D core,
-the boot ROM, the USB-A hub), and the mixer DSP
-is the one stand-in. The largest difference from a deck is the device tree: a kernel on this
-machine runs on an emulator variant of the deck's tree (ZLKTR-Linux's `imx6q-xdj-xz-emu.dts`)
-that turns off what has no model. Anything below documents level is unverified on a deck
+Five parts are at unit level (the NAND path, the NAND chip, the 2D core, the boot ROM, the
+USB-A hub), and one is a stand-in (a virtio entropy source). The largest difference from a deck is the device tree: a
+kernel on this machine runs on an emulator variant of the deck's tree (ZLKTR-Linux's
+`imx6q-xdj-xz-emu.dts`) that turns off what has no model. Anything below documents level is unverified on a deck
 until a unit shows it.
 
 ## The launcher
 
-`xz-emu` (`src/xz_emu/cli.py`) has five verbs: `build`, `status`, `direct`, `boot` and `stop`.
+`zlktr-emu` (`src/zlktr_emu/cli.py`) has five verbs: `build`, `status`, `direct`, `boot` and `stop`.
 `launch.py` holds the only QEMU command line in the project; no other project keeps its own.
 
 A start:
@@ -193,13 +207,13 @@ A start:
 
 The lease gives one of two places, or both with `--sole` for a machine whose timing is what is
 tested. When both are taken a start is refused with exit status 75, or waits with
-`--wait SECONDS`. `xz-emu status` shows the build and who holds or waits.
+`--wait SECONDS`. `zlktr-emu status` shows the build and who holds or waits.
 
 ## What tests drive
 
 | Interface | Used for |
 |---|---|
-| QEMU's monitor, the `qmp` socket | reading model counters and setting test inputs as properties of QEMU's object model (QOM): NAND faults, the switch's port links, the touch, the sound clocks and capture, the wire's cut; plugging sticks and the MIDI device; `screendump`; `xp` reads of guest memory |
+| QEMU's monitor, the `qmp` socket | reading model counters and setting test inputs as properties of QEMU's object model (QOM): NAND faults, the switch's port links, the microcontrollers' state and their outside inputs, the touch, the sound clocks and capture, the wire's cut; plugging sticks and the MIDI device; `screendump`; `xp` reads of guest memory |
 | The microcontroller sockets | the far ends of the five links: frames in and out |
 | `sound` | the audio far end's capture |
 | `uart` (with `--uart`) | typing at the serial console; otherwise it goes to `console.log` |
@@ -210,7 +224,7 @@ The full list, with each property's meaning, is [the interface](interface.md#ove
 
 ## The build
 
-`xz-emu build` runs `build_qemu.sh`. It downloads QEMU's release once into the main
+`zlktr-emu build` runs `build_qemu.sh`. It downloads QEMU's release once into the main
 checkout's `.cache/qemu/`, gives each checkout its own copy of the tree, applies `patches/`,
 copies `machine/` into QEMU's `hw/arm/xdj-xz/` (only files that changed, so a rebuild compiles
 only what changed), and builds `qemu-system-arm` for Arm targets alone. The result is
@@ -218,14 +232,24 @@ only what changed), and builds `qemu-system-arm` for Arm targets alone. The resu
 whether it had uncommitted changes, the binary's SHA-256 and the hash of every source. Other
 projects check a binary against that record before trusting a run.
 
+Callers are given builds as tags (`v<date>-<n>`). A pushed tag makes CI
+(`.github/workflows/ci.yml`) build on Linux arm64 and publish
+`zlktr-emu-<tag>-linux-arm64.tar.gz` as the tag's release
+([the interface](interface.md#the-release-asset)); on this computer each tag's build is kept,
+never changed, in `/Volumes/PMD/build/emulator/TAG/`, with its own command, which a pinned
+caller starts ([the store](interface.md#the-store-of-tagged-builds)). The main checkout's build
+is the work in hand.
+
 Checks: `uv run pytest -q` for the command and the lease; `sh tests/models/run.sh` for the
 device models' cores, compiled on the host with warnings as errors and the undefined-behaviour
 sanitizer. A change to `machine/`, `patches/` or `launch.py` is also checked by a build and a
-start of the path it touches.
+start of the path it touches. A machine as a whole is checked by its callers: zlktr-xz's
+test-deck (its areas boot, restart, root and recovery, and its test binaries) before a build is
+tagged, xz-linux's emulator cases (`xzk`) and xz-uboot's `xzboot` diagnostic boots.
 
 ## Unknown or unproven
 
-- Nothing about timing: the machine runs at the host's speed.
+- Nothing about the guest's speed: the processors run at the host's.
 - Parts below unit level have not been compared with a deck. Assumptions are marked in each
   model's comments and in [parity.md](spec/parity.md), for example the switch's reset values,
   the touch panel's second plate, and the hub's class descriptor.

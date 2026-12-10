@@ -3,7 +3,7 @@
  * register window. The part has two, one for each half of the data bus; the board makes
  * both. Every counter is a read-only QOM property, "count-<name>" (mmdc_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

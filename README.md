@@ -9,32 +9,34 @@
 > without notice, much is unfinished or unproven on hardware, and nothing here is
 > supported by or affiliated with Pioneer DJ / AlphaTheta.
 
-# ZLKTR-Emulation (xz-emu)
+# ZLKTR-Emulation
 
 An emulated XDJ-XZ, so that ZLKTR's loader, kernel and programs can be run and tested without
 the hardware. It is QEMU 10.2.1 with a machine called `xdj-xz`: QEMU's model of the i.MX6
 Quad, which is the deck's processor, with models of the chips on the deck's main board. Those
 include the NAND flash and its controller, the five microcontroller links, the audio path,
-the display, the touch panel and the USB hub. One command, `xz-emu`, builds QEMU and starts
+the display, the touch panel and the USB hub. One command, `zlktr-emu`, builds QEMU and starts
 machines. Other projects use the emulator through that command and the files it writes, never
 by importing its code.
 
-The emulator is for correctness, not timing: QEMU runs the processor in software, so nothing
-here says how fast anything runs on a deck.
+QEMU runs the processor in software, so a guest's own speed here says nothing about a deck's.
+The device models keep the unit's timing where a guest depends on it (the microcontrollers'
+start-up times and holds, a transfer's time on the wire, the display's frame), and
+[docs/spec/parity.md](docs/spec/parity.md) says where the machine differs.
 
 ## Finding your way
 
 | Path | What it is |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | how the pieces fit: the machine, the launcher, the interfaces tests use, the build |
-| [docs/interface.md](docs/interface.md) | the command's verbs and options, the run directory, the monitor's properties: what callers depend on |
+| [docs/interface.md](docs/interface.md) | the command's verbs, options and environment, the run directory, the monitor's properties, the store of tagged builds: what callers depend on |
 | [docs/spec/README.md](docs/spec/README.md) | what each device model does and does not do, in detail |
 | [docs/spec/parity.md](docs/spec/parity.md) | every part of the board, how faithfully the machine stands for it, and the evidence |
 | [docs/reference/](docs/reference/) | what the models are built from: the boot ROM, the NAND path, the fuses, the USB hub, the graphics drivers |
 | [docs/status.toml](docs/status.toml) | open and finished tasks |
 | `machine/` | the board (`board.c`) and one C file per device model |
 | `patches/` | corrections to QEMU's own devices, applied by the build |
-| `src/xz_emu/` | the `xz-emu` command (`cli.py`), its QEMU command line (`launch.py`) and the lease (`lease.py`) |
+| `src/zlktr_emu/` | the `zlktr-emu` command (`cli.py`), its QEMU command line (`launch.py`) and the lease (`lease.py`) |
 | `tests/` | the command's tests, and `tests/models/`, host tests of the device models |
 | [AGENTS.md](AGENTS.md) | the rules work here follows |
 
@@ -46,14 +48,21 @@ spaces or colons, since QEMU's configure refuses them.
 
 ```sh
 uv sync                     # the command, into .venv
-.venv/bin/xz-emu build      # fetches QEMU 10.2.1 once, applies patches/, builds build/qemu/qemu-system-arm
+.venv/bin/zlktr-emu build   # fetches QEMU 10.2.1 once, applies patches/, builds build/qemu/qemu-system-arm
 uv run pytest -q            # the command's and the lease's tests
 sh tests/models/run.sh      # the device models' host tests
 ```
 
-Starting a machine (`xz-emu direct` or `xz-emu boot`) goes through a lease held by
+Starting a machine (`zlktr-emu direct` or `zlktr-emu boot`) goes through a lease held by
 [ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services)' `xs` command, so
-that no more than two machines run on one computer at a time. `direct` needs a kernel and
+that no more than two machines run on one computer at a time. Two environment variables go
+with every start:
+
+| Variable | Its value | Used for |
+|---|---|---|
+| `ZLKTR_SERVICES_DIR` | the directory of a ZLKTR-Services checkout, synced (`uv sync` there) | its `.venv/bin/xs` takes the lease; no machine starts without it |
+| `ZLKTR_HOLDER` | a short name for who is starting the machine | read by `xs`, which shows it in the lease's status (`zlktr-emu status`) |
+ `direct` needs a kernel and
 device tree from [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux).
 `boot` starts from the deck's boot ROM, which is read off a unit and is not in this repository.
 [docs/interface.md](docs/interface.md) has the options.

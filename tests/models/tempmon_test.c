@@ -3,7 +3,7 @@
  * sequence of each client. docs/reference/fuses-and-power-domains.md,
  * section 4.4.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

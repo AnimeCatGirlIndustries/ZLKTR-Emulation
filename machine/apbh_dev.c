@@ -5,7 +5,7 @@
  * Every counter the engine keeps is a read-only QOM property of the device, named
  * "count-<name>" (apbh_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -27,7 +27,7 @@
  * under -no-reboot QEMU exits instead. Memory keeps its contents over that reset, which it
  * would not over a real loss of power.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -40,7 +40,7 @@
  * is the work alone (MXR_BUSY_NS, 50 us): the frame's time on the wire is the SPI
  * controller's (patches/0012).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

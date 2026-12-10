@@ -2,7 +2,7 @@
  * Host tests of the memory controller core (machine/mmdc.c): what software that
  * sets memory up waits for.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

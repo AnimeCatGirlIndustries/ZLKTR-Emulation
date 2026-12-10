@@ -1,7 +1,7 @@
 /*
  * The i.MX6's APBH bridge DMA engine: see apbh.h.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

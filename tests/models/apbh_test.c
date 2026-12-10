@@ -5,7 +5,7 @@
  *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I machine \
  *      machine/apbh.c tests/models/apbh_test.c -o apbh_test && ./apbh_test
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

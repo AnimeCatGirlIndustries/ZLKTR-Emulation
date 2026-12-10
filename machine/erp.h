@@ -61,14 +61,14 @@
  * Not modelled: the starting state's half second with the resets held and its 7 s of light
  * data ignored (the model is running muted from the reset); the fault input (low over 4 ms
  * mutes and the line comes back with the supply, over 50 ms powers down); the second key's
- * 20 ms debounce; the standby light and standby's own sub-states (among them a delayed
+ * 20 ms debounce; the standby light's blinking and standby's own sub-states (among them a delayed
  * release of about 12.7 s, armed in one of them, which matters only with the supply off). The
  * inputs other than the switch and the second key are stood by the caller (erp_set_inputs)
  * and passed to the reply as they are. The light blocks of the last accepted frame (bytes 0 to 103) are told as
  * "dark" when all zero: whether the unit's outputs also go quiet then, through a second mute
  * net, is being settled (heard quiet once, with the line high by the firmware).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

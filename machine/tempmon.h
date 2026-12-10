@@ -12,7 +12,7 @@
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 62, and the three clients, as
  * digested in docs/reference/fuses-and-power-domains.md, section 4.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

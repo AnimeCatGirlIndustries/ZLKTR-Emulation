@@ -4,7 +4,7 @@
  * (docs/reference/nand/linux-clients.md and uboot-client.md), end to
  * end from a register write to the chip's cells.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

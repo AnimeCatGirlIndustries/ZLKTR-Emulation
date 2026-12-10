@@ -1,5 +1,5 @@
 [project]
-name = "xz-emu"
+name = "zlktr-emu"
 version = "0.1.0"
 description = "The Pioneer DJ XDJ-XZ's emulated machine: QEMU with its device models, and the one launcher"
 license = "MIT"
@@ -8,7 +8,7 @@ requires-python = ">=3.13"
 dependencies = []
 
 [project.scripts]
-xz-emu = "xz_emu.cli:main"
+zlktr-emu = "zlktr_emu.cli:main"
 
 [dependency-groups]
 dev = [

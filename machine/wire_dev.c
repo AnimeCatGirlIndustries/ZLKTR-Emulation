@@ -17,7 +17,7 @@
  * (frames for the other machine with no room or no one connected), "refused" (frames from the
  * other machine that claimed a router's address, and streams given up for a bad length).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

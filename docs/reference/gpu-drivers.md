@@ -9,7 +9,7 @@ How each statement is marked:
 
 | Mark | Means |
 |---|---|
-| **run** | shown on the unit or by the emulator check |
+| **run** | shown on the unit or on the machine |
 | **read** | read in the source itself |
 | (no mark) | from a read of the sources delegated to a helper and not checked line by line: verify these first |
 | *inferred* | concluded, not stated by any source |
@@ -80,9 +80,10 @@ stand-ins answering these, the captured stock kernel passes its graphics driver'
 | Opcodes the ring uses | state load, stall, wait, link, end | the same |
 | What the stand-ins refuse of these | each core, `PIPE_SELECT` with any value but its own (1 on the 2D core, 0 on the 3D core); the 2D core, `TS_FLUSH_CACHE` | **read** in `vivante.c` |
 
-A stand-in for the 3D core must also run `DRAW_PRIMITIVES` (opcode 5, four words: header,
-type, start, count), `DRAW_INDEXED_PRIMITIVES` (6, five words padded to six) and may run
-`DRAW_INSTANCED` (12) (M `cmdstream.xml.h` 46-53, 128-160).
+A 3D core also runs `DRAW_PRIMITIVES` (opcode 5, four words: header, type, start, count),
+`DRAW_INDEXED_PRIMITIVES` (6, five words padded to six) and `DRAW_INSTANCED` (12) (M
+`cmdstream.xml.h` 46-53, 128-160). The 3D stand-in executes the first; the other two it
+steps over and counts as errors (**read** in `vivante.c`).
 
 ### What a program's stream may hold
 
@@ -120,9 +121,9 @@ The address states, by the names in R (`state.xml`, `state_3d.xml`):
 | Item | Detail | Source |
 |---|---|---|
 | One card | one DRM device for every core, with rendering and GEM; one address space and one page table for both cores under a version-1 MMU, so a buffer has the same GPU address on either pipe. Buffers of the display's card come in by PRIME. **run**: the program imports its scan-out buffers this way on the emulator | M `etnaviv_drv.c` 504-520; `etnaviv_iommu.c` 126-140 |
-| Pipe numbers | the order the cores bind, which is the order of their nodes in the device tree: 3D, then 2D, then the vector core. *Inferred*: with `gpu_3d` enabled the 2D core moves from pipe 0 to pipe 1. A core that failed to start leaves its number empty and answers `-ENXIO` | M 1841; `etnaviv_drv.c` 56-58, 631-637; `imx6qdl.dtsi` 229, 241; `imx6q.dtsi` 201 |
+| Pipe numbers | the order the cores bind, which is the order of their nodes in the device tree: 3D, then 2D, then the vector core. On the machine the 3D core is pipe 0 and the 2D core pipe 1 ([spec](../spec/README.md)). A core that failed to start leaves its number empty and answers `-ENXIO` | M 1841; `etnaviv_drv.c` 56-58, 631-637; `imx6qdl.dtsi` 229, 241; `imx6q.dtsi` 201 |
 | Parameters | `0x01` model, `0x02` revision, `0x03` features, `0x04` to `0x09` minor features 0 to 5, `0x0a` to `0x0f` minor features 6 to 11 (0 here), `0x10` to `0x1a` the limits in the order streams, register maximum, threads, vertex cache, shader cores, pixel pipes, vertex output buffer, buffer size, instruction count, constants, varyings; `0x1b` softpin start (all ones under a version-1 MMU); `0x1c` product, `0x1d` customer, `0x1e` eco. **run**: `0x01` to `0x08` and `0x10` to `0x1a` read by the probe on the emulator | M 42-176 |
-| The emulator's tree | `gpu_3d` is switched off in xz-linux's `arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz-emu.dts`; enabling it is the one change there. It needs the clocks `GPU3D_AXI`, `GPU3D_CORE`, `GPU3D_SHADER` and the PU power domain | **read** in the tree; `imx6qdl.dtsi` 229-239 |
+| The emulator's tree | xz-linux's `arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz-emu.dts` has `gpu_3d` and `gpu_2d` on, as the deck's tree, and `gpu_vg` off ([spec](../spec/README.md)). `gpu_3d` needs the clocks `GPU3D_AXI`, `GPU3D_CORE`, `GPU3D_SHADER` and the PU power domain | `imx6qdl.dtsi` 229-239 |
 
 ### States for a textured quad, and where their definitions are
 
@@ -161,4 +162,3 @@ Which of these a draw strictly needs is established by no source read here.
 | Gap | For |
 |---|---|
 | The unmarked rows above are from one delegated pass each and are not verified line by line | whoever builds on one |
-| What the kernel's `ipuv3` and `imx-ldb` drivers ask of the display blocks is not digested | `emulator.display` |

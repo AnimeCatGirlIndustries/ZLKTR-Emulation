@@ -7,7 +7,7 @@
  * while the machine runs, so a check can warm the die. Every counter the sensor keeps is a
  * read-only QOM property, "count-<name>" (tempmon_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

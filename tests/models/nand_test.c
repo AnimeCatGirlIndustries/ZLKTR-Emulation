@@ -3,7 +3,7 @@
  *   cc -std=c11 -Wall -Wextra -Werror -DXZ_HOST_TEST -I machine \
  *      machine/nand.c tests/models/nand_test.c -o nand_test && ./nand_test
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

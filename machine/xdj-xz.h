@@ -11,7 +11,7 @@
  * switch over the register. A model refuses what it does not implement and counts the
  * refusal: it never answers with made-up data.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

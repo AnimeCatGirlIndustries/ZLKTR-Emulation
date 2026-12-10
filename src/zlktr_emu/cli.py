@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: MIT
-"""xz-emu: the XDJ-XZ's emulated machine, as one command.
+"""zlktr-emu: the XDJ-XZ's emulated machine, as one command.
 
-    xz-emu build                              QEMU with the machine, into build/qemu/
-    xz-emu status                             the build, who holds the emulator's two places and who waits
-    xz-emu direct --run DIR --kernel K --dtb D [--initrd I] [--nand N] [--ssh-port P] [...]
+    zlktr-emu build                              QEMU with the machine, into build/qemu/
+    zlktr-emu status                             the build, who holds the emulator's two places and who waits
+    zlktr-emu direct --run DIR --kernel K --dtb D [--initrd I] [--nand N] [--ssh-port P] [...]
                                               a kernel, tree and root placed by QEMU
-    xz-emu boot --run DIR --rom R --nand N [...]
+    zlktr-emu boot --run DIR --rom R --nand N [...]
                                               the machine from its boot ROM, as a deck starts
-    xz-emu stop --run DIR                     the machine of a run directory
+    zlktr-emu stop --run DIR                     the machine of a run directory
 
-A start takes one of the host's two places for a machine through xzii-services' lease, or with
+A start takes one of the host's two places for a machine through ZLKTR-Services' lease, or with
 --sole both (refused with the holders' line, or waiting --wait SECONDS), and becomes QEMU with the same process id, so the machine holds
 the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
 QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
@@ -25,7 +25,7 @@ import subprocess
 import sys
 import time
 
-from xz_emu import launch, lease
+from zlktr_emu import launch, lease
 
 ROOT = launch.ROOT
 
@@ -97,7 +97,7 @@ def leased(parser):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="xz-emu", description=__doc__.split("\n")[0],
+    p = argparse.ArgumentParser(prog="zlktr-emu", description=__doc__.split("\n")[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     sub = p.add_subparsers(dest="verb", required=True)
     sub.add_parser("build", help="QEMU with the machine, into build/qemu/")
@@ -144,7 +144,7 @@ def main(argv=None):
         if launch.QEMU.exists():
             print(f"build: {launch.QEMU} {sha256(launch.QEMU)[:12]}")
         else:
-            print("build: none (xz-emu build)")
+            print("build: none (zlktr-emu build)")
         held, waiting = lease.status()
         for who in held:
             print("emulator: " + lease.describe(who))

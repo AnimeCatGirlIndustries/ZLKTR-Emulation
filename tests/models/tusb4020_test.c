@@ -3,7 +3,7 @@
  * from reset, released by the kernel driver's one write, the registers' reset values and
  * fixed bits, the SMBus reset, what is a guess.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

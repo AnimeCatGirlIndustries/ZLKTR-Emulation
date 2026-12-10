@@ -38,7 +38,7 @@
  * after a frame is the work alone (JOG_BUSY_NS, 50 us, assumed as the mixer's): the frame's
  * time on the wire is the SPI controller's (patches/0012).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

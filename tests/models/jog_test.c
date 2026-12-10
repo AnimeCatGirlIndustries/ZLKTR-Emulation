@@ -3,7 +3,7 @@
  * the check and the 2 ms, the reply's two-transfer lag and its echoes, the version's order,
  * standby and test, the inputs, the lights.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

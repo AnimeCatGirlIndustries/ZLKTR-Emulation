@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""The emulator's lease as the launcher asks for it (src/xz_emu/lease.py): where the lease's
+"""The emulator's lease as the launcher asks for it (src/zlktr_emu/lease.py): where the lease's
 command is looked for, what is put in front of a machine's command line, what a holder reads
 as, and that without the command no machine is started."""
 import json
@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from xz_emu import launch, lease
+from zlktr_emu import launch, lease
 
 
 def services(tmp_path, monkeypatch, status=None):
@@ -17,36 +17,28 @@ def services(tmp_path, monkeypatch, status=None):
     xs.parent.mkdir(parents=True)
     xs.write_text(f"#!{sys.executable}\nimport sys\nprint({json.dumps(json.dumps({'emulator': status or {'holders': [], 'waiting': []}}))})\n")
     xs.chmod(xs.stat().st_mode | stat.S_IXUSR)
-    monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path / "services"))
+    monkeypatch.setenv(lease.SERVICES_DIR_VARIABLE, str(tmp_path / "services"))
     return xs
 
 
-def test_the_command_is_looked_for_where_the_environment_says_or_beside_the_main_checkout(tmp_path, monkeypatch):
-    monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path))
-    assert lease.services() == tmp_path
-    monkeypatch.delenv(lease.SERVICES_VARIABLE)
-    monkeypatch.delenv(lease.OLD_SERVICES_VARIABLE, raising=False)
-    # beside the main checkout, whichever worktree asks: this file is three or more levels
-    # below a checkout whose main checkout's parent holds both
-    beside = lease.services()
-    assert beside.name == "xzii-services" and beside.parent in lease.ROOT.parents
+def test_the_command_is_the_named_checkouts_xs(tmp_path, monkeypatch):
+    xs = services(tmp_path, monkeypatch)
+    assert lease.xs() == xs
 
 
-def test_the_old_name_is_read_while_the_new_is_not_set(tmp_path, monkeypatch):
-    # goes with lease.OLD_SERVICES_VARIABLE
-    monkeypatch.delenv(lease.SERVICES_VARIABLE, raising=False)
-    monkeypatch.setenv(lease.OLD_SERVICES_VARIABLE, str(tmp_path / "old"))
-    assert lease.services() == tmp_path / "old"
-    monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path / "new"))
-    assert lease.services() == tmp_path / "new"
+def test_without_the_variable_no_machine_is_started_and_the_line_says_what_to_set(monkeypatch):
+    monkeypatch.delenv(lease.SERVICES_DIR_VARIABLE, raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        launch.Launch().argv()
+    assert lease.SERVICES_DIR_VARIABLE in str(stopped.value) and "ZLKTR-Services" in str(stopped.value)
 
 
 def test_without_the_command_no_machine_is_started_and_the_line_says_where_it_looked(tmp_path, monkeypatch):
-    monkeypatch.setenv(lease.SERVICES_VARIABLE, str(tmp_path / "nothing-here"))
+    monkeypatch.setenv(lease.SERVICES_DIR_VARIABLE, str(tmp_path / "nothing-here"))
     with pytest.raises(SystemExit) as stopped:
         launch.Launch().argv()
     assert str(tmp_path / "nothing-here" / ".venv" / "bin" / "xs") in str(stopped.value)
-    assert lease.SERVICES_VARIABLE in str(stopped.value)
+    assert lease.SERVICES_DIR_VARIABLE in str(stopped.value)
 
 
 def test_a_machines_command_line_begins_with_the_lease_and_its_run_directory(tmp_path, monkeypatch):
@@ -68,8 +60,8 @@ def test_no_holders_when_the_emulator_is_free(tmp_path, monkeypatch):
 
 
 def test_the_holders_are_what_the_command_reports_and_each_reads_as_one_line(tmp_path, monkeypatch):
-    who = {"resource": "emulator", "holder": "xzii - Example", "purpose": "check.py --only wire", "pid": 4242,
-           "checkout": "/somewhere", "started": 1.0, "starter": "python check.py", "notes": {"run": "/tmp/xz.abcd"},
+    who = {"resource": "emulator", "holder": "zlktr-xz", "purpose": "emu_test --area boot", "pid": 4242,
+           "checkout": "/somewhere", "started": 1.0, "starter": "emu_test", "notes": {"run": "/tmp/xz.abcd"},
            "slot": 2}
     other = {"resource": "emulator", "pid": 4243, "slot": 1}
     waiter = {"resource": "emulator", "pid": 4244, "ticket": 7, "sole": True, "purpose": "timing"}
@@ -78,7 +70,7 @@ def test_the_holders_are_what_the_command_reports_and_each_reads_as_one_line(tmp
     assert lease.describe(waiter).startswith("the host to itself, pid 4244, for timing")
     line = lease.describe(who)
     assert line.startswith("slot 2: ") and lease.describe(other).startswith("slot 1: pid 4243")
-    assert "xzii - Example" in line and "pid 4242" in line and "check.py --only wire" in line and "/somewhere" in line
+    assert "zlktr-xz" in line and "pid 4242" in line and "emu_test --area boot" in line and "/somewhere" in line
 
 
 def test_a_wait_is_passed_to_the_lease_so_a_machine_queues_for_its_turn(tmp_path, monkeypatch):

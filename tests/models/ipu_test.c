@@ -3,7 +3,7 @@
  * is what a kernel reads; the two resets the kernel polls; the interrupt status and the two
  * lines; the frame's end on the display's channel; what is no register.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

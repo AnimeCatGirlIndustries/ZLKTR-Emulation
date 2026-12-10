@@ -36,7 +36,7 @@
  * the interval by the key grid, the encoder and the XPAD, which stock's trace shows (the
  * re-arm's edge 0.1 to 0.2 ms later there than in the harness).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

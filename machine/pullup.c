@@ -3,7 +3,7 @@
  * device's output lines is high from the end of every reset, after the SoC's GPIO reset
  * has cleared its inputs. A line a model drives has no place here.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

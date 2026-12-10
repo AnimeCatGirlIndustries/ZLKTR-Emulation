@@ -11,7 +11,7 @@
  * Sources: i.MX 6Dual/6Quad Reference Manual rev. 2, chapter 44, and what the unit's boot
  * loader writes and waits for (docs/reference/boot-rom.md).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

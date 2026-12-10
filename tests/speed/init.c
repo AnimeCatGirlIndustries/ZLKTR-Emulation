@@ -5,7 +5,7 @@
  * says each on the console, then waits. Built static for the deck's processor
  * (tests/speed/run.sh) and booted as the only program of an initramfs.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

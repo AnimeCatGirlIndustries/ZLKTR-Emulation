@@ -3,7 +3,7 @@
  * four readings of a touch and what it makes of them, the pen line around them, a release,
  * the chip's two resolutions, what has no model.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

@@ -6,7 +6,7 @@
  * three lower-case hex digits: "reg-04c"); "dump", every register on a line of its own,
  * "OOO VVVVVVVV WRITES NAME"; and "count-<name>" for each count (iomuxc_count_name).
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

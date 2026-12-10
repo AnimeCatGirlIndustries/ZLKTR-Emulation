@@ -3,7 +3,7 @@
  * loader leaves it and the kernel reads it back, the kernel's own setting, the software
  * reset it polls, the sample FIFO it looks at, what is no register.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

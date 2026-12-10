@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""xz-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
+"""zlktr-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
 import json
 import os
 import shutil
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from xz_emu import cli, launch
+from zlktr_emu import cli, launch
 
 
 def test_a_start_records_the_machine_before_it_runs(tmp_path, monkeypatch):
@@ -200,9 +200,9 @@ def test_direct_without_a_nand_image_has_a_blank_chip_in_memory(tmp_path, monkey
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"], "nand": None}, 2222)
     assert "nand" not in json.loads((tmp_path / "run" / "machine.json").read_text())["inputs"]
     # the command takes it: --nand is optional on direct, and still required on boot
-    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "direct", "--help"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", "direct", "--help"], capture_output=True, text=True)
     assert "[--nand NAND]" in " ".join(p.stdout.split())
-    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "boot", "--run", str(tmp_path), "--rom", str(qemu)],
+    p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", "boot", "--run", str(tmp_path), "--rom", str(qemu)],
                        capture_output=True, text=True)
     assert p.returncode == 2 and "--nand" in p.stderr
 
@@ -235,7 +235,7 @@ def test_direct_without_an_initrd_places_no_ram_root(tmp_path, monkeypatch):
     assert "-initrd" not in machine.argv()
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"], "initrd": None, "nand": files["nand.img"]}, 2222)
     assert "initrd" not in json.loads((tmp_path / "run" / "machine.json").read_text())["inputs"]
-    p = subprocess.run([sys.executable, "-m", "xz_emu.cli", "direct", "--help"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", "direct", "--help"], capture_output=True, text=True)
     assert "[--initrd INITRD]" in " ".join(p.stdout.split())
 
 

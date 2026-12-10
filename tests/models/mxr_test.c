@@ -4,7 +4,7 @@
  * request's "prepared" at 11 ms and "done" 71 ms later, the request taken away, test mode,
  * the inputs and the reply.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

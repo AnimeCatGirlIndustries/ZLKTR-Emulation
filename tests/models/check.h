@@ -2,7 +2,7 @@
  * The smallest test harness the machine's host tests need: a check that reports where it
  * failed and keeps going, and a count at the end.
  *
- * Copyright (c) the xzii authors
+ * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT
  */
 

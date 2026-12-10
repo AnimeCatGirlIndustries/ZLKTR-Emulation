@@ -2,7 +2,7 @@
 """The emulator's lease: two emulated machines at a time on this host.
 docs/interface.md, "Two machines at a time".
 
-The lease is xzii-services' (`xs lease`): a lock in its store, taken by a command that notes
+The lease is ZLKTR-Services' (`xs lease`): a lock in its store, taken by a command that notes
 who it is and then becomes the command it was given, so the holder is the machine itself for
 exactly as long as it lives. The emulator's has two slots: two machines at a time on this
 host, or one that asked for the host to itself. This file only finds `xs` and words the
@@ -14,35 +14,25 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 RESOURCE = "emulator"
-# Where the services checkout is, when it is not the directory beside the main checkout.
-SERVICES_VARIABLE = "ZLKTR_SERVICES"
-# Its old name, still read when the new one is not set, while linux's harness and xz-uboot's
-# xzboot move to the new (zlktr-xz moves with the lock to the first tag that has it). Removed
-# by emu, with this fallback and its test, once both say they have.
-OLD_SERVICES_VARIABLE = "XZII_SERVICES"
+# The directory of a ZLKTR-Services checkout with its environment made (`uv sync` there): the
+# lease's command is its `.venv/bin/xs`. Every start needs it; nothing is guessed.
+SERVICES_DIR_VARIABLE = "ZLKTR_SERVICES_DIR"
 # `xs lease run` exits with this when another holds the resource (sysexits' EX_TEMPFAIL).
 REFUSED = 75
 
 
-def services():
-    """The xzii-services checkout: named by the environment, else `xzii-services` beside the
-    main checkout (the parent of git's common directory, so every worktree finds the same)."""
-    named = os.environ.get(SERVICES_VARIABLE) or os.environ.get(OLD_SERVICES_VARIABLE)
-    if named:
-        return Path(named)
-    common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True, check=True).stdout.strip()
-    return Path(common).parent.parent / "xzii-services"
-
-
 def xs():
-    """The lease's command. A machine is never started without it."""
-    path = services() / ".venv" / "bin" / "xs"
+    """The lease's command, from the checkout ZLKTR_SERVICES_DIR names. A machine is never
+    started without it."""
+    named = os.environ.get(SERVICES_DIR_VARIABLE)
+    if not named:
+        sys.exit(f"{SERVICES_DIR_VARIABLE} is not set: it names the ZLKTR-Services checkout whose "
+                 f".venv/bin/xs takes the emulator's lease, and no machine starts without it")
+    path = Path(named) / ".venv" / "bin" / "xs"
     if not path.exists():
-        sys.exit(f"no lease command at {path}: an emulated machine is started only under xzii-services' lease "
-                 f"(set {SERVICES_VARIABLE} to its checkout, or see its README to install it)")
+        sys.exit(f"no lease command at {path}: {SERVICES_DIR_VARIABLE} names {named}, which has no "
+                 f".venv/bin/xs (uv sync there, or see ZLKTR-Services' README)")
     return path
 
 
