@@ -7,8 +7,16 @@ set -eu
 VERSION=10.2.1
 HERE=$(cd "$(dirname "$0")" && pwd)
 # the trees live in the project, under the main checkout's .cache/qemu/, which its worktrees
-# share. QEMU's configure refuses a path with a space or a colon in it
-MAIN=$(dirname "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)")
+# share. The main checkout is the working tree of git's common directory: its parent, or, for a
+# submodule (whose common directory is in the superproject's .git/modules/), the tree its
+# core.worktree names. QEMU's configure refuses a path with a space or a colon in it
+COMMON=$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)
+TREE=$(git --git-dir="$COMMON" config core.worktree || true)
+if [ -n "$TREE" ]; then
+  MAIN=$(cd "$COMMON" && cd "$TREE" && pwd)
+else
+  MAIN=$(dirname "$COMMON")
+fi
 ROOT="$MAIN/.cache/qemu"
 case "$ROOT" in *" "*|*:*) echo "the checkout's path ($MAIN) must not contain spaces or colons: QEMU's configure refuses them"; exit 2 ;; esac
 # one tree per checkout, named by the checkout's path, so checkouts never share one
