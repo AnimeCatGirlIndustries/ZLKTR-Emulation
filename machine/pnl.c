@@ -49,8 +49,7 @@ void pnl_frame(Pnl *p, const uint8_t *frame, size_t n)
 /*
  * The interval between two reads of the select, measured by executing the firmware with its
  * mixer link carrying random lights every 4 ms, 250 ns an instruction in its handlers
- * (the mculink errors remediation session, 2026-12-06, vault runs/xz-linux/
- * 20261206-panel-cs-sampling, poll_mix.isr250.h25.b1.log: 154,329 intervals in 1 us
+ * (run 2026-12-06 by the mculink errors remediation session: 154,329 intervals in 1 us
  * buckets, min 125.5, mean 129.6, max 144.0 us). Drawn by weight, uniform within a bucket, from a fixed seed so runs repeat.
  */
 static const struct {

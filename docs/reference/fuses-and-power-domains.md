@@ -12,7 +12,7 @@ How each statement is marked:
 |---|---|
 | `RM s.s p. n` | the reference manual, section and printed page |
 | `X-file:line` | a source file, keyed in section 1 |
-| `unit: file` | read on the unit in hand, firmware 1.25, 2026-11-13; the file is in `../xz-vault/sittings/2026-11-xzii-bench/` |
+| `unit: file` | read on the unit in hand, firmware 1.25, 2026-11-13, at xzii's bench; the files stay outside every repository |
 | (inferred) | derived here from the sources named beside it; not stated by any of them |
 | (sic) | reproduced as the source has it where it looks wrong |
 
@@ -27,16 +27,16 @@ kind, a made-up one of the same format is given and said to be made up.
 | Key | Source | Settled |
 |---|---|---|
 | RM | i.MX 6Dual/6Quad Applications Processor Reference Manual, Rev. 2, 06/2014. Part 1: PDF page = printed page. Part 2: printed page = PDF page + 3828. Chapters 5 (Fusemap, pp. 335-350), 10.4.1.4.3 (pp. 530-531), 27 (GPC, pp. 1359-1410), 46 (OCOTP_CTRL, pp. 4021-4058), 50 (PMU, pp. 4431-4458), 60.7 (SRC_SCR, pp. 5069-5074), 62 (TEMPMON, pp. 5159-5164), 66.4.11 (DIGPROG, p. 5560) | every register map and reset value below; the read, write and reload procedures; the fuse fields; where the manual contradicts itself or the code |
-| U- | stock U-Boot 2009.08, `pioneerdj_xdj_xz/BUILD/u-boot-2009.08` in the XDJ-XZ GPL release (`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/pioneerdj_xdj_xz.tar.bz2`), configuration `mx6q_sabresd` with `CONFIG_PDJ=3` | what the boot loader reads and writes, and which fuse code the configuration compiles out |
+| U- | stock U-Boot 2009.08, `pioneerdj_xdj_xz/BUILD/u-boot-2009.08` in the XDJ-XZ GPL release, `pioneerdj_xdj_xz.tar.bz2`, configuration `mx6q_sabresd` with `CONFIG_PDJ=3` | what the boot loader reads and writes, and which fuse code the configuration compiles out |
 | S-, G- | stock Linux 3.0.101, `.../BUILD/linux-3.0.101` (G- is the Vivante driver in `drivers/mxc/gpu-viv`) | the PU power sequence with its two unbounded polls, the fuse readers, the thermal driver, the Galcore start path |
 | M- | mainline Linux 7.3.4, the kernel project, `xz-linux` | the same for the release kernel; which drivers fail without fuses |
 | Q- | QEMU 10.2.1, `.cache/qemu/pristine/qemu-10.2.1` | what QEMU's SoC model answers at each address the machine does not take over |
 | X- | this repository: `machine/board.c`, `machine/ocotp.c` and `ocotp_dev.c`, `machine/tempmon.c` and `tempmon_dev.c`, `machine/gpc.c` and `gpc_dev.c`, `machine/vivante.c` and `gc3d.c`, `machine/void.c`; xz-linux's `arch/arm/boot/dts/nxp/imx/` | what the machine answers at each address (section 7) |
-| unit | `../xz-vault/sittings/2026-11-xzii-bench/`: `stock-regs.txt`, `stock-survey-1.txt`, `stock-survey-2.txt`, `stock-dmesg.txt`, `boot-rehearsal/stock/` (`cpuinfo.txt`, `kallsyms.txt`) | eleven fuse words, the silicon revision, the stock kernel's messages on a real deck |
+| unit | read on the unit under the stock software at xzii's bench, November 2026: `stock-regs.txt`, `stock-survey-1.txt`, `stock-survey-2.txt`, `stock-dmesg.txt`, `boot-rehearsal/stock/` (`cpuinfo.txt`, `kallsyms.txt`) | eleven fuse words, the silicon revision, the stock kernel's messages on a real deck |
 | BV | xz-linux's `xz/docs/kernel/notes/board-values.md` (SoC, clocks, reset; Fuses) | the unit's later readings: `DIGPROG`, `GPC_CNTR` at rest, the bus error on a user-mode read of the PGC, the clock rates, and the fuse words section 3 lists as read there |
 
-The earlier write-up of the unit's readings is the retired project's
-`../xzii/docs/boards/xdj-xz/stock-software.md` (Secure boot: open; Compute, memory, thermal;
+The earlier write-up of the unit's readings is the retired xzii project's
+stock-software notes (Secure boot: open; Compute, memory, thermal;
 GPIO, fuses, Ethernet). It is extended here, not repeated.
 
 ### 1.2 File keys

@@ -4,13 +4,12 @@
  * it builds, its timers, the audio outputs' mute line and the SoC's supply.
  *
  * Confirmed by running the firmware image in an instruction-level harness (nineteen
- * scenarios, its timings from there; logs beside the read in the vault).
+ * scenarios, run by xz-linux on 2026-12-05; its timings are from there).
  *
  * Source: the controller's protocol, xz-linux's xz/docs/mculink/spec/power-controller.md
  * (branch xdj-xz/7.3, f3e330008337), written from two readings of its firmware, the service
- * manual's start chart and schematics and traces, each row with its evidence (the firmware's
- * addresses: ../xz-vault/runs/xz-linux/20261205-erp-firmware-read/). Its states: standby (the
- * supply off), starting, running muted, release pending, running released, ending:
+ * manual's start chart and schematics and traces, each row with its evidence. Its states:
+ * standby (the supply off), starting, running muted, release pending, running released, ending:
  *   - a transfer is framed by the chip select: 116 bytes in, a reply of 36 out, built
  *     before the frame's check is looked at;
  *   - a frame is accepted only if a CRC-16/X-25 over bytes 0 to 111 equals bytes 112 and

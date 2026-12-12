@@ -4,10 +4,9 @@ Four digests, one per source, each with section, page or file-and-line reference
 it. They are extracts, not specs: each was written by one reader in one pass and
 spot-checked on the points [needs.md](needs.md) lists, which also says what each client
 needs of the models. Check a line against its source before building on it. The sources
-themselves are not in the repository: the reference manual is under
-`../xz-vault/references/nxp-imx6/`, the chip's datasheet under `../xz-vault/datasheets/`,
-and the vendor's U-Boot and Linux trees in the XDJ-XZ GPL release under
-`../xz-vault/vendor/pioneer-dj/xdj-xz/gpl-sources/`. What the unit's own chip holds is in
+themselves stay outside every repository: the *i.MX 6Dual/6Quad Applications Processor
+Reference Manual*, Rev. 2, the chip's datasheet (Macronix MX30LF2G18AC, P/N PM2129 rev 1.4),
+and the vendor's U-Boot and Linux trees in the XDJ-XZ GPL release, `pioneerdj_xdj_xz.tar.bz2`. What the unit's own chip holds is in
 [unit.md](unit.md).
 
 | File | From | Holds |

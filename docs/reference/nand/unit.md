@@ -2,14 +2,14 @@
 
 What the deck's chip holds and how its stock software uses it, from reads of the unit and
 runs of its stock U-Boot on the machine's NAND models. The dumps themselves are a deck's
-contents and stay outside the repository, in `../xz-vault/unit/xz-1/flash/`. The models these
+contents and stay outside every repository. The models these
 facts were checked against are in the [emulator spec](../../spec/README.md); what the
 sources say of the controller is in [this directory's README](README.md).
 
 ## What the boot partition holds
 
 A read of `mtd0` (3 MiB, through the stock kernel's ECC;
-`../xz-vault/unit/xz-1/flash/stock-boot-kernel-env-capture/mtd0.bin`) holds the structures the boot ROM
+read on the unit at xzii's bench, November 2026) holds the structures the boot ROM
 reads, and they state the layout the unit uses:
 
 | Where | What |
@@ -34,10 +34,9 @@ flash-based bad-block table (`Bbt0`/`1tbB` patterns).
 Read off the unit with its own `nanddump` 1.5.0, error correction off, the out-of-band
 bytes included, each region read twice with the same hash: `boot` (3 MiB), `bb1` (1 MiB),
 `env` (1 MiB), the first 7 MiB of `kernel_a`, and `settings` (10 MiB). The unit was
-running; nothing was written to its NAND. The dumps are in
-`../xz-vault/unit/xz-1/flash/20261114-nand-raw-01/` (`mtd0.raw` to `mtd3.raw`,
-`mtd6-whole.raw`); the captures through the stock driver they are compared with are in
-`stock-boot-kernel-env-capture/` beside it.
+running; nothing was written to its NAND. The dumps (`mtd0.raw` to `mtd3.raw`,
+`mtd6-whole.raw`) were taken 2026-11-14 at xzii's bench; the captures through the stock
+driver they are compared with were read there too, November 2026.
 
 | Question | Answer from the unit's pages |
 |---|---|
@@ -70,7 +69,7 @@ here with nothing mounting it.
 ## The stock U-Boot's environment and kernel reads on the models
 
 The captured stock U-Boot, unmodified, on an image built from the capture's environment
-and kernel bank A (the retired project's `../xzii/images/nand/nandpack.py`: the capture's
+and kernel bank A (the retired xzii project's NAND packer: the capture's
 error-corrected data, laid out and encoded by the model), and again on the unit's own raw
 pages: the same sixteen outcomes on both. The rehearsal that ran them was the retired
 project's and is gone; the outcomes stand as recorded.

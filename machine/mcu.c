@@ -73,8 +73,8 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
  * its select goes high, later while its DMA handler is still running; a transfer begun before
  * that is not taken and is answered with zeros. The firmware harness measured 0.37 to 0.85 ms;
  * stock's cold-start trace has zero replies for 99.5 % of polls begun under 0.4 ms after the
- * last ended, 76 % at 0.4 to 0.5, 21 % at 0.5 to 0.6, tailing off by 0.9 (xz-linux, vault
- * runs/xz-linux/20261205-erp-zero-replies). The model takes the unit's median, 0.5 ms, for
+ * last ended, 76 % at 0.4 to 0.5, 21 % at 0.5 to 0.6, tailing off by 0.9 (both read by
+ * xz-linux, 2026-12-05). The model takes the unit's median, 0.5 ms, for
  * every period. The power controller's only: the panel arms its port from its scan's samples (pnl.h).
  */
 #define XZ_MCU_REARM_NS 500000

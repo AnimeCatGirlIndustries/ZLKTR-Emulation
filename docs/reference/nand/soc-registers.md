@@ -1,7 +1,7 @@
 # i.MX6 Dual/Quad: APBH-Bridge-DMA, BCH, GPMI register and behaviour reference
 
 Source: *i.MX 6Dual/6Quad Applications Processor Reference Manual*, Rev. 2, 06/2014, part 1
-(`../xz-vault/references/nxp-imx6/imx6dq-reference-manual-r2-part1.pdf`; the line numbers below are of a text extraction of it, `p1.txt`, not kept). PDF page index equals the printed page number.
+(the line numbers below are of a text extraction of it, `p1.txt`, not kept). PDF page index equals the printed page number.
 
 | Block | Chapter | PDF pages | p1.txt lines | Base (ch. 2 memory map) | GIC IRQ (Table 3-1, p. 221) |
 |---|---|---|---|---|---|

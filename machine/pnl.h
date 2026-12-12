@@ -16,9 +16,8 @@
  *   - no control reaches the SoC through this link; nothing times out.
  * Its state is reset only by the main supply going and coming, not by the SoC's reset.
  *
- * Its port (PnlPort), from the firmware's listing (vault runs/xz-linux/
- * 20261205-panel-firmware-read/listing.txt, read by the mculink errors remediation session,
- * 2026-12-06): the select, CS1, is read only in the third phase of its scan tick, a timer
+ * Its port (PnlPort), from the firmware's listing (read by the mculink errors remediation
+ * session, 2026-12-06): the select, CS1, is read only in the third phase of its scan tick, a timer
  * interrupt of three phases of 10, 100 and 10 us (counts 30, 300 and 30 at 3 MHz), each
  * loaded at its handler's entry, so the samples are 120 us apart plus the handlers' latency:
  * 125.5 to 144 us, drawn from the interval measured by executing the firmware (pnl.c). A sample that reads the select

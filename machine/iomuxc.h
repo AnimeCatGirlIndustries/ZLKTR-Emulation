@@ -11,7 +11,7 @@
  * I2C lines are pullup.c's).
  *
  * Source: i.MX 6Dual/6Quad Applications Processor Reference Manual, rev. 2, chapter 36,
- * table "IOMUXC memory map" (the vault's references/nxp-imx6/): each register's offset,
+ * table "IOMUXC memory map": each register's offset,
  * name and reset value. 565 of the 590 reset values agree with the register's own bit
  * diagram in 36.4; the other 25 diagrams (the GPRs with named fields) were not read by
  * machine. The 197 mux and 197 pad offsets of the pads Linux names are where its

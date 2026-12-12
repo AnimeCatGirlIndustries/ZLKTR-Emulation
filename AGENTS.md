@@ -66,10 +66,13 @@ values. Those stay outside this tree; `/build` and `/.cache` are ignored.
 Test vectors are made here, not captured.
 
 What is worth keeping for development but not for a repository (logs, captures, blobs,
-manuals, vendor firmware and sources, the unit's flash backups) goes in `../xz-vault`, laid
-out and indexed by its own `README.md`. A document here points to a file there by path and
-says what it shows, never quoting an identity value; the finding is written here, its
-evidence kept there.
+manuals, vendor firmware and sources, the unit's flash backups) is kept outside every
+repository, and nothing here names where or points to it by path. A document states what a
+reading showed, its date and who took it, never quoting an identity value; the finding is
+written here.
+
+No test depends on kept evidence, on data captured from a unit, on an absolute path or on
+the directory it is run from: what it needs is made by the test or lives in this tree.
 
 Nothing is hidden from Colin: keeping a value out of a commit never means keeping it from him.
 
