@@ -27,6 +27,7 @@ starts on its tree's.
 |---|---|---|
 | `ZLKTR_SERVICES_DIR` | the directory of a ZLKTR-Services checkout whose environment is made (`uv sync` there) | the lease: its `.venv/bin/xs` runs every start. Unset, or without `.venv/bin/xs`, a start stops with a line saying so; `build`, `stop` and the tests need it not |
 | `ZLKTR_HOLDER` | a short name for who starts the machine (`emu`, `linux`, ...) | read by `xs`, not by the launcher: the holder's name in the lease's status |
+| `ZLKTR_BUILD_DIR` | the shared build store's directory, the same for every ZLKTR component | not read by the launcher: the store of tagged builds below is its `emulator/` |
 
 The names by tag, for a caller pinned to an older one: up to v20261205-18 the command is
 `xz-emu` and the services checkout is `XZII_SERVICES`; v20261207-1 is `xz-emu` with
@@ -216,11 +217,11 @@ machine from it needs the lease as any start does: ZLKTR-Services checked out an
 
 ## The store of tagged builds
 
-Every tag's build is kept on this machine in `/Volumes/PMD/build/emulator/TAG/`, the
+Every tag's build is kept on this machine in `$ZLKTR_BUILD_DIR/emulator/TAG/`, the
 checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
 `build/qemu/build.json`, `src/`, `pyproject.toml`, `uv.lock`, `.venv/`, and `manifest.json`
 (`tag`, `commit`, `qemu_sha256`). A caller that pins a tag starts that entry's own command,
-`/Volumes/PMD/build/emulator/TAG/.venv/bin/zlktr-emu` (for an older tag, the names above),
+`$ZLKTR_BUILD_DIR/emulator/TAG/.venv/bin/zlktr-emu` (for an older tag, the names above),
 with `ZLKTR_SERVICES_DIR` set, and is then independent of what the main checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
 its release asset's SHA-256 and its build.json's `commit`, which a caller pins. The main
 checkout's build is the work in hand.

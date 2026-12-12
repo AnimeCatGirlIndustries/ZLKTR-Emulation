@@ -20,7 +20,7 @@ Other projects never import this code. They run `zlktr-emu`, read the files it w
 to the machine through QEMU's monitor and a few sockets: zlktr-xz's test-deck runner, xz-linux's
 emulator cases (`xzk`) and ZLKTR-Services' `tests/emulator/kexec_run.py` start machines with
 `direct`, xz-uboot's `xzboot` with `boot`. Each pins a tag: its build kept in
-`/Volumes/PMD/build/emulator/TAG/` and released as `zlktr-emu-<tag>-linux-arm64.tar.gz`
+`$ZLKTR_BUILD_DIR/emulator/TAG/` and released as `zlktr-emu-<tag>-linux-arm64.tar.gz`
 ([the interface](interface.md#the-store-of-tagged-builds)).
 
 ## The machine
@@ -236,7 +236,7 @@ Callers are given builds as tags (`v<date>-<n>`). A pushed tag makes CI
 (`.github/workflows/ci.yml`) build on Linux arm64 and publish
 `zlktr-emu-<tag>-linux-arm64.tar.gz` as the tag's release
 ([the interface](interface.md#the-release-asset)); on this computer each tag's build is kept,
-never changed, in `/Volumes/PMD/build/emulator/TAG/`, with its own command, which a pinned
+never changed, in `$ZLKTR_BUILD_DIR/emulator/TAG/`, with its own command, which a pinned
 caller starts ([the store](interface.md#the-store-of-tagged-builds)). The main checkout's build
 is the work in hand.
 

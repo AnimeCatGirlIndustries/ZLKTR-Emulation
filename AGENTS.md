@@ -23,7 +23,7 @@ needs one asks `emu`.
 | C compiler for the model tests | `zig cc` (`~/.local/bin/zig`), or `$CC` | `tests/models/run.sh` |
 | Tests | `uv run pytest -q` (the command and the lease) and `sh tests/models/run.sh` (the device models, on the host) | run them |
 | The lease's command | `xs`, the `.venv/bin/xs` of the ZLKTR-Services checkout that `ZLKTR_SERVICES_DIR` names (here `/Volumes/PMD/Projects/xzii-services`) | `src/zlktr_emu/lease.py` |
-| Tagged builds | `/Volumes/PMD/build/emulator/TAG/`, one immutable entry a tag, each with its own `.venv/bin/zlktr-emu`; callers start the entry their lock names | docs/interface.md, "The store of tagged builds" |
+| Tagged builds | `$ZLKTR_BUILD_DIR/emulator/TAG/` (`ZLKTR_BUILD_DIR`, the shared build store, is set in the login environment), one immutable entry a tag, each with its own `.venv/bin/zlktr-emu`; callers start the entry their lock names | docs/interface.md, "The store of tagged builds" |
 
 ## Two machines at a time
 
