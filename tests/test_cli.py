@@ -3,9 +3,11 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -27,13 +29,31 @@ def test_a_start_records_the_machine_before_it_runs(tmp_path, monkeypatch):
     assert "sha256" not in note["inputs"]["nand"]  # the machine writes the chip's cells
 
 
-def test_stop_ends_the_machine_its_run_directory_names(tmp_path):
-    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    run = tmp_path / "run"
-    run.mkdir()
-    (run / "machine.json").write_text(json.dumps({"pid": sleeper.pid}))
-    assert cli.main(["stop", "--run", str(run)]) == 0
-    assert sleeper.wait(5) is not None
+def test_stop_ends_the_machine_its_run_directory_names(tmp_path, capsys):
+    # The launcher normally reaps the machine while a separate command stops it.
+    # Leaving our child as a zombie makes kill(pid, 0) succeed until the kill deadline.
+    with ThreadPoolExecutor(max_workers=1) as parent:
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            (tmp_path / "machine.json").write_text(json.dumps({"pid": sleeper.pid}))
+            status = parent.submit(sleeper.wait)
+            assert cli.main(["stop", "--run", str(tmp_path)]) == 0
+            assert status.result(timeout=5) == -signal.SIGTERM
+            assert "stopped (pid" in capsys.readouterr().out
+        finally:
+            if sleeper.poll() is None:
+                sleeper.kill()
+
+
+def test_stop_escalates_when_the_machine_does_not_exit(tmp_path, monkeypatch):
+    pid = 12345
+    (tmp_path / "machine.json").write_text(json.dumps({"pid": pid}))
+    signals, waits = [], []
+    monkeypatch.setattr(cli.os, "kill", lambda target, sig: signals.append((target, sig)))
+    monkeypatch.setattr(cli.time, "sleep", waits.append)
+    assert cli.main(["stop", "--run", str(tmp_path)]) == 0
+    assert signals == [(pid, signal.SIGTERM)] + [(pid, 0)] * 50 + [(pid, signal.SIGKILL)]
+    assert waits == [0.2] * 50
 
 
 def test_stop_without_a_machine_says_so(tmp_path):
