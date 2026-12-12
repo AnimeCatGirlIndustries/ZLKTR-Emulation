@@ -67,9 +67,9 @@ Test vectors are made here, not captured.
 
 What is worth keeping for development but not for a repository (logs, captures, blobs,
 manuals, vendor firmware and sources, the unit's flash backups) is kept outside every
-repository, and nothing here names where or points to it by path. A document states what a
-reading showed, its date and who took it, never quoting an identity value; the finding is
-written here.
+repository, and nothing here names where or points to it by path. A document states a
+reading outright: its numbers and results, the builds it was taken on, its date and who took
+it, never an identity value; the finding and its evidence are written here.
 
 No test depends on kept evidence, on data captured from a unit, on an absolute path or on
 the directory it is run from: what it needs is made by the test or lives in this tree.
@@ -87,7 +87,8 @@ Nothing is hidden from Colin: keeping a value out of a commit never means keepin
   has a host test in `tests/models/`.
 - A correction to an upstream QEMU device is a patch in `patches/`, applied by the build. The
   QEMU tree under `.cache/` is never edited by hand.
-- One current way to do each thing. Docs state how the machine works now; history is git's.
+- One current way to do each thing. Docs state how the machine works now; the story of how it
+  got there is git's, but a measurement is a reading and is kept with its numbers.
 - Names say what a thing is: the project's name (ZLKTR) on what is ours, and an environment
   variable names what its value is (`..._DIR` for a directory) and is read in one place.
 - Nothing is written into another project's checkout from here. What it must change is asked
