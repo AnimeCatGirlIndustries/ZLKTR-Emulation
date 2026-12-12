@@ -39,7 +39,12 @@ A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has
 the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
 first served, and a start that does not wait is refused while another is waiting. With `--sole` a start takes
 both places or none: for a machine whose timing is what is tested, since two machines share
-the host's processors. The start becomes QEMU with the same process id, so the machine holds
+the host's processors. Two, not three: measured by emu on 2026-11-23 (build e412e597c3ca, xz-linux
+a24a39f1), three machines on this host, 60 s of guest time a phase, machines A and B: with C
+paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
+running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
+reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8,484, load to 51; with C
+paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. The start becomes QEMU with the same process id, so the machine holds
 its place exactly as long as it lives, and a lease is never left behind by a machine that
 died. Two machines share nothing: each caller brings its own run directory and its own NAND
 image.

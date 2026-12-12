@@ -85,7 +85,12 @@ With a chardev called `gpu2d` or `gpu3d` a core also writes one line per operati
 colour`, `blit x0 y0 x1 y1 from sx sy copy|blend`, `draw3d type start count N fragments`,
 `resolve`, `event n`, `error <what>`. Each core's front end runs on a thread of its own, without QEMU's big lock; one that
 waits looks at its `WAIT` again every millisecond of host time, because the driver adds work
-by rewriting that command in memory.
+by rewriting that command in memory. Measured by zlktr-xz's deck-thread session on build
+40ae87d0172e, the deck program for 20 s at two periods of 128 frames: underruns per deck with
+its draw thread 7/5, 2/2 and 3/3, and without it 3/1, 0/0 and 0/0, at host load 4 to 7, where
+before (the cores under the big lock) they were 132/30, 331/179 and 406/224, and 28/28 and
+35/19, at load 7 to 14; the longest turn 3.8 to 10.6 ms against up to 114 ms. The host was
+quieter for the second runs, so part of the fall may be the host's.
 
 A kernel runs on the emulator variant of the deck's tree, xz-linux's
 `arch/arm/boot/dts/nxp/imx/imx6q-xdj-xz-emu.dts`: the deck's tree with three blocks turned off
@@ -200,9 +205,9 @@ checkout's is made again.
 | `0001-imx-fec-separate-mac-and-timer-interrupts` | the FEC raises MAC events on its MAC interrupt and timestamp events on its timer interrupt, each on its own line, not MAC events on both; timestamp and PPS timing are not qualified |
 | `0002-imx2-wdt-preserve-wcr-locks` | the watchdog's `WCR` locks, backported from the reviewed upstream corrections its header links: locked fields keep `WCR`'s own bits, the sticky `WDE` and `WDT` keep only their own, and reset releases `WDT`'s lock, so Linux's watchdog start followed by `RESTART2` resets the machine; xz-uboot's secondary-loader installation test exercises it through the real driver, ROM and NAND |
 | `0003-imx-fec-board-mdio-peer` | the FEC's management port takes a board's peer in place of its built-in PHY: the machine's is the Ethernet switch's registers (`machine/rtl8309.c`), at MDIO addresses 0 to 8; no frames pass through the switch |
-| `0004-arm-mptimer-periphclk-from-the-board` | the Cortex-A9's private timers count at PERIPHCLK from the board, taken afresh at each write that starts or changes a count; the board reads it from the clock controller's registers as the kernel's clock driver does, half the ARM clock (498 MHz at 996 MHz), not a fixed 100 MHz |
+| `0004-arm-mptimer-periphclk-from-the-board` | the Cortex-A9's private timers count at PERIPHCLK from the board, taken afresh at each write that starts or changes a count; the board reads it from the clock controller's registers as the kernel's clock driver does, half the ARM clock (498 MHz at 996 MHz), not a fixed 100 MHz. Without it (QEMU's fixed 100 MHz) a kernel that loads counts for the real rate got every timer event 4.98 times later than it asked: sleeps of 23 ms took 47 ms on an idle processor, with wakes seconds late (emu, 2026-11-20) |
 | `0005-ui-console-lookup-by-device-skips-text-consoles` | a screen dump that names a device skips text consoles while it looks for the device's, instead of aborting QEMU |
-| `0006-util-darwin-poll-timeouts-are-critical-timers` | on macOS the main loop's timed wait is a one-shot `NOTE_CRITICAL` kqueue timer, which the system does not put off: an ordinary timed wait is woken tens of milliseconds late in a process run at a lowered quality of service, as a build host's sessions are (a 5 ms `select` a median 25 to 37 ms late with processors idle, a critical timer 0.05 ms), and every guest timer interrupt and model timer runs from that wait |
+| `0006-util-darwin-poll-timeouts-are-critical-timers` | on macOS the main loop's timed wait is a one-shot `NOTE_CRITICAL` kqueue timer, which the system does not put off: an ordinary timed wait is woken tens of milliseconds late in a process run at a lowered quality of service, as a build host's sessions are (a 5 ms `select` a median 25 to 37 ms late with processors idle, a critical timer 0.05 ms), and every guest timer interrupt and model timer runs from that wait. Measured by emu, 2026-11-20: an idle guest's 23 ms sleeps took 27.3 ms without the patch and 23.3 ms with it; the retired xzii project's frames case, whose flips had landed a frame late three times in ten, went from 40 frames a second back to the panel's 61.6 |
 | `0007-usb-chipidea-tdi-port-speed` | the ChipIdea host port reports the attached device's speed in `PORTSC` bits 27:26, where the kernel's EHCI driver reads it, so a high-speed device is seen at 480 |
 | `0008-usb-no-hub-made-up-for-the-last-free-port` | a device added with no port takes a free one, and with none left is refused; QEMU makes up no hub of its own for a bus's last free port |
 | `0009-arm-gic-access-with-no-cpu` | an access to the GIC with no processor behind it (the monitor's `xp`, a debugger) sees CPU 0's banked registers instead of ending QEMU |
@@ -302,6 +307,11 @@ sanitizer:
 | `tests/models/tusb4020_test.c` (5 tests) | the USB-A hub's SMBus side: held off its port from reset, released by the kernel driver's one write and only once, the SMBus reset reloading and holding it again, writes and reads running on, the fixed bits, the unread registers counted |
 | `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
 | `tests/models/rtl8309_test.c` (7 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board; the stock 3.0 kernel's PHY scan finding port 0 with the unit's identity and status |
+
+The tests were run against the models with one deliberate fault at a time (emu, 2026-11-19:
+79 faults across the four cores tested then, nand, apbh, bch and gpmi, 30 of them in the fault code): 77 failed a test;
+the other two were guards that repeat what a later step already decides, so removing them
+changes nothing a test could see.
 
 A machine as a whole is checked by its callers: xz-uboot's suites through `xzboot`, which
 starts `zlktr-emu boot` (the ROM, the loaders, their recovery paths, TFTP); xz-linux's harness
