@@ -15,14 +15,14 @@ needs one asks `emu`.
 
 | Question | Answer | How to confirm |
 |---|---|---|
-| Repository | `/Volumes/PMD/Projects/xz-emu` (the checkout's directory; the project is ZLKTR-Emulation), branch `main`; remote `origin`, github.com/AnimeCatGirlIndustries/ZLKTR-Emulation (public). Work in progress is built in a worktree, never in the main checkout | `git rev-parse --show-toplevel --abbrev-ref HEAD`; `git worktree list`; `git remote -v` |
+| Repository | `ZLKTR/xz-emu`, this project's submodule in the ZLKTR umbrella (zlktr-core keeps the umbrella and moves its pointer when told a commit is on origin's main); remote `origin`, github.com/AnimeCatGirlIndustries/ZLKTR-Emulation (public), branch `main`. Work in progress is done in a worktree of it, never in the submodule's own working tree, which other workers use | `git rev-parse --show-superproject-working-tree`; `git worktree list`; `git remote -v` |
 | Python | uv only: `uv run`, `uv sync`, `uv add` | `pyproject.toml` |
 | The command | `zlktr-emu`, installed as `.venv/bin/zlktr-emu`; source in `src/zlktr_emu` | `.venv/bin/zlktr-emu --help` |
 | The QEMU build | `build/qemu/qemu-system-arm`, with `build/qemu/build.json` (ignored) | `.venv/bin/zlktr-emu status` |
 | QEMU's source | release 10.2.1, fetched once into `.cache/qemu/`; a tree per checkout there | `build_qemu.sh` |
 | C compiler for the model tests | `zig cc` (`~/.local/bin/zig`), or `$CC` | `tests/models/run.sh` |
 | Tests | `uv run pytest -q` (the command and the lease) and `sh tests/models/run.sh` (the device models, on the host) | run them |
-| The lease's command | `xs`, the `.venv/bin/xs` of the ZLKTR-Services checkout that `ZLKTR_SERVICES_DIR` names (here `/Volumes/PMD/Projects/xzii-services`) | `src/zlktr_emu/lease.py` |
+| The lease's command | `xs`, the `.venv/bin/xs` of the ZLKTR-Services checkout that `ZLKTR_SERVICES_DIR` names (in the umbrella, `ZLKTR/xzii-services`) | `src/zlktr_emu/lease.py` |
 | Tagged builds | `$ZLKTR_BUILD_DIR/emulator/TAG/` (`ZLKTR_BUILD_DIR`, the shared build store, is set in the login environment), one immutable entry a tag, each with its own `.venv/bin/zlktr-emu`; callers start the entry their lock names | docs/interface.md, "The store of tagged builds" |
 
 ## Two machines at a time
