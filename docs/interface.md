@@ -195,7 +195,7 @@ three files is told to xz-uboot first, and not made while a campaign of its runs
 
 ## Building QEMU
 
-`build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/` (the main checkout: this standalone one, or the submodule's working tree inside the ZLKTR umbrella), and gives
+`build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/` (the main checkout: the submodule's working tree inside the ZLKTR umbrella), and gives
 each checkout (a worktree too) its own tree there, so checkouts never share one; QEMU's
 configure refuses a path with a space or a colon. The tree holds `patches/` applied as a series
 and records it (`.xz-patches`); when the series changes the tree is made again from the release

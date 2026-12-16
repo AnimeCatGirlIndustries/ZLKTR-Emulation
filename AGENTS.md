@@ -8,8 +8,9 @@ directory and the store of tagged builds; [docs/architecture.md](docs/architectu
 pieces fit; [docs/](docs/) the machine's spec, its parity with the board, and the open tasks
 (`docs/status.toml`).
 
-The session named `emu` owns this checkout. Changes here are made by it; another project that
-needs one asks `emu`.
+A change here is made on a branch of this project by the session doing the work; work that
+also touches another project is one plan by one session, in a worktree of the umbrella with
+its own clones (the umbrella's `AGENTS.md`).
 
 ## The stack, to confirm before acting
 
@@ -34,7 +35,7 @@ resource `emulator`; its rules are in that project's `AGENTS.md`, and they hold 
 - Every start goes through `zlktr-emu`, which runs QEMU under `xs lease run emulator` and
   becomes it with the same process id. QEMU is never started any other way, in a test or by hand.
 - Set `ZLKTR_SERVICES_DIR` (the ZLKTR-Services checkout) and name yourself with
-  `ZLKTR_HOLDER=emu` (the holder's name `xs` shows in the lease's status).
+  `ZLKTR_HOLDER` (your session's name: the holder's name `xs` shows in the lease's status).
 - Look first: `.venv/bin/zlktr-emu status` names the holders and those waiting.
 - Both places held, or another waiting: exit status 75 and their line. Wait with
   `--wait SECONDS` (first come, first served) or do something else. Never work around a
