@@ -67,9 +67,3 @@ id = "emulator.snvs-supply"
 title = "SNVS's low-power registers kept over a warm reset and reset when the supply comes back (VSNVS from the PMIC, no coin cell: xz-linux, board-values.md, pmic.supply; xz-uboot, docs/display.md)"
 state = "todo"
 phase = "before-unit"
-
-[[task]]
-id = "emulator.umbrella-checkout"
-title = "Run the emulator from ZLKTR/xz-emu: uv sync and zlktr-emu build there, so ZLKTR-Services' tests/emulator/kexec_run.py, which starts ../xz-emu/.venv/bin/zlktr-emu beside its own checkout, finds it inside the umbrella (or point kexec_run at a store entry, $ZLKTR_BUILD_DIR/emulator/TAG); then the standalone /Volumes/PMD/Projects/xz-emu checkout, kept only for kexec_run, can be retired. Callers otherwise pin v20261210-1 from the store; the next tag is made from a worktree of ZLKTR/xz-emu as AGENTS.md says"
-state = "todo"
-phase = "before-unit"
