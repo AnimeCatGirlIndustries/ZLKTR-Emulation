@@ -1,14 +1,3 @@
-> [!WARNING]
-> **Here be dragons.** ZLKTR replaces the software on a Pioneer DJ XDJ-XZ. Using it
-> means building and flashing your own boot images, kernels and root filesystems, and
-> writing to the unit's NAND flash. **You need to know what you are doing: a mistake can
-> brick your controller.** Back up the stock flash before you touch it, and keep a way
-> to restore it.
->
-> This is **very much a work in progress**. Interfaces, formats and procedures change
-> without notice, much is unfinished or unproven on hardware, and nothing here is
-> supported by or affiliated with Pioneer DJ / AlphaTheta.
-
 # ZLKTR-Emulation
 
 An emulated XDJ-XZ, so that ZLKTR's loader, kernel and programs can be run and tested without
@@ -42,27 +31,27 @@ start-up times and holds, a transfer's time on the wire, the display's frame), a
 
 ## Build and test
 
-You need [uv](https://docs.astral.sh/uv/), a C compiler for the model tests (`zig cc` by
-default, or `$CC`), and what QEMU itself needs to build. The checkout's path must not contain
-spaces or colons, since QEMU's configure refuses them.
+Use Python 3.13 or newer and [uv](https://docs.astral.sh/uv/). The C model tests
+use `zig cc` by default or the compiler in `CC`. Host tests run without QEMU, firmware,
+a controller or a lease.
 
 ```sh
-uv sync                     # the command, into .venv
-.venv/bin/zlktr-emu build   # fetches QEMU 10.2.1 once, applies patches/, builds build/qemu/qemu-system-arm
-uv run pytest -q            # the command's and the lease's tests
-sh tests/models/run.sh      # the device models' host tests
+uv sync --locked
+uv run pytest -q tests/test_lease.py   # focused launcher checks
+sh tests/models/run.sh jog             # one model
+uv run pytest -q                       # all Python tests
+sh tests/models/run.sh                 # all host models
 ```
 
-Starting a machine (`zlktr-emu direct` or `zlktr-emu boot`) goes through a lease held by
-[ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services)' `xs` command, so
-that no more than two machines run on one computer at a time. Two environment variables go
-with every start:
+## Running a machine
 
-| Variable | Its value | Used for |
-|---|---|---|
-| `ZLKTR_SERVICES_DIR` | the directory of a ZLKTR-Services checkout, synced (`uv sync` there) | its `.venv/bin/xs` takes the lease; no machine starts without it |
-| `ZLKTR_HOLDER` | a short name for who is starting the machine | read by `xs`, which shows it in the lease's status (`zlktr-emu status`) |
- `direct` needs a kernel and
+`.venv/bin/zlktr-emu build` fetches QEMU, applies `patches/` and builds
+`build/qemu/qemu-system-arm`. QEMU configure rejects spaces and colons in the path.
+See [architecture](docs/architecture.md) for the build and [interface](docs/interface.md#its-environment)
+for environment variables. Use a synced Services checkout and the **same** `XS_STORE`
+as every other launcher on this host. Check `.venv/bin/zlktr-emu status` before starting.
+
+`direct` needs a kernel and
 device tree from [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux).
 `boot` starts from the deck's boot ROM, which is read off a unit and is not in this repository.
 [docs/interface.md](docs/interface.md) has the options.
@@ -72,14 +61,3 @@ device tree from [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-L
 MIT ([LICENSE](LICENSE)): the device models in `machine/`, the launcher, the tests and the
 scripts. The patches in `patches/` change QEMU's own files and are under QEMU's licence,
 GPL-2.0-or-later, as is the QEMU binary the build makes with these models compiled in.
-
-## Related projects
-
-| Repository | What it is |
-|---|---|
-| [ZLKTR-XZ](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ) | The primary ZLKTR runtime on the XDJ-XZ: the deck program, the supervisor (PID 1), and the root images they live in (the utility image, the recovery image with its flash tools, and the system volume for the root on flash) |
-| [ZLKTR-Core](https://github.com/AnimeCatGirlIndustries/ZLKTR-Core) | The core library shared across targets: the data model and its codecs, real-time primitives, 9P with pairing and encryption, mDNS discovery, settings, the library's database |
-| [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux) | The Linux kernel for the XDJ-XZ, with its drivers: the microcontroller links, the audio card, the display |
-| [ZLKTR-UBoot](https://github.com/AnimeCatGirlIndustries/ZLKTR-UBoot) | The U-Boot loader and boot tooling for the XDJ-XZ: network boot by TFTP and the NAND slots |
-| [ZLKTR-Emulation](https://github.com/AnimeCatGirlIndustries/ZLKTR-Emulation) | QEMU, its extensions and tooling for emulating the XDJ-XZ, used to test without the hardware |
-| [ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services) | Development tools for the project's resources: image packaging, the TFTP server, unit and emulator leases, NAND writers |

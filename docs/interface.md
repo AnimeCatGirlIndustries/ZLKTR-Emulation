@@ -26,13 +26,9 @@ starts on its tree's.
 | Variable | Its value | Used for |
 |---|---|---|
 | `ZLKTR_SERVICES_DIR` | the directory of a ZLKTR-Services checkout whose environment is made (`uv sync` there) | the lease: its `.venv/bin/xs` runs every start. Unset, or without `.venv/bin/xs`, a start stops with a line saying so; `build`, `stop` and the tests need it not |
+| `XS_STORE` | absolute path to the shared host Services store | `xs` coordinates leases for all callers here |
 | `ZLKTR_HOLDER` | a short name for who starts the machine (`emu`, `linux`, ...) | read by `xs`, not by the launcher: the holder's name in the lease's status |
 | `ZLKTR_BUILD_DIR` | the shared build store's directory, the same for every ZLKTR component | not read by the launcher: the store of tagged builds below is its `emulator/` |
-
-The names by tag, for a caller pinned to an older one: up to v20261205-18 the command is
-`xz-emu` and the services checkout is `XZII_SERVICES`; v20261207-1 is `xz-emu` with
-`ZLKTR_SERVICES`; from v20261210-1, `zlktr-emu` with `ZLKTR_SERVICES_DIR`, and the release
-asset `zlktr-emu-<tag>-linux-arm64.tar.gz`.
 
 ## Two machines at a time
 
