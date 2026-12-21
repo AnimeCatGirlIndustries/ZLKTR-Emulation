@@ -169,6 +169,23 @@ A frame the socket has no room for, or that finds no machine at the other end, i
 and counted; a machine never waits for the other. `cut` stops every frame on the wire, both
 ways, and leaves each machine's own network as it was.
 
+### The boot host
+
+On a unit's network the router gives a loader its address and knows nothing of what serves
+its boot image: the development host answers the loader's DHCP broadcast itself, with a
+BOOTP reply that gives no address (`yiaddr` zero) and names the host as the server
+(`siaddr`), a proxyDHCP answer, and the loader takes its boot server from that answer alone.
+QEMU's user network is the router and the file server in one, and names its file server only
+in its lease, which such a loader does not read. So the network that serves a boot image
+(`--tftp`) has that host's part: a net filter (`boothost_dev.c` around `boothost.c`) that
+reads what the guest sends, lets every frame on to the router, and answers a DHCP discovery
+or request whose vendor class (option 60) is `zlktr.loader`, an offer for a discovery and an
+acknowledgement for a request, 1 ms later, from the file server's own station (10.0.2.2 and
+the Ethernet address the user network gives it), broadcast, with the transaction and
+hardware address the client sent. Any other client, and any other frame, gets nothing. One
+answer waits at a time. The boot host is no part of a deck: it stands for the development
+host on the unit's network, whose own answer is xzii-services' (`xs serve`).
+
 ### A USB MIDI device
 
 A class-compliant USB MIDI device (`xdj-xz-usb-midi`) is plugged into the same port the same
@@ -304,6 +321,7 @@ sanitizer:
 | `tests/models/tsc2007_test.c` (6 tests) | the touch controller as the kernel's driver reads it: at rest; a touch's four readings with the pen line off and the resistance the driver computes from them, at six points and resistances; a harder press and a move; a release; twelve and eight bits, and a read with no command; what has no model |
 | `tests/models/pwm_test.c` (5 tests) | the loader's backlight read back by the kernel, the kernel's own level, the software reset, the FIFO and the counter as the kernel looks at them, what is no register |
 | `tests/models/wire_test.c` (3 tests) | which of a guest's frames go to its router, to the other machine or to both; the stream's frames in one piece, a byte at a time and cut at many places; lengths that are no frame |
+| `tests/models/boothost_test.c` (2 tests) | the boot host's answer to a loader of ours, field by field as the loader checks it (a reply, its transaction and hardware address, no address given, the server named, the IP header's sum), an offer for a discovery and an acknowledgement for a request; no answer, and nothing written, for another vendor class, none, one that only begins as ours, a server's reply, a release, another port, another protocol and a frame cut short |
 | `tests/models/tusb4020_test.c` (5 tests) | the USB-A hub's SMBus side: held off its port from reset, released by the kernel driver's one write and only once, the SMBus reset reloading and holding it again, writes and reads running on, the fixed bits, the unread registers counted |
 | `tests/models/usb_midi_test.c` (8 tests) | the USB MIDI device's two streams by the class definition's table and examples: channel messages, running status, real-time bytes through the middle of a message and of a system exclusive one, system common messages, a system exclusive message in threes with each of its ends, what is dropped and counted; the host's events as bytes for every code index; there and back |
 | `tests/models/rtl8309_test.c` (7 tests) | the Ethernet switch's paging in Realtek's accessor sequences; the two registers the loaders write, other bits kept; the link the loaders wait for; what it does not hold, counted; the reset line and a reset of the board; the stock 3.0 kernel's PHY scan finding port 0 with the unit's identity and status |

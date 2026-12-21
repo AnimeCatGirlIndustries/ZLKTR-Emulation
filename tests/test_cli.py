@@ -75,6 +75,10 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     assert nic == f"user,id=n0,restrict=on,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
     assert a[a.index("-smp") + 1] == "4"
     assert "virtio-net-device,netdev=n0" not in a and "none" not in a[a.index("-nic"):a.index("-nic") + 2]
+    # that network has the host that tells a loader its boot server; a machine without one has not
+    assert a[a.index("-M") + 1] == "xdj-xz,boot-host=on"
+    plain = launch.boot_rom(tmp_path / "plain", rom, nand).argv()
+    assert plain[plain.index("-M") + 1] == "xdj-xz"
 
 
 def test_the_build_note_names_the_commit_and_every_source_of_the_machine():

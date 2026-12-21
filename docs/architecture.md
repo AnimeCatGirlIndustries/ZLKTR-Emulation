@@ -158,7 +158,9 @@ host-only.
 
 The processor's own Ethernet controller is QEMU's, with three corrections (`patches/0001`,
 `0003`, `0010`), on QEMU's user network: a private router with DHCP, and the guest's SSH
-forwarded to a host port. `boot` restricts that network to its TFTP and DHCP. The
+forwarded to a host port. `boot` restricts that network to its TFTP and DHCP. A boot host on it
+answers a loader of ours with the TFTP's host as its boot server, as the development host
+does on a unit's network. The
 Ethernet switch between the controller and the deck's jack (an RTL8309M) is modelled only as
 registers on the management bus, which the loaders write and read; frames do not pass through
 it. Two machines started with the same `--wire` socket share one Ethernet segment, so two

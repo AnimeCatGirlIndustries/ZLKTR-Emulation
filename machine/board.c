@@ -282,6 +282,9 @@ static void xz_count_reset(void *opaque)
 
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
 static char *xz_wire_chardev;
+/* the machine's property "boot-host": the network has the host that tells a loader its boot
+ * server (boothost_dev.c) */
+static bool xz_boot_host;
 
 static void xz_init(MachineState *machine)
 {
@@ -646,6 +649,11 @@ static void xz_init(MachineState *machine)
         object_new_with_props(TYPE_XZ_WIRE, object_get_objects_root(), "wire", &error_fatal,
                               "netdev", "n0", "chardev", xz_wire_chardev, NULL);
     }
+    /* the boot host, on the same network and made here for the same reason */
+    if (xz_boot_host) {
+        object_new_with_props(TYPE_XZ_BOOTHOST, object_get_objects_root(), "boot-host", &error_fatal,
+                              "netdev", "n0", NULL);
+    }
 
 }
 
@@ -660,8 +668,21 @@ static void xz_set_wire(Object *obj, const char *value, Error **errp)
     xz_wire_chardev = g_strdup(value);
 }
 
+static bool xz_get_boot_host(Object *obj, Error **errp)
+{
+    return xz_boot_host;
+}
+
+static void xz_set_boot_host(Object *obj, bool value, Error **errp)
+{
+    xz_boot_host = value;
+}
+
 static void xz_machine_init(MachineClass *mc)
 {
+    object_class_property_add_bool(OBJECT_CLASS(mc), "boot-host", xz_get_boot_host, xz_set_boot_host);
+    object_class_property_set_description(OBJECT_CLASS(mc), "boot-host",
+        "a host on netdev n0 that answers a boot loader of ours with the network's file server");
     object_class_property_add_str(OBJECT_CLASS(mc), "wire", xz_get_wire, xz_set_wire);
     object_class_property_set_description(OBJECT_CLASS(mc), "wire",
         "the chardev of a wire to another machine's Ethernet (the filter goes on netdev n0)");

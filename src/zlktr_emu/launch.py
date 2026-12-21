@@ -71,6 +71,10 @@ class Launch:
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
         a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole)
         machine = "xdj-xz" if self.wire is None else "xdj-xz,wire=wire-socket"
+        if self.tftp is not None:
+            # the network that serves a boot image has the host that says so: a loader takes
+            # its boot server from that host's answer, not from the lease (machine/boothost.h)
+            machine += ",boot-host=on"
         a += [str(self.qemu), "-M", machine, "-m", "1G", "-smp", "4", "-display", self.display,
              "-serial", self.serial, "-monitor", "none"]
         for flag, path in (("-kernel", self.kernel), ("-dtb", self.dtb), ("-initrd", self.initrd)):
