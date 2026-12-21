@@ -79,6 +79,10 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     assert a[a.index("-M") + 1] == "xdj-xz,boot-host=on"
     plain = launch.boot_rom(tmp_path / "plain", rom, nand).argv()
     assert plain[plain.index("-M") + 1] == "xdj-xz"
+    # nor has a network that is told to have none, which still gives the lease and the tree
+    machine.boot_host = False
+    bare = machine.argv()
+    assert bare[bare.index("-M") + 1] == "xdj-xz" and bare[bare.index("-nic") + 1] == nic
 
 
 def test_the_build_note_names_the_commit_and_every_source_of_the_machine():

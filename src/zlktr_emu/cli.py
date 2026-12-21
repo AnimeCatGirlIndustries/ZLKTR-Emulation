@@ -61,6 +61,7 @@ def record(run, machine, inputs, port, uart=None):
             "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
             "link_hold_us": getattr(machine, "link_hold_us", None),
             "warm": getattr(machine, "warm", False),
+            "boot_host": getattr(machine, "tftp", None) is not None and machine.boot_host,
             "wire": {"socket": str(machine.wire), "end": "listens" if machine.wire_listens else "connects",
                      "guest_address": machine.guest_address()} if getattr(machine, "wire", None) else None,
             # the NAND image is the chip's cells, which the machine writes: named, not hashed
@@ -125,6 +126,7 @@ def main(argv=None):
             s.add_argument("--rom", type=Path, required=True, help="the SoC's boot ROM, read off a unit")
             s.add_argument("--tftp", type=Path, help="a tree to serve by TFTP on the board's Ethernet, as `xs export-tftp DIR` writes it (its manifest.json is recorded)")
             s.add_argument("--bootfile", default="xdj/boot.img", help="the file the network's DHCP names (default: xdj/boot.img, as the router names it)")
+            s.add_argument("--no-boot-host", action="store_true", help="with --tftp: a network where nothing tells a loader its boot server: the lease is given and the tree served, and a loader of ours finds no server")
             s.add_argument("--ssh-port", type=int, help="with --tftp: the host port forwarded to the guest's SSH (default: a free one)")
             s.add_argument("--halted", action="store_true")
             s.add_argument("--gdb", type=Path, help="a socket for the debugger stub")
@@ -184,8 +186,8 @@ def main(argv=None):
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
     if a.verb == "boot":
         port = (a.ssh_port or launch.free_port()) if a.tftp else None
-        if (a.pcap or a.wire) and not a.tftp:
-            sys.exit("--pcap, --wire: a machine started by boot has a network only with --tftp")
+        if (a.pcap or a.wire or a.no_boot_host) and not a.tftp:
+            sys.exit("--pcap, --wire, --no-boot-host: a machine started by boot has a network only with --tftp")
         if a.tftp and not (a.tftp / "manifest.json").is_file():
             sys.exit(f"{a.tftp}: no manifest.json: a TFTP tree is one `xs export-tftp` wrote")
         machine = launch.boot_rom(a.run, a.rom, a.nand, gdb=a.gdb, halted=a.halted, tftp=a.tftp, bootfile=a.bootfile, port=port, deck=a.deck)
@@ -194,6 +196,7 @@ def main(argv=None):
         machine.link_hold_us = a.link_hold_us
         machine.warm = a.warm
         machine.pcap = a.run / "net.pcap" if a.pcap else None
+        machine.boot_host = not a.no_boot_host
         wire(machine, a.wire)
         uart = a.run / "uart" if a.uart else None
         if uart:
