@@ -13,7 +13,7 @@ on:
     inputs:
       baseline:
         description: "the tag the speed probe compares with"
-        default: "v20261210-1"
+        default: "v20261222-1"
 
 permissions:
   contents: read
