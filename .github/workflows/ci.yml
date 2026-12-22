@@ -63,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ZLKTR_HOLDER: ci
-          BASELINE: ${{ github.event.inputs.baseline || 'v20261210-1' }}
+          BASELINE: ${{ github.event.inputs.baseline || 'v20261222-1' }}
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
           git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
