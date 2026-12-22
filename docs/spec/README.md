@@ -184,7 +184,7 @@ acknowledgement for a request, 1 ms later, from the file server's own station (1
 the Ethernet address the user network gives it), broadcast, with the transaction and
 hardware address the client sent. Any other client, and any other frame, gets nothing. One
 answer waits at a time. The boot host is no part of a deck: it stands for the development
-host on the unit's network, whose own answer is xzii-services' (`xs serve`).
+host on the unit's network, whose own answer is zlktr-services' (`xs serve`).
 
 ### A USB MIDI device
 

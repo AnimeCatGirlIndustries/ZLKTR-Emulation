@@ -5,7 +5,7 @@
  * On a unit's network the loader takes its lease from the network's DHCP server and its boot
  * server from a second answer to the same broadcast, a proxyDHCP answer: a BOOTP reply that
  * gives no address (yiaddr zero) and names the server (siaddr). The host that serves the image
- * makes it (xzii-services' `xs serve`), so the network's DHCP server knows nothing of either.
+ * makes it (zlktr-services' `xs serve`), so the network's DHCP server knows nothing of either.
  * This is that host's part on the emulated network: QEMU's user network is the DHCP server and
  * the file server, and this answers a loader's broadcast with the file server's address.
  *
