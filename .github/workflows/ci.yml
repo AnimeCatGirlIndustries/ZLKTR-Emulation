@@ -69,6 +69,9 @@ jobs:
           git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
           (cd "$RUNNER_TEMP/services" && uv sync -q)
           export ZLKTR_SERVICES_DIR="$RUNNER_TEMP/services"
+          # the lease's store: xs refuses without one
+          export XS_STORE="$RUNNER_TEMP/store"
+          mkdir -p "$XS_STORE"
           mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/kernel"
           gh release download "$BASELINE" --repo "$GITHUB_REPOSITORY" -p '*linux-arm64.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/base"
           (cd "$RUNNER_TEMP/base" && uv sync -q)
