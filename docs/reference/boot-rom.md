@@ -5,7 +5,7 @@ machine gives the unit's own ROM image, which `zlktr-emu boot` runs from the res
 that it starts the deck's stock U-Boot from a raw NAND image. It is an extract, not a spec:
 one reader, one pass. Check a line against its source before building on it. It extends,
 and does not repeat, [the unit's NAND](nand/unit.md#what-the-boot-partition-holds) and the
-retired xzii project's boot-and-storage notes.
+retired deck project's boot-and-storage notes.
 The sources are not in the repository.
 
 Every row says where it comes from:
@@ -35,10 +35,10 @@ Every row says where it comes from:
 | MB: `make_boot` | `pioneerdj_xdj_xz/` in the same release | the NAND build is `mx6q_sabresd_config` with `-DCONFIG_FSL_ENV_IN_NAND -DCONFIG_PDJ=3`; output `u-boot.bin.nand`; no step writes it to NAND |
 | MXS: `tools/mxsboot.c` | `u-boot/` in the XDJ-AZ GPL release (an identical file is in the XDJ-AN GPL release) | `struct mx28_nand_fcb`, `struct mx28_nand_dbbt`, the checksum, the (13,8) Hamming parity, the placement of FCB and parity in the raw page, kobs-ng's default layout |
 | kobs-ng | not in any of the vendor's GPL releases read here (XDJ-XZ, XDJ-AZ, XDJ-AN) | nothing. The XZ package's configuration selects it (`config/platform/imx/packages.lkc:81-88`, `.tmpconfig.h:124`) but ships no source. The stock Linux 3.0.101 tree has no FCB or DBBT definition |
-| unit, raw | the unit's raw boot partition, `mtd0.raw`, dumped 2026-11-14 at xzii's bench, 3,244,032 bytes, 1536 pages | the FCB page as the ROM reads it, the DBBT page's raw form, which pages are programmed |
-| unit, error-corrected | the unit's boot partition read through the stock kernel's ECC, `mtd0.bin`, at xzii's bench, November 2026, 3,145,728 bytes | DBBT fields, IVTs, boot data, image length and hashes |
+| unit, raw | the unit's raw boot partition, `mtd0.raw`, dumped 2026-11-14 at the bench, 3,244,032 bytes, 1536 pages | the FCB page as the ROM reads it, the DBBT page's raw form, which pages are programmed |
+| unit, error-corrected | the unit's boot partition read through the stock kernel's ECC, `mtd0.bin`, at the bench, November 2026, 3,145,728 bytes | DBBT fields, IVTs, boot data, image length and hashes |
 | QEMU 10.2.1 | `hw/arm/boot.c`, `hw/arm/fsl-imx6.c`, `hw/arm/sabrelite.c`, `hw/misc/imx6_src.c`, `include/hw/arm/fsl-imx6.h` | what reset leaves, what exists at the ROM and OCRAM addresses |
-| unit, ROM image | the unit's boot ROM, read off the unit at xzii's bench, November 2026 | the ROM's version word and function table (section 10) |
+| unit, ROM image | the unit's boot ROM, read off the unit at the bench, November 2026 | the ROM's version word and function table (section 10) |
 | unit, registers | xz-linux's `xz/docs/kernel/notes/board-values.md` (SoC, clocks, reset; Fuses) | `SRC_SBMR1`, `SRC_SBMR2`, `DIGPROG` and the boot fuse words as the unit reads them |
 | Our machine | `src/zlktr_emu/launch.py` (`boot_rom`), `machine/board.c`, `machine/mmdc.c`, `machine/iomuxc.c`, `machine/ocotp_dev.c`, `machine/void.c` | how the ROM is started and what answers it (section 7.3) |
 
@@ -87,12 +87,12 @@ reads `SRC_SRSR` (0x020D8008) to print the reset cause: 0x1 "POR", 0x9 "RST", 0x
 
 | Item | Value | Source |
 |---|---|---|
-| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in the retired xzii project's hardware reference |
-| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | the retired xzii project's stock-software notes (secure boot open) |
+| `BOOT_MODE[1:0]` | `10`, internal boot. The board's other strap positions: `01` serial downloader, `00` fuses | service manual, sheet 9/15, as recorded in the retired deck project's hardware reference |
+| `OCOTP_CFG5` (fuse word 0x460) | `0x0`, read on the unit | the retired deck project's stock-software notes (secure boot open) |
 | So: `BT_FUSE_SEL` | 0: the boot options come from the pins | RM Table 5-9 p. 344 (bit 4 of 0x460); `SBMR2` below agrees |
 | So: `SEC_CONFIG[1]`, `DIR_BT_DIS`, `WDOG_ENABLE` | 0, 0, 0: open; no watchdog in the serial downloader | the same way (bits 1, 3, 21) |
 | `OCOTP_CFG4` (fuse word 0x450) | read on the unit: no boot configuration in fuses, so the straps decide | board-values.md, Fuses |
-| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in the retired xzii project's hardware reference; the resistor values have not been transcribed |
+| `BOOT_CFG` pins | a boot configuration table on MAIN 7/15 with two unfitted DIP switch footprints that turn the NAND straps into the SD card ones | service manual, as recorded in the retired deck project's hardware reference; the resistor values have not been transcribed |
 | `SRC_SBMR2` on the unit | `0x02000001`: `BMOD` `10` (internal boot), `BT_FUSE_SEL` 0, `DIR_BT_DIS` 0, `SEC_CONFIG` `01` (open) | board-values.md, SoC, clocks, reset; the machine answers it (`machine/xdj-xz.h`, `XZ_SBMR2`) |
 | `SRC_SBMR1` on the unit | `0x00000ac3`: `BOOT_CFG1` 0xC3, `BOOT_CFG2` 0x0A, `BOOT_CFG3` and `BOOT_CFG4` 0 | the same; `XZ_SBMR1` |
 | So: `BOOT_CFG1` | bit 7 = 1 (NAND); bit 5 = 0 (raw); bit 4 = 0 (default pads); [3:2] = `00` (one device); [1:0] = `11`: 5 row address cycles by chapter 8, 6 by chapter 5, where the chip takes 2 column and 3 row cycles ([chip.md](nand/chip.md)). Bit 6 is set and no table defines it. The ROM boots from the chip with these straps; how it addresses it is open (section 9) | RM Table 8-11 p. 392, Table 5-9 p. 343 |
@@ -385,7 +385,7 @@ before revision 1.3 and 0xC4 from 1.3 (RM 8.12.1 Table 8-69 p. 451). The source'
 threshold constant is named for another chip (`ROM_VERSION_TO12`, used with
 `ROM_API_TABLE_BASE_ADDR_MX6DL_TO12`, while `..._MX6DQ_TO15` is defined and unused,
 FH:133-138). The unit is silicon 1.5: its kernel reports revision `63715`
-(its `/proc/cpuinfo`, read on the unit at xzii's bench, November 2026), its `DIGPROG`
+(its `/proc/cpuinfo`, read on the unit at the bench, November 2026), its `DIGPROG`
 reads `0x00630005` (board-values.md), and its ROM's version word is `0x15` (section 10), so
 the plugin takes the table at 0xC4. The RM documents neither the function nor the table's
 contents.

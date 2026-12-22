@@ -18,7 +18,7 @@
  * Measured on the unit: a port's status register (register 1 of PHY page 0) with its link
  * up reads 0x7805 (10 and 100 Mbit/s in both duplexes, no auto-negotiation ability,
  * extended registers, link): the stock kernel's generic PHY driver read it at port 0
- * (its boot log on the unit, read at xzii's bench sitting, November 2026). Without the link the
+ * (its boot log on the unit, read at a bench sitting, November 2026). Without the link the
  * link bit is clear, 0x7801; the
  * link bit does not latch.
  *

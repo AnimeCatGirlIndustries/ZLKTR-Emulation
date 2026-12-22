@@ -9,7 +9,7 @@ sources say of the controller is in [this directory's README](README.md).
 ## What the boot partition holds
 
 A read of `mtd0` (3 MiB, through the stock kernel's ECC;
-read on the unit at xzii's bench, November 2026) holds the structures the boot ROM
+read on the unit at the bench, November 2026) holds the structures the boot ROM
 reads, and they state the layout the unit uses:
 
 | Where | What |
@@ -35,7 +35,7 @@ Read off the unit with its own `nanddump` 1.5.0, error correction off, the out-o
 bytes included, each region read twice with the same hash: `boot` (3 MiB), `bb1` (1 MiB),
 `env` (1 MiB), the first 7 MiB of `kernel_a`, and `settings` (10 MiB). The unit was
 running; nothing was written to its NAND. The dumps (`mtd0.raw` to `mtd3.raw`,
-`mtd6-whole.raw`) were taken 2026-11-14 at xzii's bench; the captures through the stock
+`mtd6-whole.raw`) were taken 2026-11-14 at the bench; the captures through the stock
 driver they are compared with were read there too, November 2026.
 
 | Question | Answer from the unit's pages |
@@ -69,7 +69,7 @@ here with nothing mounting it.
 ## The stock U-Boot's environment and kernel reads on the models
 
 The captured stock U-Boot, unmodified, on an image built from the capture's environment
-and kernel bank A (the retired xzii project's NAND packer: the capture's
+and kernel bank A (the retired deck project's NAND packer: the capture's
 error-corrected data, laid out and encoded by the model), and again on the unit's own raw
 pages: the same sixteen outcomes on both. The rehearsal that ran them was the retired
 project's and is gone; the outcomes stand as recorded.

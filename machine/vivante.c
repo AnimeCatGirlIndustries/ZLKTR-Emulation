@@ -406,7 +406,7 @@ static bool xz_gc_fetch(XzGcState *s, uint32_t addr, uint32_t *word)
 /* A blend factor. `alpha` is the other side's: on the unit's core a source factor is taken
  * from the destination's alpha and a destination factor from the source's (the bits that
  * choose otherwise belong to a feature this core does not have), as the unit's core does
- * (measured on the unit's core for the retired xzii project's display spec, November 2026). */
+ * (measured on the unit's core for the retired deck project's display spec, November 2026). */
 static uint32_t xz_gc_factor(uint32_t mode, uint32_t alpha, bool *ok)
 {
     switch (mode) {

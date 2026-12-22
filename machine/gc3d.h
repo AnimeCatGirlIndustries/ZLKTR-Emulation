@@ -22,7 +22,7 @@
  * Sources: the etnaviv project's register database and Mesa's etnaviv driver, as digested
  * in docs/reference/gpu-drivers.md and used by deck/gfx/viv3d; the
  * rounding of a multiply and of a blend as the unit's core showed them
- * (measured on the unit's core for the retired xzii project's display spec, November 2026).
+ * (measured on the unit's core for the retired deck project's display spec, November 2026).
  *
  * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT

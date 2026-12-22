@@ -13,7 +13,7 @@ on:
     inputs:
       baseline:
         description: "the tag the speed probe compares with"
-        default: "v20261205-3"
+        default: "v20261210-1"
 
 permissions:
   contents: read
@@ -63,21 +63,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ZLKTR_HOLDER: ci
-          BASELINE: ${{ github.event.inputs.baseline || 'v20261205-3' }}
+          BASELINE: ${{ github.event.inputs.baseline || 'v20261210-1' }}
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
           git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
           (cd "$RUNNER_TEMP/services" && uv sync -q)
           export ZLKTR_SERVICES_DIR="$RUNNER_TEMP/services"
-          # the baseline is an older tag: its launcher is .venv/bin/xz-emu and reads the
-          # services checkout from ZLKTR_SERVICES (v20261207-1) or XZII_SERVICES (before)
-          export ZLKTR_SERVICES="$ZLKTR_SERVICES_DIR" XZII_SERVICES="$ZLKTR_SERVICES_DIR"
           mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/kernel"
           gh release download "$BASELINE" --repo "$GITHUB_REPOSITORY" -p '*linux-arm64.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/base"
           (cd "$RUNNER_TEMP/base" && uv sync -q)
           gh release download --repo AnimeCatGirlIndustries/ZLKTR-Linux -p utility.tar.gz -O - | tar -xz -C "$RUNNER_TEMP/kernel"
           sh tests/speed/run.sh "$RUNNER_TEMP/kernel/utility" \
-            "$(ls "$RUNNER_TEMP"/base/.venv/bin/zlktr-emu "$RUNNER_TEMP"/base/.venv/bin/xz-emu 2>/dev/null | head -n 1)" \
+            "$RUNNER_TEMP/base/.venv/bin/zlktr-emu" \
             "$PWD/.venv/bin/zlktr-emu" \
             "$PWD/.venv/bin/zlktr-emu --link-hold-us 10000" \
             "$PWD/.venv/bin/zlktr-emu --link-hold-us 20000" | tee -a "$GITHUB_STEP_SUMMARY"
