@@ -134,6 +134,18 @@ disk drivers; nothing is mounted for it by the machine. Reads and writes are slo
 QEMU's block throttle (a throttle group's `limits`, set while the machine runs). A pull is seen
 by the kernel as a USB disconnect.
 
+### A keyboard and a pointer
+
+A USB keyboard and a relative pointer are QEMU's own `usb-kbd` and `usb-mouse`, plugged into
+the hub's two ports over the monitor as a stick is; the machine adds no model for them and the
+build needs no change. Keys, motion, buttons and the wheel are sent by the monitor's
+`input-send-event`. On the kernel's key `5673a1b1` (xz-emu `v20261210-1`) each enumerates
+behind the hub and is an event node found by its capability bits; a key held at a pull is
+released to its reader; the pointer's node goes at its pull and the keyboard's stays. A key
+held repeats on the machine's clock, so a test counts presses and releases, not repeats. Not
+modelled: one device with several interfaces, as a keyboard with a pointer built in is on the
+unit (one USB device, four event nodes); two keyboards or two pointers at once.
+
 The throttle slows; it does not hold. The stick behind the hub, 1 MiB written in 64 KiB writes
 and synced: unthrottled 1.1 s; `bps-write` at 256 KiB/s 4.1 s (the rate as set); `iops-write`
 at 1 a second 8.0 s; `bps-write` at 4 KiB/s, lifted 3 s in, 30.1 s: a request already waiting
