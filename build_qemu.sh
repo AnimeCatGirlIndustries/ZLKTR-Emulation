@@ -4,6 +4,10 @@
 # build/qemu/. QEMU's release is fetched once into the main checkout's .cache/qemu/; each
 # checkout (a worktree included) gets its own tree there. docs/interface.md, "Building QEMU", says why.
 set -eu
+# the count of compilers a caller names, refused here, before anything is fetched or made
+case ${ZLKTR_BUILD_JOBS:-} in
+  *[!0-9]*|0*) echo "ZLKTR_BUILD_JOBS names $ZLKTR_BUILD_JOBS, which is not a count of jobs" >&2; exit 2 ;;
+esac
 VERSION=10.2.1
 HERE=$(cd "$(dirname "$0")" && pwd)
 # the trees live in the project, under the main checkout's .cache/qemu/, which its worktrees
@@ -89,11 +93,7 @@ cd "$WORK/obj"
   --disable-guest-agent --disable-tools --enable-slirp
 # as many compilers as the host has processors, or the cap a caller names: the umbrella's
 # tools/wide gives ZLKTR_BUILD_JOBS to a build that is to leave the host room
-case ${ZLKTR_BUILD_JOBS:-} in
-  "") ninja qemu-system-arm ;;
-  *[!0-9]*|0*) echo "ZLKTR_BUILD_JOBS names $ZLKTR_BUILD_JOBS, which is not a count of jobs" >&2; exit 2 ;;
-  *) ninja -j "$ZLKTR_BUILD_JOBS" qemu-system-arm ;;
-esac
+if [ -n "${ZLKTR_BUILD_JOBS:-}" ]; then ninja -j "$ZLKTR_BUILD_JOBS" qemu-system-arm; else ninja qemu-system-arm; fi
 # replace, not overwrite: macOS kills a signed binary whose file was rewritten in place. The
 # linker's ad-hoc signature travels with the copy
 rm -f "$OUT/qemu-system-arm"
