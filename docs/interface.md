@@ -218,6 +218,10 @@ three files is told to xz-uboot first, and not made while a campaign of its runs
 
 ## Building QEMU
 
+The build starts as many compilers as the host has processors, or `ZLKTR_BUILD_JOBS` of them when a
+caller names a count (the umbrella's `tools/wide` does, for a build that is to leave the host room);
+anything but a count there is refused before a file is compiled.
+
 `build_qemu.sh` fetches QEMU's release once into the main checkout's `.cache/qemu/` (the main checkout: the submodule's working tree inside the ZLKTR umbrella), and gives
 each checkout (a worktree too) its own tree there, so checkouts never share one; QEMU's
 configure refuses a path with a space or a colon. The tree holds `patches/` applied as a series

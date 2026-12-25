@@ -87,7 +87,13 @@ cd "$WORK/obj"
 [ -f build.ninja ] || "$SRC/configure" --python="$(cd "$HERE" && uv python find)" \
   --target-list=arm-softmmu --disable-docs --disable-werror \
   --disable-guest-agent --disable-tools --enable-slirp
-ninja qemu-system-arm
+# as many compilers as the host has processors, or the cap a caller names: the umbrella's
+# tools/wide gives ZLKTR_BUILD_JOBS to a build that is to leave the host room
+case ${ZLKTR_BUILD_JOBS:-} in
+  "") ninja qemu-system-arm ;;
+  *[!0-9]*|0*) echo "ZLKTR_BUILD_JOBS names $ZLKTR_BUILD_JOBS, which is not a count of jobs" >&2; exit 2 ;;
+  *) ninja -j "$ZLKTR_BUILD_JOBS" qemu-system-arm ;;
+esac
 # replace, not overwrite: macOS kills a signed binary whose file was rewritten in place. The
 # linker's ad-hoc signature travels with the copy
 rm -f "$OUT/qemu-system-arm"
