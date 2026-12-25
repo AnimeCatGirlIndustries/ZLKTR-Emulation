@@ -41,15 +41,20 @@ def purpose():
     return " ".join([Path(sys.argv[0]).name] + sys.argv[1:])[:200] or "python"
 
 
-def run(notes=(), wait=0, sole=False):
+def run(notes=(), wait=0, sole=False, timed=False):
     """What goes in front of the machine's command line: take the lease, then become it. The
     lease has two slots and gives whichever is free; `sole` asks for both, for a machine that
-    must have the host to itself. With `wait`, `xs` queues for the lease that long instead of
+    must have the host to itself; `timed` asks for both and for a quiet host, for a machine
+    whose run asserts a time: `xs` then starts it only once the host's load is under its limit
+    and any wide build has stopped for it, and exits 75 with nothing started if that does not
+    come within its bound. With `wait`, `xs` queues for the lease that long instead of
     refusing at once, so a machine that another took the lease ahead of between a look and the
     start still starts in its turn: waiting is first come, first served, and a start that
     does not wait is refused while another waits."""
     a = [str(xs()), "lease", "run", RESOURCE, "--for", purpose()]
-    if sole:
+    if timed:
+        a += ["--timed"]
+    elif sole:
         a += ["--sole"]
     if wait:
         a += ["--wait", str(wait)]

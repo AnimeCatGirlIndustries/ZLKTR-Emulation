@@ -86,3 +86,18 @@ def test_sole_asks_the_lease_for_both_places(tmp_path, monkeypatch):
     a = launch.Launch(lease_sole=True, lease_wait=5).argv()
     assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
     assert "--sole" not in launch.Launch().argv()
+
+
+def test_timed_asks_the_lease_for_a_quiet_host_to_itself(tmp_path, monkeypatch):
+    services(tmp_path, monkeypatch)
+    a = launch.Launch(lease_timed=True, lease_wait=5).argv()
+    assert a[6:a.index("--")] == ["--timed", "--wait", "5"]
+    assert "--timed" not in launch.Launch().argv()
+    assert "--timed" not in launch.Launch(lease_sole=True).argv()
+
+
+def test_the_command_takes_timed_or_sole_not_both(tmp_path, monkeypatch):
+    from zlktr_emu import cli
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["boot", "--rom", str(tmp_path / "rom"), "--nand", str(tmp_path / "nand"), "--sole", "--timed"])
+    assert refused.value.code == 2

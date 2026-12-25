@@ -63,6 +63,8 @@ class Launch:
     lease_wait: int = 0
     # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
     lease_sole: bool = False
+    # the host to itself and quiet: for a machine whose run asserts a time (the lease's --timed)
+    lease_timed: bool = False
     # a directory for the graphics cores' operation logs, gpu2d.log and gpu3d.log
     gpu_logs: Path | None = None
     void_log: Path | None = None
@@ -72,7 +74,7 @@ class Launch:
         # started under the emulator's lease: two emulated machines at a time on this host
         # (lease.py); the run directory is noted for whoever looks at the holder
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
-        a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole)
+        a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole, self.lease_timed)
         machine = "xdj-xz" if self.wire is None else "xdj-xz,wire=wire-socket"
         if self.tftp is not None and self.boot_host:
             # the network that serves a boot image has the host that says so: a loader takes

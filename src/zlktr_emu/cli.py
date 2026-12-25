@@ -74,6 +74,7 @@ def record(run, machine, inputs, port, uart=None):
 def start(run, machine, inputs, port, a, uart=None):
     machine.lease_wait = a.wait
     machine.lease_sole = a.sole
+    machine.lease_timed = a.timed
     if run is not None:
         record(Path(run), machine, inputs, port, uart)
     argv = machine.argv()
@@ -94,7 +95,10 @@ def wire(machine, path):
 def leased(parser):
     """What every start takes for the emulator's lease."""
     parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait this long for the emulator's lease")
-    parser.add_argument("--sole", action="store_true", help="the host to itself: both of the lease's places, or none")
+    alone = parser.add_mutually_exclusive_group()
+    alone.add_argument("--sole", action="store_true", help="the host to itself: both of the lease's places, or none")
+    alone.add_argument("--timed", action="store_true", help="for a run that asserts a time: both places, and started only once "
+                       "the host is quiet (its load under the lease's limit, any wide build stopped for it); exit 75 if it is not in time")
 
 
 def main(argv=None):

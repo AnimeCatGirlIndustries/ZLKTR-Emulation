@@ -69,7 +69,7 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     rom, nand, tree = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
     rom.write_bytes(b"r"); nand.write_bytes(b"n"); tree.mkdir(); (tree / "manifest.json").write_text("{}")
     machine = launch.boot_rom(tmp_path / "run", rom, nand, tftp=tree, bootfile="xdj/boot.img", port=2200)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     a = machine.argv()
     nic = a[a.index("-nic") + 1]
     assert nic == f"user,id=n0,restrict=on,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
@@ -100,7 +100,7 @@ def test_an_interactive_serial_is_a_socket_teed_to_the_console_log(tmp_path, mon
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.interactive_serial(launch.boot_rom(run, rom, nand), run / "uart", run / "console.log")
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     a = machine.argv()
     assert a[a.index("-serial") + 1] == "chardev:uart"
     assert f"socket,id=uart,path={run / 'uart'},server=on,wait=off,logfile={run / 'console.log'}" in a
@@ -114,7 +114,7 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.boot_rom(run, rom, nand, deck=True)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     a = machine.argv()
     # no stand-in for touch or the display: both are the machine's own
     assert "virtio-rng-device" in a
@@ -131,7 +131,7 @@ def test_the_sound_paths_rate_is_given_to_the_machine_and_recorded(tmp_path, mon
     rom, nand = tmp_path / "rom.bin", tmp_path / "nand.img"
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     machine = launch.boot_rom(run, rom, nand)
     assert not any("rate-millihertz" in part for part in machine.argv())
     cli.record(run, machine, {"rom": rom, "nand": nand}, None)
@@ -146,7 +146,7 @@ def test_a_packet_capture_is_asked_of_qemu_only_when_wanted(tmp_path, monkeypatc
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     rom, nand, tftp = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
     rom.write_bytes(b"r"); nand.write_bytes(b"n"); tftp.mkdir()
     run = tmp_path / "run"
@@ -168,7 +168,7 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio", "nand.img")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -218,7 +218,7 @@ def test_direct_without_a_nand_image_has_a_blank_chip_in_memory(tmp_path, monkey
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -239,7 +239,7 @@ def test_direct_puts_its_network_on_the_boards_own_ethernet(tmp_path, monkeypatc
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -254,7 +254,7 @@ def test_direct_without_an_initrd_places_no_ram_root(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "nand.img")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -271,7 +271,7 @@ def test_link_hold_is_the_firmwares_unless_a_run_chooses_another(tmp_path, monke
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -288,7 +288,7 @@ def test_a_cold_start_unless_warm(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
     for f in files.values():
         f.write_bytes(b"x")
