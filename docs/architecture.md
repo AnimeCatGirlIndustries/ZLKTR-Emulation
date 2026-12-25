@@ -208,7 +208,8 @@ A start:
 3. becomes QEMU with the same process id, so a caller can watch or stop it directly.
 
 The lease gives one of two places, or both with `--sole` for a machine whose timing is what is
-tested. When both are taken a start is refused with exit status 75, or waits with
+tested, or both and a quiet host with `--timed` for a run that asserts a time
+([interface](interface.md#two-machines-at-a-time)). When both are taken a start is refused with exit status 75, or waits with
 `--wait SECONDS`. `zlktr-emu status` shows the build and who holds or waits.
 
 ## What tests drive

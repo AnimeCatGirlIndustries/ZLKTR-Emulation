@@ -29,6 +29,7 @@ identify the precise command or decision needed and continue independent work.
 
 Use `.venv/bin/zlktr-emu` directly so the process ID follows the guest. Check
 `status` first. Every launch goes through the Services lease in the shared host
-store. Two machines can run concurrently. Use `--sole` for isolated timing.
+store. Two machines can run concurrently. Use `--sole` for isolated timing
+and `--timed` for a run that asserts a time.
 On exit 75 queue with `--wait SECONDS` or continue other work. Never bypass the
 lease. Stop your own guest with `stop --run DIR` before going idle.

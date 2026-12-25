@@ -10,7 +10,7 @@
     zlktr-emu stop --run DIR                     the machine of a run directory
 
 A start takes one of the host's two places for a machine through ZLKTR-Services' lease, or with
---sole both (refused with the holders' line, or waiting --wait SECONDS), and becomes QEMU with the same process id, so the machine holds
+--sole both (refused with the holders' line, or waiting --wait SECONDS), or with --timed both on a host the lease finds quiet, and becomes QEMU with the same process id, so the machine holds
 the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
 QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
 is the caller's: what goes in it is in docs/interface.md, "The run directory".

@@ -3,7 +3,9 @@
 command is looked for, what is put in front of a machine's command line, what a holder reads
 as, and that without the command no machine is started."""
 import json
+import os
 import stat
+import subprocess
 import sys
 
 import pytest
@@ -101,3 +103,32 @@ def test_the_command_takes_timed_or_sole_not_both(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as refused:
         cli.main(["boot", "--rom", str(tmp_path / "rom"), "--nand", str(tmp_path / "nand"), "--sole", "--timed"])
     assert refused.value.code == 2
+
+
+def refusing(tmp_path, line):
+    """A services checkout whose `xs` writes its arguments to `asked`, says `line` and refuses."""
+    xs = tmp_path / "services" / ".venv" / "bin" / "xs"
+    xs.parent.mkdir(parents=True)
+    xs.write_text(f"#!{sys.executable}\nimport json, sys\nopen({str(tmp_path / 'asked')!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                  f"print({line!r}, file=sys.stderr)\nsys.exit(75)\n")
+    xs.chmod(xs.stat().st_mode | stat.S_IXUSR)
+    return tmp_path / "services"
+
+
+@pytest.mark.parametrize("verb", ["direct", "boot"])
+def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tmp_path, verb):
+    line = "emulator: not run: the host's load is 9.50, over 8.00 for a timed run"
+    checkout = refusing(tmp_path, line)
+    for name in ("qemu", "kernel", "dtb", "rom", "nand"):
+        (tmp_path / name).write_bytes(b"x")
+    inputs = {"direct": ["--kernel", str(tmp_path / "kernel"), "--dtb", str(tmp_path / "dtb")],
+              "boot": ["--rom", str(tmp_path / "rom"), "--nand", str(tmp_path / "nand")]}[verb]
+    start = ("import sys; from pathlib import Path; from zlktr_emu import cli, launch; "
+             "launch.QEMU = Path(sys.argv[1]); sys.exit(cli.main(sys.argv[2:]))")
+    done = subprocess.run([sys.executable, "-c", start, str(tmp_path / "qemu"), verb, "--run", str(tmp_path / "run"),
+                           "--timed", "--wait", "7"] + inputs, capture_output=True, text=True,
+                          env=os.environ | {lease.SERVICES_DIR_VARIABLE: str(checkout)})
+    assert done.returncode == lease.REFUSED and done.stderr == line + "\n" and done.stdout == ""
+    asked = json.loads((tmp_path / "asked").read_text())
+    assert asked[:3] == ["lease", "run", "emulator"]
+    assert asked[5:asked.index("--")] == ["--timed", "--wait", "7", "--note", f"run={tmp_path / 'run'}"]

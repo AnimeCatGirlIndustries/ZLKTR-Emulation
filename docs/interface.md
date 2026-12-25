@@ -36,7 +36,14 @@ A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has
 the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
 first served, and a start that does not wait is refused while another is waiting. With `--sole` a start takes
 both places or none: for a machine whose timing is what is tested, since two machines share
-the host's processors. Two, not three: measured by emu on 2026-11-23 (build e412e597c3ca, xz-linux
+the host's processors. With `--timed` a start asks the lease for a timed run, for a machine whose
+run asserts a time: both places as with `--sole`, and the machine is started only once the host is
+quiet, which the lease decides (its load limit, its wait and the wide builds it has stopped are
+ZLKTR-Services'; the launcher only passes the option on). It needs a Services checkout whose `xs lease run` has `--timed`; an older one refuses the option with its own usage line. `--sole` and `--timed` together are refused
+with exit status 2. A start the lease does not make ends with the lease's own exit status and its one
+line on standard error, unchanged, since the start has become `xs` by then: 75 when nothing was started
+(the places held, or for `--timed` a host that did not become quiet within the lease's bound), with
+no machine and no place kept. Two, not three: measured by emu on 2026-11-23 (build e412e597c3ca, xz-linux
 a24a39f1), three machines on this host, 60 s of guest time a phase, machines A and B: with C
 paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
 running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
