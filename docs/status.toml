@@ -67,3 +67,17 @@ id = "emulator.snvs-supply"
 title = "SNVS's low-power registers kept over a warm reset and reset when the supply comes back (VSNVS from the PMIC, no coin cell: xz-linux, board-values.md, pmic.supply; xz-uboot, docs/display.md)"
 state = "todo"
 phase = "before-unit"
+
+[[task]]
+id = "emulator.build-by-inputs"
+title = "The QEMU build kept by the SHA-256 of what it is made from (build.json's sources), a tag's entry in the store naming that build, and callers pinning the launcher's commit and the build's key apart: a release that changes only the launcher then costs no QEMU build. Today a tag names its own build and build.json its commit, so every tag is a full build though the machine's sources are unchanged"
+state = "todo"
+phase = "bring-up"
+estimate = 2
+
+[[task]]
+id = "emulator.stop-knows-its-start"
+title = "`stop --run` signals only a process that is still the start machine.json records (its start time kept beside the id and compared): today it signals whatever has that id, which after a refused start or an ended machine may be another program"
+state = "todo"
+phase = "bring-up"
+estimate = 1

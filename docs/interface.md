@@ -43,7 +43,12 @@ ZLKTR-Services'; the launcher only passes the option on). It needs a Services ch
 with exit status 2. A start the lease does not make ends with the lease's own exit status and its one
 line on standard error, unchanged, since the start has become `xs` by then: 75 when nothing was started
 (the places held, or for `--timed` a host that did not become quiet within the lease's bound), with
-no machine and no place kept. Two, not three: measured by emu on 2026-11-23 (build e412e597c3ca, xz-linux
+no machine and no place kept; its `machine.json` stays in the run directory, the record of an asking
+that came to nothing. The machine's time begins when QEMU exists, not when the start was asked: the
+lease may hold a start for its `--wait`, and a timed one for the lease's own wait for a quiet host
+after that. A caller that asserts a time or ends a run at a deadline counts from the run directory's
+`qmp` socket appearing (QEMU makes it as it starts, and `console.log` with it except under `--gui`),
+never from its own spawn of the command or from `machine.json`. Two, not three: measured by emu on 2026-11-23 (build e412e597c3ca, xz-linux
 a24a39f1), three machines on this host, 60 s of guest time a phase, machines A and B: with C
 paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
 running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
@@ -60,7 +65,7 @@ The caller names it and owns it. Its path is kept under 80 bytes, since the sock
 
 | File | What it is |
 |---|---|
-| `machine.json` | written before QEMU starts: its process id, the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), whether it started warm (`warm`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written as the start is asked, before the lease is taken: the time of asking (`started`: not the machine's start, which the lease may put off, see above), the process id of the start, which becomes the machine's when the lease gives a place and is nobody's when it refuses or once the machine has gone (`stop --run` signals that id as it finds it: call it for a start that has not been seen to end), the QEMU build and its SHA-256 the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), whether it started warm (`warm`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |

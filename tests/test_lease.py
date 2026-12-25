@@ -132,3 +132,6 @@ def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tm
     asked = json.loads((tmp_path / "asked").read_text())
     assert asked[:3] == ["lease", "run", "emulator"]
     assert asked[5:asked.index("--")] == ["--timed", "--wait", "7", "--note", f"run={tmp_path / 'run'}"]
+    # what is left is the record of the asking alone: no console, so no machine's time began
+    assert [f.name for f in (tmp_path / "run").iterdir()] == ["machine.json"]
+    assert "started" in json.loads((tmp_path / "run" / "machine.json").read_text())

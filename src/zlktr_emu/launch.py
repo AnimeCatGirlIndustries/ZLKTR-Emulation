@@ -63,7 +63,8 @@ class Launch:
     lease_wait: int = 0
     # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
     lease_sole: bool = False
-    # the host to itself and quiet: for a machine whose run asserts a time (the lease's --timed)
+    # the host to itself and quiet: for a machine whose run asserts a time (the lease's --timed);
+    # with lease_sole too it is the timed run that is asked for, which is sole already
     lease_timed: bool = False
     # a directory for the graphics cores' operation logs, gpu2d.log and gpu3d.log
     gpu_logs: Path | None = None
