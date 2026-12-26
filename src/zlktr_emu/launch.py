@@ -17,17 +17,17 @@ QEMU = ROOT / "build" / "qemu" / "qemu-system-arm"
 # 82 cases (the umbrella's development guide, "Emulator time"): at 1 no guest time-out was
 # introduced; at 2 and 3 an SPI transfer in PIO timed out at the boot and the links' rate fell.
 COUNTED_SHIFT = 1
-# The longest turn a processor of a counted machine has before the next takes its own, in ns of
-# the machine's clock (the machine's `turn-ns`, a timer of that clock). Without it a turn lasts
-# to the clock's next deadline or until the host interrupts it, and a processor spinning while
-# it waits for another is charged its whole turn: the kernel's two stop_machine passes at the
-# end of boot (a page of the TLB flushed at a time on one processor, three spinning) took 22.9
-# to 36.9 s of the machine's clock, different each boot. Measured 2026-12-26, the kernel's test
-# machine, last driver line to `Run /init`: 0.52 s at 1 ms, 0.08 s at 100 us (three boots,
-# /init within 20 ms), 0.02 s at 10 us; 0.14 s on the host's clock. The host's time for the
-# boot: 9 s at 1 ms, 16 s at 100 us, 21 s at 10 us, 43 s and more without. The kernel's 83
-# cases counted at 100 us: all pass, 651 s (1,214 s and more without).
-COUNTED_TURN_NS = 100_000
+# The longest round of a counted machine's processors' turns, in ns of the machine's clock (the
+# machine's `round-ns`; with four processors a turn is at most a quarter of it). Without it a
+# round lasts to the clock's next deadline (100 ms at most) unless the host cuts it short, and
+# a processor spinning while it waits for another is charged its share of every round: the
+# kernel's two stop_machine passes at the end of boot (the TLB flushed a page at a time on one
+# processor, three spinning) took 22.9 to 36.9 s of the machine's clock, different each boot.
+# Measured 2026-12-26 on the kernel's test machine, last driver line to `Run /init` and the
+# host's time for the boot: 0.49 s and 9 to 10 s at 100 us; 0.11 s and 9 s at 20 us (/init
+# within 1.4 ms over two boots); 0.04 s and 15 s at 5 us; 0.14 s and 9 s on the host's clock.
+# 20 us is the smallest that costs the host no more than a boot on its own clock.
+COUNTED_ROUND_NS = 20_000
 # where the SoC's boot ROM is mapped, and where a reset starts running
 ROM_ADDRESS = 0x00000000
 MCUS = ("power", "panel", "mixer", "jog-l", "jog-r")
@@ -101,7 +101,7 @@ class Launch:
             # its boot server from that host's answer, not from the lease (machine/boothost.h)
             machine += ",boot-host=on"
         if self.counted:
-            machine += f",turn-ns={COUNTED_TURN_NS}"
+            machine += f",round-ns={COUNTED_ROUND_NS}"
         a += [str(self.qemu), "-M", machine, "-m", "1G", "-smp", "4", "-display", self.display,
              "-serial", self.serial, "-monitor", "none"]
         for flag, path in (("-kernel", self.kernel), ("-dtb", self.dtb), ("-initrd", self.initrd)):

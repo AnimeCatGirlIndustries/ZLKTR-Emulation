@@ -1,0 +1,53 @@
+Subject: [PATCH] accel/tcg: a board's bound on a round of the processors' turns under icount
+
+Under -icount the processors run in turn on one thread, and a round's budget of instructions
+is the time to the next timer deadline, shared out among them: each runs its share whether it
+has work or spins waiting for another, and the virtual clock is the instructions of all of
+them. On the emulated XDJ-XZ the kernel's two stop_machine passes at the end of boot (one
+processor flushing the TLB a page at a time, each flush ending its turn, three spinning) took
+22.9 to 36.9 s of the virtual clock, by an amount that differed between boots with what the
+host interrupted. icount_round_ns, when a board sets it, caps the round, so a spinning
+processor is charged at most its share of that. No timer: an idle machine sleeps as before.
+
+--- a/include/exec/icount.h
++++ b/include/exec/icount.h
+@@ -68,6 +68,12 @@
+ /* used by tcg vcpu thread to calc icount budget */
+ int64_t icount_round(int64_t count);
+ 
++/*
++ * The longest round of the processors' turns in round-robin execution, in ns of the
++ * virtual clock (0: none but the timers' deadlines). A board's setting.
++ */
++extern int64_t icount_round_ns;
++
+ /* if the CPUs are idle, start accounting real time to virtual clock. */
+ void icount_start_warp_timer(void);
+ void icount_account_warp_timer(void);
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -228,6 +228,8 @@
+     int shift = qatomic_read(&timers_state.icount_time_shift);
+     return (count + (1 << shift) - 1) >> shift;
+ }
++
++int64_t icount_round_ns;
+ 
+ static void icount_warp_rt(void)
+ {
+--- a/accel/tcg/tcg-accel-ops-icount.c
++++ b/accel/tcg/tcg-accel-ops-icount.c
+@@ -59,6 +59,13 @@
+         if ((deadline < 0) || (deadline > INT32_MAX)) {
+             deadline = INT32_MAX;
+         }
++        /*
++         * A board's bound on the round: the budget is shared out among the
++         * processors, each running its share whether it works or spins.
++         */
++        if (icount_round_ns > 0 && deadline > icount_round_ns) {
++            deadline = icount_round_ns;
++        }
+ 
+         return icount_round(deadline);
+     } else {

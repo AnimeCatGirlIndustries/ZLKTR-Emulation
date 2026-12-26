@@ -52,6 +52,7 @@
 #include "qemu/units.h"
 #include "system/qtest.h"
 #include "system/reset.h"
+#include "exec/icount.h"
 #include "xdj-xz.h"
 #include "sound.h"
 
@@ -336,34 +337,38 @@ static void xz_set_clock_mark(Object *obj, Visitor *v, const char *name, void *o
     timer_mod(xz_mark_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1);
 }
 
-/* A bound on a processor's turn on a counted clock ("turn-ns", ns of the machine's clock; 0,
- * the default, is none). A counted machine runs its processors in turn on one thread, each
- * until the clock's next deadline or until something on the host ends the turn, and the clock
- * is the instructions of all of them: a processor spinning while it waits for another is
- * charged its whole turn, by an amount that differs between runs. A timer of the machine's
- * clock every turn-ns keeps a deadline no further ahead than that, so a spinning processor is
- * charged at most that much a round. On the host's clock the processors are threads and the
- * timer only wakes the machine's loop: launch.py sets it for a counted machine alone. */
-static QEMUTimer *xz_turn_timer;
-static uint32_t xz_turn_ns;
+/* A bound on a round of the processors' turns on a counted clock ("round-ns", ns of the
+ * machine's clock, at least ROUND_NS_MIN; 0, the default, is none). A counted machine runs its
+ * processors in turn on one thread: a round's budget is the time to the clock's next deadline
+ * (QEMU's own kick timer makes that 100 ms at most), shared out equally among the processors,
+ * and each runs its share whether it works or spins. The clock is the instructions of all of
+ * them, so a processor spinning while it waits for another is charged its share of every
+ * round, and how long a round is depends on what the host's timers and events cut short: an
+ * amount that differs between runs. round-ns caps the round (patch 0014, where the budget is
+ * made; no timer, so an idle machine sleeps as before): with four processors a turn is at most
+ * a quarter of it, and three spinning are charged at most three quarters of it a round. It
+ * does nothing on the host's clock, where the processors are threads. */
+#define ROUND_NS_MIN 1000
 
-static void xz_turn(void *opaque)
+static void xz_get_round(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
-    if (xz_turn_ns && xz_turn_timer) {
-        timer_mod(xz_turn_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + xz_turn_ns);
-    }
+    uint32_t round = icount_round_ns;
+
+    visit_type_uint32(v, name, &round, errp);
 }
 
-static void xz_get_turn(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+static void xz_set_round(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
-    visit_type_uint32(v, name, &xz_turn_ns, errp);
-}
+    uint32_t round;
 
-static void xz_set_turn(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
-{
-    if (visit_type_uint32(v, name, &xz_turn_ns, errp)) {
-        xz_turn(NULL);
+    if (!visit_type_uint32(v, name, &round, errp)) {
+        return;
     }
+    if (round != 0 && round < ROUND_NS_MIN) {
+        error_setg(errp, "round-ns: %u is under %u ns, a round of a few instructions: 0 for no bound", round, ROUND_NS_MIN);
+        return;
+    }
+    icount_round_ns = round;
 }
 
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
@@ -391,8 +396,6 @@ static void xz_init(MachineState *machine)
     xz_mark_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mark, NULL);
     object_property_add(OBJECT(machine), "clock-mark", "uint32", xz_get_clock_mark, xz_set_clock_mark, NULL, NULL);
     object_property_add_uint64_ptr(OBJECT(machine), "clock-mark-ns", &xz_mark_ns, OBJ_PROP_FLAG_READ);
-    xz_turn_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_turn, NULL);
-    xz_turn(NULL);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
@@ -775,9 +778,9 @@ static void xz_machine_init(MachineClass *mc)
     object_class_property_add_bool(OBJECT_CLASS(mc), "boot-host", xz_get_boot_host, xz_set_boot_host);
     object_class_property_set_description(OBJECT_CLASS(mc), "boot-host",
         "a host on netdev n0 that answers a boot loader of ours with the network's file server");
-    object_class_property_add(OBJECT_CLASS(mc), "turn-ns", "uint32", xz_get_turn, xz_set_turn, NULL, NULL);
-    object_class_property_set_description(OBJECT_CLASS(mc), "turn-ns",
-        "the longest turn of a processor on a counted clock, in ns of the machine's clock (0: no bound)");
+    object_class_property_add(OBJECT_CLASS(mc), "round-ns", "uint32", xz_get_round, xz_set_round, NULL, NULL);
+    object_class_property_set_description(OBJECT_CLASS(mc), "round-ns",
+        "the longest round of the processors' turns on a counted clock, in ns of the machine's clock (0: no bound)");
     object_class_property_add_str(OBJECT_CLASS(mc), "wire", xz_get_wire, xz_set_wire);
     object_class_property_set_description(OBJECT_CLASS(mc), "wire",
         "the chardev of a wire to another machine's Ethernet (the filter goes on netdev n0)");
