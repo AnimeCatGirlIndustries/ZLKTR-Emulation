@@ -61,7 +61,7 @@ def record(run, machine, inputs, port, uart=None):
             "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
             "link_hold_us": getattr(machine, "link_hold_us", None),
             "warm": getattr(machine, "warm", False),
-            "clock": {"kind": "counted", "shift": launch.COUNTED_SHIFT} if getattr(machine, "counted", False) else {"kind": "host"},
+            "clock": {"kind": "counted", "shift": launch.COUNTED_SHIFT, "turn_ns": launch.COUNTED_TURN_NS} if getattr(machine, "counted", False) else {"kind": "host"},
             "boot_host": getattr(machine, "tftp", None) is not None and machine.boot_host,
             "wire": {"socket": str(machine.wire), "end": "listens" if machine.wire_listens else "connects",
                      "guest_address": machine.guest_address()} if getattr(machine, "wire", None) else None,

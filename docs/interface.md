@@ -43,9 +43,19 @@ with the host's load. What it does not change: a host program that talks to the 
 end's socket, SSH, the boot server) is on the host's clock, and an idle guest is woken by it;
 each graphics core's work is on a host thread of its own, so how long the guest waits for a
 core's event, on its clock, still moves with the host's load; the main loop is a host thread as before.
-One machine takes about 2.8 times the host's time it took uncounted (the kernel's 82 cases,
-2026-12-26: 374 s uncounted, 1,059 s counted; two counted machines at once did not slow each
-other). Not the default until every runner's cases are read on the guest's clock (the
+A processor's turn is bounded at 100 µs of the machine's clock (`COUNTED_TURN_NS`, the machine's
+`turn-ns`, in `machine.json` as `turn_ns`): a processor that spins while it waits for another
+is charged at most that a round. Without the bound a turn lasts to the clock's next deadline
+or until the host interrupts it, and the kernel's two stop_machine passes at the end of boot
+took 22.9 to 36.9 s of the machine's clock, different each boot; with it 0.08 s, and `/init`
+within 20 ms over three boots (0.14 s on the host's clock). What stays: guest work that spins
+across processors is still charged up to the bound a round, so such a stretch is longer on a
+counted clock than on the unit and not equal between runs to better than the bound times the
+rounds.
+With the bound the kernel's 83 cases take 651 s counted on one machine (2026-12-26; 595 to
+754 s uncounted on both places; 1,214 s and more counted before the bound); two counted machines
+at once did not slow each other (measured before the bound).
+Not the default until every runner's cases are read on the guest's clock (the
 umbrella's development guide, "Emulator time"). With `--sole` a start takes
 both places or none: for a machine whose timing is what is tested, since two machines share
 the host's processors. With `--timed` a start asks the lease for a timed run, for a machine whose
