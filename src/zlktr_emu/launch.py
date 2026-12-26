@@ -11,8 +11,9 @@ from zlktr_emu import lease
 ROOT = Path(__file__).resolve().parents[2]
 QEMU = ROOT / "build" / "qemu" / "qemu-system-arm"
 # A counted machine's clock: QEMU's virtual clock moved by the instructions the guest runs,
-# 2^shift ns each, and by the host's clock only while the guest idles. The shift is the guest
-# processor's speed, so one value for every counted machine. Measured 2026-12-26 on the kernel's
+# 2^shift ns each, and by the host's clock only while the guest idles. The shift is the guest's
+# speed, its four processors taking turns on the one count (work on all four at once takes four
+# times the guest's time it takes on one), so one value for every counted machine. Measured 2026-12-26 on the kernel's
 # 82 cases (the umbrella's development guide, "Emulator time"): at 1 no guest time-out was
 # introduced; at 2 and 3 an SPI transfer in PIO timed out at the boot and the links' rate fell.
 COUNTED_SHIFT = 1
@@ -150,10 +151,12 @@ class Launch:
         if self.warm:
             a += ["-global", "xdj-xz-mcu.warm=on"]
         if self.counted:
-            # one host thread a machine, and what the guest reads on its clock does not move with the
-            # host's load. Asleep while idle: a host program that talks to the guest (a far end, SSH,
-            # the boot server) is on the host's clock, and the guest's must not run ahead of it
-            a += ["-icount", f"shift={COUNTED_SHIFT},sleep=on"]
+            # one host thread for the guest's four processors, and what the guest reads on its clock
+            # does not move with the host's load. Asleep while idle: a host program that talks to
+            # the guest (a far end, SSH, the boot server) is on the host's clock, and the guest's
+            # must not run ahead of it. The SoC's real-time clock on the same count (QEMU's own
+            # default for it is the host's clock whatever the guest's is)
+            a += ["-icount", f"shift={COUNTED_SHIFT},sleep=on", "-rtc", "clock=vm"]
         if self.gpu_logs is not None:
             for core in ("gpu2d", "gpu3d"):
                 a += ["-chardev", f"file,id={core},path={self.gpu_logs / (core + '.log')}"]

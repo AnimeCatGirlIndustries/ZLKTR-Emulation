@@ -319,6 +319,33 @@ def test_a_counted_run_gives_the_guest_a_clock_of_its_own_instructions(tmp_path,
     assert a[a.index("-icount") + 1] == f"shift={launch.COUNTED_SHIFT},sleep=on"
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "counted", "shift": launch.COUNTED_SHIFT}
+    # the SoC's real-time clock on the same count, not the host's
+    assert a[a.index("-rtc") + 1] == "clock=vm"
     for verb in ("direct", "boot"):
         p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", verb, "--help"], capture_output=True, text=True)
         assert "[--counted]" in " ".join(p.stdout.split())
+
+
+@pytest.mark.parametrize("verb", ["direct", "boot"])
+def test_the_command_line_starts_a_counted_machine_only_when_asked(tmp_path, monkeypatch, verb):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    started = []
+
+    def execv(path, argv):
+        started.append(argv)
+        raise SystemExit(0)
+    monkeypatch.setattr(cli.os, "execv", execv)
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "rom.bin", "nand.img")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    run = tmp_path / "run"
+    words = {"direct": ["direct", "--run", str(run), "--kernel", str(files["zImage"]), "--dtb", str(files["tree.dtb"])],
+             "boot": ["boot", "--run", str(run), "--rom", str(files["rom.bin"]), "--nand", str(files["nand.img"])]}[verb]
+    for more, clock in (([], {"kind": "host"}), (["--counted"], {"kind": "counted", "shift": launch.COUNTED_SHIFT})):
+        with pytest.raises(SystemExit):
+            cli.main(words + more)
+        assert ("-icount" in started[-1]) == bool(more)
+        assert json.loads((run / "machine.json").read_text())["clock"] == clock
