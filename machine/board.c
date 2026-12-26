@@ -293,25 +293,39 @@ static void xz_get_clock_ns(Object *obj, Visitor *v, const char *name, void *opa
     visit_type_uint64(v, name, &now, errp);
 }
 
-/* A mark: a time of the machine's clock that is known on both sides. Setting "clock-mark" arms
- * a timer of that clock for 1 ns past what the monitor's thread reads, which the clock reaches
- * only by being brought up to date after the set (QEMU ends the processors' turn or the idle
- * wait for a new deadline, as for any device's timer); the timer then counts the mark
- * ("clock-marks") and keeps the clock's value ("clock-mark-ns"). So the mark's time is no
- * earlier than the machine's time when it was set and no later than when its count is seen to
- * have moved: an event a check saw between two marks happened between their two times. */
+/* A mark: a time of the machine's clock that is known on both sides. Setting "clock-mark" to
+ * a number of the asker's own arms a timer of that clock for 1 ns past what the monitor's
+ * thread reads, which the clock reaches only by being brought up to date after the set (QEMU
+ * ends the processors' turn or the idle wait for a new deadline, as for any device's timer);
+ * the timer then keeps the clock's value ("clock-mark-ns") and "clock-mark" reads the number
+ * asked with. So once "clock-mark" reads the asker's number, the mark's time is no earlier than
+ * the machine's time at the set and no later than at that read: an event a check saw between
+ * two marks happened between their two times. One asker at a time (a second set before the
+ * first has come replaces it, and the first never comes), and only on a running machine: a
+ * stopped machine's clock stands, and the mark comes when it runs again. */
 static QEMUTimer *xz_mark_timer;
-static uint32_t xz_marks;
+static uint32_t xz_mark_asked, xz_mark_came;
 static uint64_t xz_mark_ns;
 
 static void xz_mark(void *opaque)
 {
     xz_mark_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
-    xz_marks++;
+    xz_mark_came = xz_mark_asked;
 }
 
-static void xz_set_clock_mark(Object *obj, bool value, Error **errp)
+static void xz_get_clock_mark(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
+    visit_type_uint32(v, name, &xz_mark_came, errp);
+}
+
+static void xz_set_clock_mark(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    uint32_t asked;
+
+    if (!visit_type_uint32(v, name, &asked, errp)) {
+        return;
+    }
+    xz_mark_asked = asked;
     timer_mod(xz_mark_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1);
 }
 
@@ -338,8 +352,7 @@ static void xz_init(MachineState *machine)
     object_property_add_uint64_ptr(OBJECT(machine), "reset-ns", &xz_reset_ns, OBJ_PROP_FLAG_READ);
     object_property_add(OBJECT(machine), "clock-ns", "uint64", xz_get_clock_ns, NULL, NULL, NULL);
     xz_mark_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mark, NULL);
-    object_property_add_bool(OBJECT(machine), "clock-mark", NULL, xz_set_clock_mark);
-    object_property_add_uint32_ptr(OBJECT(machine), "clock-marks", &xz_marks, OBJ_PROP_FLAG_READ);
+    object_property_add(OBJECT(machine), "clock-mark", "uint32", xz_get_clock_mark, xz_set_clock_mark, NULL, NULL);
     object_property_add_uint64_ptr(OBJECT(machine), "clock-mark-ns", &xz_mark_ns, OBJ_PROP_FLAG_READ);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
