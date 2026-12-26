@@ -281,14 +281,38 @@ static void xz_count_reset(void *opaque)
     xz_reset_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 }
 
-/* "clock-ns": the machine's time now, on the same clock: what a check reads to place a
- * guest's event (its uptime, a console line's stamp) on the machine's clock, and to count a
- * wait in the guest's time and not the host's */
+/* "clock-ns": the machine's time on the same clock, as the monitor's thread reads it: what a
+ * check reads to count a wait in the guest's time and not the host's. On a counted machine the
+ * clock is brought up to date only when the processors' turn ends or an idle wait does, so this
+ * is never ahead and may be behind: a time no earlier than which the read happened, never one
+ * no later. */
 static void xz_get_clock_ns(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
     uint64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 
     visit_type_uint64(v, name, &now, errp);
+}
+
+/* A mark: a time of the machine's clock that is known on both sides. Setting "clock-mark" arms
+ * a timer of that clock for 1 ns past what the monitor's thread reads, which the clock reaches
+ * only by being brought up to date after the set (QEMU ends the processors' turn or the idle
+ * wait for a new deadline, as for any device's timer); the timer then counts the mark
+ * ("clock-marks") and keeps the clock's value ("clock-mark-ns"). So the mark's time is no
+ * earlier than the machine's time when it was set and no later than when its count is seen to
+ * have moved: an event a check saw between two marks happened between their two times. */
+static QEMUTimer *xz_mark_timer;
+static uint32_t xz_marks;
+static uint64_t xz_mark_ns;
+
+static void xz_mark(void *opaque)
+{
+    xz_mark_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    xz_marks++;
+}
+
+static void xz_set_clock_mark(Object *obj, bool value, Error **errp)
+{
+    timer_mod(xz_mark_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1);
 }
 
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
@@ -313,6 +337,10 @@ static void xz_init(MachineState *machine)
     object_property_add_uint32_ptr(OBJECT(machine), "resets", &xz_resets, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(machine), "reset-ns", &xz_reset_ns, OBJ_PROP_FLAG_READ);
     object_property_add(OBJECT(machine), "clock-ns", "uint64", xz_get_clock_ns, NULL, NULL, NULL);
+    xz_mark_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mark, NULL);
+    object_property_add_bool(OBJECT(machine), "clock-mark", NULL, xz_set_clock_mark);
+    object_property_add_uint32_ptr(OBJECT(machine), "clock-marks", &xz_marks, OBJ_PROP_FLAG_READ);
+    object_property_add_uint64_ptr(OBJECT(machine), "clock-mark-ns", &xz_mark_ns, OBJ_PROP_FLAG_READ);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));

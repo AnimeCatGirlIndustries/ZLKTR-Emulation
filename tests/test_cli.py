@@ -309,8 +309,8 @@ def test_a_counted_run_gives_the_guest_a_clock_of_its_own_instructions(tmp_path,
     for f in files.values():
         f.write_bytes(b"x")
     machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, None)
-    # as it was unless asked: the guest's clock is the host's
-    assert "-icount" not in machine.argv()
+    # as it was unless asked: the guest's clock is the host's, and its real-time clock QEMU's default
+    assert "-icount" not in machine.argv() and "-rtc" not in machine.argv()
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "host"}
     machine.counted = True
