@@ -81,3 +81,16 @@ title = "`stop --run` signals only a process that is still the start machine.jso
 state = "todo"
 phase = "bring-up"
 estimate = 1
+
+[[task]]
+id = "emulator.counted-default"
+title = "The counted clock as the default start and `--timed` gone, once every runner's guards count on `clock-ns` (the umbrella's development guide, \"Emulator time\", rows 11 to 13): `--counted` is off unless asked until then; interface.md's verbs table and lease paragraph are rewritten with it"
+state = "todo"
+phase = "bring-up"
+
+[[task]]
+id = "emulator.backlight-stamps"
+title = "The machine's own stamps of the backlight PWM's enable and the enable line's change, on the machine's clock as the power controller's `mute-changes` is, with a host test: the kernel's `backlight.levels` cannot show by polling that the trim precedes the enable line"
+state = "todo"
+phase = "bring-up"
+estimate = 1
