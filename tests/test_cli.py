@@ -298,3 +298,27 @@ def test_a_cold_start_unless_warm(tmp_path, monkeypatch):
     assert "xdj-xz-mcu.warm=on" in machine.argv()
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["warm"] is True
+
+
+def test_a_counted_run_gives_the_guest_a_clock_of_its_own_instructions(tmp_path, monkeypatch):
+    qemu = tmp_path / "qemu-system-arm"
+    qemu.write_bytes(b"qemu")
+    monkeypatch.setattr(launch, "QEMU", qemu)
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, None)
+    # as it was unless asked: the guest's clock is the host's
+    assert "-icount" not in machine.argv()
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
+    assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "host"}
+    machine.counted = True
+    a = machine.argv()
+    # one shift for every counted machine, and the guest asleep while it idles: host programs that talk to it keep step
+    assert a[a.index("-icount") + 1] == f"shift={launch.COUNTED_SHIFT},sleep=on"
+    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
+    assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "counted", "shift": launch.COUNTED_SHIFT}
+    for verb in ("direct", "boot"):
+        p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", verb, "--help"], capture_output=True, text=True)
+        assert "[--counted]" in " ".join(p.stdout.split())

@@ -19,11 +19,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from zlktr_emu import launch, lease
 
@@ -61,6 +61,7 @@ def record(run, machine, inputs, port, uart=None):
             "sound_rate_millihertz": getattr(machine, "sound_rate", None) or 44100400,
             "link_hold_us": getattr(machine, "link_hold_us", None),
             "warm": getattr(machine, "warm", False),
+            "clock": {"kind": "counted", "shift": launch.COUNTED_SHIFT} if getattr(machine, "counted", False) else {"kind": "host"},
             "boot_host": getattr(machine, "tftp", None) is not None and machine.boot_host,
             "wire": {"socket": str(machine.wire), "end": "listens" if machine.wire_listens else "connects",
                      "guest_address": machine.guest_address()} if getattr(machine, "wire", None) else None,
@@ -114,6 +115,8 @@ def main(argv=None):
         s.add_argument("--fault", help="NAND faults armed at start")
         s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16")
         s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
+        s.add_argument("--counted", action="store_true", help="the guest's clock counted from the instructions it runs, on one host thread: "
+                       "what it reads on its clock does not move with the host's load (default: the host's clock, four host threads)")
         s.add_argument("--warm", action="store_true", help="the microcontrollers as after a warm restart, their start-up times long over (default: a cold start, as at the switch: the power controller's 10 s, the mixer's 7 s and the jogs' 6 s from the machine's start)")
         s.add_argument("--link-hold-us", type=int, metavar="MICROSECONDS", help="the least time the mixer and the jogs hold their ready lines after each frame (default: the firmware's, its work, 50 us, and 2 ms after a refused frame): longer cuts how often the driver clocks them and the host CPU it costs, a departure from the unit")
         s.add_argument("--sound-rate", type=int, metavar="MILLIHERTZ", help="the frame clock of the sound path's far end, the mixer DSP's (default: the unit's, 44100400): for a machine whose audio clock is to drift against its own time or another machine's")
@@ -185,6 +188,7 @@ def main(argv=None):
         machine.sound_rate = a.sound_rate
         machine.link_hold_us = a.link_hold_us
         machine.warm = a.warm
+        machine.counted = a.counted
         machine.pcap = a.run / "net.pcap" if a.pcap else None
         wire(machine, a.wire)
         start(a.run, machine, {"kernel": a.kernel, "dtb": a.dtb, "initrd": a.initrd, "nand": a.nand}, port, a)
@@ -199,6 +203,7 @@ def main(argv=None):
         machine.sound_rate = a.sound_rate
         machine.link_hold_us = a.link_hold_us
         machine.warm = a.warm
+        machine.counted = a.counted
         machine.pcap = a.run / "net.pcap" if a.pcap else None
         machine.boot_host = not a.no_boot_host
         wire(machine, a.wire)

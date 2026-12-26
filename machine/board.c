@@ -48,6 +48,7 @@
 #include "hw/sysbus.h"
 #include "chardev/char.h"
 #include "qemu/error-report.h"
+#include "qapi/visitor.h"
 #include "qemu/units.h"
 #include "system/qtest.h"
 #include "system/reset.h"
@@ -280,6 +281,16 @@ static void xz_count_reset(void *opaque)
     xz_reset_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 }
 
+/* "clock-ns": the machine's time now, on the same clock: what a check reads to place a
+ * guest's event (its uptime, a console line's stamp) on the machine's clock, and to count a
+ * wait in the guest's time and not the host's */
+static void xz_get_clock_ns(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    uint64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
+    visit_type_uint64(v, name, &now, errp);
+}
+
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */
 static char *xz_wire_chardev;
 /* the machine's property "boot-host": the network has the host that tells a loader its boot
@@ -301,6 +312,7 @@ static void xz_init(MachineState *machine)
     qemu_register_reset(xz_count_reset, NULL);
     object_property_add_uint32_ptr(OBJECT(machine), "resets", &xz_resets, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(machine), "reset-ns", &xz_reset_ns, OBJ_PROP_FLAG_READ);
+    object_property_add(OBJECT(machine), "clock-ns", "uint64", xz_get_clock_ns, NULL, NULL, NULL);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
