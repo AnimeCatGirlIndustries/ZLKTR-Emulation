@@ -352,7 +352,7 @@ static void xz_set_clock_mark(Object *obj, Visitor *v, const char *name, void *o
 
 static void xz_get_round(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
 {
-    uint32_t round = icount_round_ns;
+    uint32_t round = qatomic_read(&icount_round_ns);
 
     visit_type_uint32(v, name, &round, errp);
 }
@@ -368,7 +368,7 @@ static void xz_set_round(Object *obj, Visitor *v, const char *name, void *opaque
         error_setg(errp, "round-ns: %u is under %u ns, a round of a few instructions: 0 for no bound", round, ROUND_NS_MIN);
         return;
     }
-    icount_round_ns = round;
+    qatomic_set(&icount_round_ns, round);   /* read by the processors' thread as a round is made */
 }
 
 /* the machine's property "wire": the chardev of the wire to another machine (wire_dev.c) */

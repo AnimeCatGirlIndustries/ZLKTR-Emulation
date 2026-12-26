@@ -26,7 +26,7 @@ COUNTED_SHIFT = 1
 # Measured 2026-12-26 on the kernel's test machine, last driver line to `Run /init` and the
 # host's time for the boot: 0.49 s and 9 to 10 s at 100 us; 0.11 s and 9 s at 20 us (/init
 # within 1.4 ms over two boots); 0.04 s and 15 s at 5 us; 0.14 s and 9 s on the host's clock.
-# 20 us is the smallest that costs the host no more than a boot on its own clock.
+# 20 us is the smallest of those tried that costs the host no more than a boot on its own clock.
 COUNTED_ROUND_NS = 20_000
 # where the SoC's boot ROM is mapped, and where a reset starts running
 ROM_ADDRESS = 0x00000000
