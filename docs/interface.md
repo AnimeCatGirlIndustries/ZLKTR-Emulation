@@ -13,7 +13,7 @@ built and what it models is in [architecture.md](architecture.md) and [spec/](sp
 | Verb | Does | Takes |
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
-| `status` | the build's path and hash, who holds each of the emulator's two places, and who is waiting, in order | |
+| `status` | the build's path and hash, who holds each of the emulator's places, and who is waiting, in order | |
 | `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`), `--wait SECONDS` |
 | `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP gives the address and names the boot file, whose TFTP serves the tree, and on which a boot host tells a loader of ours that the TFTP's host is its boot server (see "The boot host") | `--run DIR --rom R --nand N`, `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the entropy stand-in and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, its work after each frame (50 us) and 2 ms after a refused frame, with each transfer taking its time on the wire, so the driver clocks them as fast as on the unit; a longer hold cuts how often the driver clocks them and the guest's load, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--no-boot-host` (with `--tftp`: a network on which nothing tells a loader its boot server; the lease is given and the tree served as before; recorded in machine.json as `boot_host`), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET`, `--wait SECONDS` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
@@ -30,10 +30,14 @@ starts on its tree's.
 | `ZLKTR_HOLDER` | a short name for who starts the machine (`emu`, `linux`, ...) | read by `xs`, not by the launcher: the holder's name in the lease's status |
 | `ZLKTR_BUILD_DIR` | the shared build store's directory, the same for every ZLKTR component | not read by the launcher: the store of tagged builds below is its `emulator/` |
 
-## Two machines at a time
+## Machines at a time
 
-A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has two places and gives whichever is free: refused at once with
-the holders' line when both are taken, or after `--wait SECONDS`. Waiting is first come,
+A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has a number of places, which Services sets for the host, each for a
+machine of one host thread. A start with `--counted` takes one, whichever is free. A start without it
+takes every place or none, whether or not it says `--sole`: on the host's clock the guest's four
+processors take four host threads. So two machines run at once only when both are counted, a pair on
+one `--wire` among them. A start is refused at once with the holders' line when it cannot have its
+places, or after `--wait SECONDS`. Waiting is first come,
 first served, and a start that does not wait is refused while another is waiting. With `--counted` the guest's clock is counted from the
 instructions it runs (QEMU's `-icount`, 2 ns an instruction, `COUNTED_SHIFT` in `launch.py`), asleep while the guest idles: the
 guest's four processors take turns on one host thread in place of one each (work on all four at once
@@ -58,13 +62,13 @@ stays: work that spins across processors is still charged up to a turn a round, 
 stretch is longer on a counted clock than on the unit; and a host timer can still end a round
 early, so it is equal between runs only to the bound times the rounds.
 The kernel's 83 cases counted with the bound: 83 of 83 in 576 s on one machine (2026-12-26;
-595 to 754 s uncounted on both places; 1,214 s and more counted before the bound). Two counted
+595 to 754 s uncounted and alone; 1,214 s and more counted before the bound). Two counted
 machines at once did not slow each other (measured before the bound).
 Not the default until every runner's cases are read on the guest's clock (the
-umbrella's development guide, "Emulator time"). With `--sole` a start takes
-both places or none: for a machine whose timing is what is tested, since two machines share
+umbrella's development guide, "Emulator time"). With `--sole` a counted start too takes
+every place or none: for a machine whose timing is what is tested, since machines share
 the host's processors. With `--timed` a start asks the lease for a timed run, for a machine whose
-run asserts a time: both places as with `--sole`, and the machine is started only once the host is
+run asserts a time: every place as with `--sole`, and the machine is started only once the host is
 quiet, which the lease decides (its load limit, its wait and the wide builds it has stopped are
 ZLKTR-Services'; the launcher only passes the option on). It needs a Services checkout whose `xs lease run` has `--timed`; an older one refuses the option with its own usage line. `--sole` and `--timed` together are refused
 with exit status 2. A start the lease does not make ends with the lease's own exit status and its one

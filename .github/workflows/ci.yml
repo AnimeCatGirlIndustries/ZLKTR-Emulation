@@ -1,7 +1,7 @@
 # Build and test on every push; on a pushed tag v*, publish the Linux arm64 build as a release asset (a run asked by hand on a tag measures the speed only).
 # The asset unpacks to a checkout's layout (build/qemu/, src/, pyproject.toml, uv.lock), so
 # `uv sync` in it gives .venv/bin/zlktr-emu beside the binary it starts. Starting a machine still
-# needs ZLKTR-Services' `xs` for the lease (docs/interface.md, "Two machines at a time").
+# needs ZLKTR-Services' `xs` for the lease (docs/interface.md, "Machines at a time").
 name: ci
 
 on:

@@ -50,7 +50,7 @@ def test_a_machines_command_line_begins_with_the_lease_and_its_run_directory(tmp
     split = a.index("--")
     assert a[:4] == [str(xs), "lease", "run", "emulator"]
     assert a[4] == "--for" and a[5] == lease.purpose()
-    assert a[6:split] == ["--note", f"run={run}"]
+    assert a[6:split] == ["--sole", "--note", f"run={run}"]
     assert a[split + 1] == str(launch.QEMU) and a[split + 2:split + 4] == ["-M", "xdj-xz"]
     # a machine with no run directory notes none
     assert "--note" not in launch.Launch().argv()
@@ -83,11 +83,28 @@ def test_a_wait_is_passed_to_the_lease_so_a_machine_queues_for_its_turn(tmp_path
     assert "--wait" not in launch.Launch().argv()
 
 
-def test_sole_asks_the_lease_for_both_places(tmp_path, monkeypatch):
+def test_sole_asks_the_lease_for_every_place(tmp_path, monkeypatch):
     services(tmp_path, monkeypatch)
-    a = launch.Launch(lease_sole=True, lease_wait=5).argv()
+    a = launch.Launch(counted=True, lease_sole=True, lease_wait=5).argv()
     assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
-    assert "--sole" not in launch.Launch().argv()
+
+
+def test_a_machine_on_the_host_s_clock_takes_every_place_unasked_and_a_counted_one_a_single_place(tmp_path, monkeypatch):
+    # four host threads against one: the lease's places are for machines of one
+    services(tmp_path, monkeypatch)
+    a = launch.Launch(lease_wait=5).argv()
+    assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
+    assert launch.Launch(lease_sole=True).argv() == launch.Launch().argv()
+    counted = launch.Launch(counted=True).argv()
+    assert "--sole" not in counted and "--timed" not in counted
+
+
+@pytest.mark.parametrize("clock, places", [([], ["--sole"]), (["--counted"], []), (["--timed"], ["--timed"]),
+                                           (["--counted", "--sole"], ["--sole"])])
+@pytest.mark.parametrize("verb", ["direct", "boot"])
+def test_a_start_asks_for_the_places_its_clock_needs(tmp_path, verb, clock, places):
+    asked, done = refused_start(tmp_path, verb, clock)
+    assert done.returncode == lease.REFUSED and asked[5:asked.index("--note")] == places
 
 
 def test_timed_asks_the_lease_for_a_quiet_host_to_itself(tmp_path, monkeypatch):
@@ -115,9 +132,8 @@ def refusing(tmp_path, line):
     return tmp_path / "services"
 
 
-@pytest.mark.parametrize("verb", ["direct", "boot"])
-def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tmp_path, verb):
-    line = "emulator: not run: the host's load is 9.50, over 8.00 for a timed run"
+def refused_start(tmp_path, verb, words, line="emulator is held"):
+    """(what `xs` was asked, the ended start) of `zlktr-emu VERB` with `words`, which the lease refuses with `line`."""
     checkout = refusing(tmp_path, line)
     for name in ("qemu", "kernel", "dtb", "rom", "nand"):
         (tmp_path / name).write_bytes(b"x")
@@ -125,11 +141,16 @@ def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tm
               "boot": ["--rom", str(tmp_path / "rom"), "--nand", str(tmp_path / "nand")]}[verb]
     start = ("import sys; from pathlib import Path; from zlktr_emu import cli, launch; "
              "launch.QEMU = Path(sys.argv[1]); sys.exit(cli.main(sys.argv[2:]))")
-    done = subprocess.run([sys.executable, "-c", start, str(tmp_path / "qemu"), verb, "--run", str(tmp_path / "run"),
-                           "--timed", "--wait", "7"] + inputs, capture_output=True, text=True,
-                          env=os.environ | {lease.SERVICES_DIR_VARIABLE: str(checkout)})
+    done = subprocess.run([sys.executable, "-c", start, str(tmp_path / "qemu"), verb, "--run", str(tmp_path / "run")] + words + inputs,
+                          capture_output=True, text=True, env=os.environ | {lease.SERVICES_DIR_VARIABLE: str(checkout)})
+    return json.loads((tmp_path / "asked").read_text()), done
+
+
+@pytest.mark.parametrize("verb", ["direct", "boot"])
+def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tmp_path, verb):
+    line = "emulator: not run: the host's load is 9.50, over 8.00 for a timed run"
+    asked, done = refused_start(tmp_path, verb, ["--timed", "--wait", "7"], line)
     assert done.returncode == lease.REFUSED and done.stderr == line + "\n" and done.stdout == ""
-    asked = json.loads((tmp_path / "asked").read_text())
     assert asked[:3] == ["lease", "run", "emulator"]
     assert asked[5:asked.index("--")] == ["--timed", "--wait", "7", "--note", f"run={tmp_path / 'run'}"]
     # what is left is the record of the asking alone: no console, so no machine's time began

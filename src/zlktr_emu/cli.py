@@ -2,16 +2,17 @@
 """zlktr-emu: the XDJ-XZ's emulated machine, as one command.
 
     zlktr-emu build                              QEMU with the machine, into build/qemu/
-    zlktr-emu status                             the build, who holds the emulator's two places and who waits
+    zlktr-emu status                             the build, who holds the emulator's places and who waits
     zlktr-emu direct --run DIR --kernel K --dtb D [--initrd I] [--nand N] [--ssh-port P] [...]
                                               a kernel, tree and root placed by QEMU
     zlktr-emu boot --run DIR --rom R --nand N [...]
                                               the machine from its boot ROM, as a deck starts
     zlktr-emu stop --run DIR                     the machine of a run directory
 
-A start takes one of the host's two places for a machine through ZLKTR-Services' lease, or with
---sole both (refused with the holders' line, or waiting --wait SECONDS), or with --timed both on a host the lease finds quiet, and becomes QEMU with the same process id, so the machine holds
-the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
+A start asks ZLKTR-Services' lease for the host's places for machines: one with --counted, every
+one without it or with --sole, and with --timed every one on a host the lease finds quiet. It is
+refused with the holders' line, or waits --wait SECONDS, and becomes QEMU with the same process id,
+so the machine holds the lease exactly as long as it lives. It writes `machine.json` in its run directory first: the
 QEMU build, the process id, the SSH port and the inputs with their SHA-256. The run directory
 is the caller's: what goes in it is in docs/interface.md, "The run directory".
 """
@@ -97,8 +98,8 @@ def leased(parser):
     """What every start takes for the emulator's lease."""
     parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait this long for the emulator's lease")
     alone = parser.add_mutually_exclusive_group()
-    alone.add_argument("--sole", action="store_true", help="the host to itself: both of the lease's places, or none")
-    alone.add_argument("--timed", action="store_true", help="for a run that asserts a time: both places, and started only once "
+    alone.add_argument("--sole", action="store_true", help="the host to itself: every place of the lease, or none; a machine without --counted takes them unasked")
+    alone.add_argument("--timed", action="store_true", help="for a run that asserts a time: every place, and started only once "
                        "the host is quiet (its load under the lease's limit, any wide build stopped for it); exit 75 if it is not in time")
 
 
@@ -113,7 +114,7 @@ def main(argv=None):
         s.add_argument("--run", type=Path, required=True, help="the run directory (its path under 80 bytes: socket paths are limited)")
         leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
-        s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16")
+        s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16; both are started with --counted, or the second is refused while the first runs")
         s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
         s.add_argument("--counted", action="store_true", help="the guest's clock, and its real-time clock, counted from the instructions it runs, its four processors on one host thread: "
                        "what it reads on its clock does not move with the host's load (default: the host's clock, a host thread a processor)")

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""The emulator's lease: two emulated machines at a time on this host.
-docs/interface.md, "Two machines at a time".
+"""The emulator's lease: how many emulated machines run at a time on this host.
+docs/interface.md, "Machines at a time".
 
 The lease is ZLKTR-Services' (`xs lease`): a lock in its store, taken by a command that notes
 who it is and then becomes the command it was given, so the holder is the machine itself for
-exactly as long as it lives. The emulator's has two slots: two machines at a time on this
-host, or one that asked for the host to itself. This file only finds `xs` and words the
+exactly as long as it lives. The emulator's has a number of places, which ZLKTR-Services sets
+for the host: that many counted machines at a time, or one that has the host to itself. This file only finds `xs` and words the
 request; it holds no lock and names no lock file."""
 import json
 import os
@@ -43,8 +43,8 @@ def purpose():
 
 def run(notes=(), wait=0, sole=False, timed=False):
     """What goes in front of the machine's command line: take the lease, then become it. The
-    lease has two slots and gives whichever is free; `sole` asks for both, for a machine that
-    must have the host to itself; `timed` asks for both and for a quiet host, for a machine
+    lease gives whichever place is free; `sole` asks for every one, for a machine that must
+    have the host to itself; `timed` asks for every one and for a quiet host, for a machine
     whose run asserts a time: `xs` then starts it only once the host's load is under its limit
     and any wide build has stopped for it, and exits 75 with nothing started if that does not
     come within its bound. With `wait`, `xs` queues for the lease that long instead of

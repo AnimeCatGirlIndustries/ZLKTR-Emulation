@@ -43,7 +43,7 @@ def free_port():
 @dataclass
 class Launch:
     """One QEMU invocation, as parts: the deck's machine, four processors as on a deck. `argv()` is the command line: the lease's, which takes
-    one of the host's two places for an emulated machine and becomes QEMU with the same process id."""
+    the host's place or places for the machine and becomes QEMU with the same process id."""
     qemu: Path = QEMU
     kernel: Path | None = None
     dtb: Path | None = None
@@ -80,7 +80,8 @@ class Launch:
     pcap: Path | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
     lease_wait: int = 0
-    # the host to itself: both of the lease's slots, for a machine whose timing is what is tested
+    # the host to itself: every place of the lease, for a counted machine whose timing is what is tested
+    # (one on the host's clock takes them all unasked)
     lease_sole: bool = False
     # the host to itself and quiet: for a machine whose run asserts a time (the lease's --timed);
     # with lease_sole too it is the timed run that is asked for, which is sole already
@@ -91,10 +92,12 @@ class Launch:
     chardevs: list[str] = field(default_factory=list)
 
     def argv(self):
-        # started under the emulator's lease: two emulated machines at a time on this host
-        # (lease.py); the run directory is noted for whoever looks at the holder
+        # started under the emulator's lease (lease.py); the run directory is noted for whoever looks
+        # at the holder. A place is for a machine of one host thread, which a counted one is: on the
+        # host's clock the guest's four processors take four, so such a machine takes every place
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
-        a = lease.run([("run", where)] if where is not None else [], self.lease_wait, self.lease_sole, self.lease_timed)
+        a = lease.run([("run", where)] if where is not None else [], self.lease_wait,
+                      self.lease_sole or not self.counted, self.lease_timed)
         machine = "xdj-xz" if self.wire is None else "xdj-xz,wire=wire-socket"
         if self.tftp is not None and self.boot_host:
             # the network that serves a boot image has the host that says so: a loader takes
