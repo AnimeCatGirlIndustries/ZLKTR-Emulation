@@ -79,9 +79,9 @@ that came to nothing. The machine's time begins when QEMU exists, not when the s
 lease may hold a start for its `--wait`, and a timed one for the lease's own wait for a quiet host
 after that. A caller that asserts a time or ends a run at a deadline counts from the run directory's
 `qmp` socket appearing (QEMU makes it as it starts, and `console.log` with it except under `--gui`),
-never from its own spawn of the command or from `machine.json`. Why a machine on
-the host's clock runs alone: three such machines at once overload the host (2026-11-23, build
-e412e597c3ca, xz-linux a24a39f1; eight processors), 60 s of guest time a phase, machines A and B: with C
+never from its own spawn of the command or from `machine.json`. What machines
+on the host's clock do to each other: three at once overload the host (measured by emu on 2026-11-23,
+build e412e597c3ca, xz-linux a24a39f1, on this host), 60 s of guest time a phase, machines A and B: with C
 paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
 running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
 reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8,484, load to 51; with C
