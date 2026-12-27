@@ -169,7 +169,7 @@ pointers at once, where which of the two a sent event reaches is not stated.
 ### Two machines on one wire
 
 The machine's network is QEMU's user network: a router of its own, with DHCP, for the one
-guest. Two machines started with the same `--wire` socket keep their routers and share one
+guest. Two machines started `--counted` with the same `--wire` socket keep their routers and share one
 segment between the guests: a net filter on each machine's user network (`wire_dev.c` around
 `wire.c`) sends the guest's frames addressed to another station, and its broadcasts and
 multicasts, to the other machine over the socket, and gives the guest what arrives from it,

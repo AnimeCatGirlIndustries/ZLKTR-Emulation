@@ -114,7 +114,7 @@ def main(argv=None):
         s.add_argument("--run", type=Path, required=True, help="the run directory (its path under 80 bytes: socket paths are limited)")
         leased(s)
         s.add_argument("--fault", help="NAND faults armed at start")
-        s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16; both are started with --counted, or the second is refused while the first runs")
+        s.add_argument("--wire", type=Path, metavar="SOCKET", help="the machine's Ethernet on one wire with another machine's that names the same socket (boot: with --tftp); the first started listens, its guest takes 10.0.2.15, the other's 10.0.2.16; both are started with --counted, or the second is refused, or waits, until the first has gone")
         s.add_argument("--pcap", action="store_true", help="every frame on the machine's network, both ways, to DIR/net.pcap (boot: with --tftp)")
         s.add_argument("--counted", action="store_true", help="the guest's clock, and its real-time clock, counted from the instructions it runs, its four processors on one host thread: "
                        "what it reads on its clock does not move with the host's load (default: the host's clock, a host thread a processor)")

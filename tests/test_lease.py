@@ -100,7 +100,7 @@ def test_a_machine_on_the_host_s_clock_takes_every_place_unasked_and_a_counted_o
 
 
 @pytest.mark.parametrize("clock, places", [([], ["--sole"]), (["--counted"], []), (["--timed"], ["--timed"]),
-                                           (["--counted", "--sole"], ["--sole"])])
+                                           (["--counted", "--sole"], ["--sole"]), (["--counted", "--timed"], ["--timed"])])
 @pytest.mark.parametrize("verb", ["direct", "boot"])
 def test_a_start_asks_for_the_places_its_clock_needs(tmp_path, verb, clock, places):
     asked, done = refused_start(tmp_path, verb, clock)
