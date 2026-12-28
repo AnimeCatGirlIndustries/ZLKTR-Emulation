@@ -115,13 +115,19 @@ host serves: the loader gets its lease and no server.
 ## Two machines on one wire
 
 Two machines started with `--wire` and the same socket path (under 100 bytes) have their
-Ethernet on one segment. The first started listens on the socket, the second connects to it;
-a machine restarted takes the end that is free. Two machines on the counted clock have not been run on a wire. Each keeps its own user network, its DHCP and
-its SSH forward, which serve only its own guest: the guest of the machine that listens takes
+Ethernet on one segment. The first started listens on the socket, the second connects to it; a
+machine restarted takes the end that is free. Each keeps its own user network, its DHCP and its
+SSH forward, which serve only its own guest: the guest of the machine that listens takes
 10.0.2.15, the other's 10.0.2.16, and each reaches the other at that address (unicast,
 broadcast and multicast cross; the routers' own frames do not). `machine.json` records which
 end a machine took and its guest's address. The wire is cut and joined again over the monitor
 (`/objects/wire`, `cut`), with each machine's SSH untouched.
+
+Run on 2026-12-28 with v20261228-1's QEMU: one pair of `direct` starts, idle guests, five of
+five pings each way (0.1 to 3.6 ms by the guests' clocks) and a TCP connection each way. Not
+run: `boot` on a wire, a load on it, a cut and a join, a machine restarted, and how far the two
+guests' clocks, each counting its own instructions, drift apart. Both guests have QEMU's
+default Ethernet address, 52:54:00:12:34:56, so nothing may tell the machines apart by it.
 
 ## The power controller
 
