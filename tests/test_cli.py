@@ -2,6 +2,7 @@
 """zlktr-emu's verbs as a caller sees them: what a start records in its run directory, and stop."""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -120,7 +121,12 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     assert "virtio-rng-device" in a
     assert not any(part.startswith("virtio-net") for part in a)
     assert not any(part.startswith(("virtio-tablet", "virtio-keyboard", "virtio-gpu")) for part in a)
-    assert f"socket,id=mcu-jog-r,path={run / 'jog-r'},server=on,wait=off" in a
+    # the far ends by name, these and no other; the board looks each up by its own table's
+    names = ["erp", "panel", "mixer", "jog-l", "jog-r"]
+    assert [part for part in a if part.startswith("socket,id=mcu-")] == \
+        [f"socket,id=mcu-{name},path={run / name},server=on,wait=off" for name in names]
+    table = (Path(launch.__file__).parents[2] / "machine" / "board.c").read_text().split("xz_buses[] = {")[1].split("};")[0]
+    assert re.findall(r'^    \{ "([^"]+)"', table, re.M) == names
     assert f"socket,id=sound,path={run / 'sound'},server=on,wait=off" in a
 
 
