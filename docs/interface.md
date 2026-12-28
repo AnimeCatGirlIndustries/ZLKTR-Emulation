@@ -256,9 +256,12 @@ two counts, and neither for a fixed time.
 | `done` | the word at `0x02301004`, read; a write is dropped | `done` of `/machine`, read and set |
 
 1. The guest makes itself ready (it opens the device it will read), says what it wants in its
-   own way (a line on the console, a command's output), and writes `asked` its value plus 1.
-2. The driver sees `asked` reach that number, does everything asked up to it, in order, and
-   then sets `done` to it.
+   own way (a line on the console, a command's output) with the number it is about to ask,
+   `asked` plus 1, in it, and writes `asked` that number.
+2. The driver does what the request with that number says, after every one before it, waits
+   until `asked` is at least that number, and then sets `done` to it. The request and the word
+   do not come in step: a console's line is still on its way when `asked` has risen. So the
+   driver goes by the request it has read, never by `asked` alone.
 3. The guest waits until `done` is at least its number. If it started something for the driver
    to see, it goes on there; if it was to be there while the driver acted, it stays until then,
    and then still waits for the event itself: `done` says that the driver has acted, not that
@@ -303,7 +306,7 @@ socket.) Then only what the kernel and the program do with a reply is left.
 |---|---|
 | the mixer | an exchange that had it has ended. The first reply after the supply comes is the firmware's own: one handed over before it is taken up by it and never sent, and counts as past |
 | a jog | the transfer that had it has ended: it is built after one accepted frame and sent two transfers later |
-| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it |
+| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it. One taken while a transfer runs changes the rest of that transfer's reply: the guest's check refuses it, and the one before it counts as past all the same. So send this one a reply at a time, and wait for each |
 
 A transfer counts whatever the check of the frame it brought. The mixer's and the jogs' transfers
 are the driver's to start, so with no transfers nothing becomes past: a wait for `carried` is a wait
