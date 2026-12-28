@@ -1,8 +1,8 @@
 /*
  * The speed probe's init: writes one well-formed frame to the mixer's and each jog's node, as
  * the deck program would (so their links run at the rate an accepted frame allows, not the
- * slower one of the driver's zeros), then times a fixed loop on one processor three times and
- * says each on the console, then waits. Built static for the deck's processor
+ * slower one of the driver's zeros), then runs a fixed loop on one processor three times, with
+ * a line on the console at each end of it for the host to time (probe.py), then waits. Built static for the deck's processor
  * (tests/speed/run.sh) and booted as the only program of an initramfs.
  *
  * Copyright (c) 2026 Colin Jones
@@ -14,16 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
-#include <time.h>
 #include <unistd.h>
-
-static long now_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
-}
 
 /* CRC-16/X-25, as the links' check */
 static uint16_t crc(const uint8_t *b, size_t n)
@@ -60,20 +51,18 @@ int main(void)
 
     setvbuf(stdout, NULL, _IONBF, 0);
     mount("devtmpfs", "/dev", "devtmpfs", 0, NULL);
-    printf("speed: started at %ld ms\n", now_ms());
+    printf("speed: started\n");
     stand("/dev/mcu-mixer", 96, 92);
     stand("/dev/mcu-jog-l", 148, 144);
     stand("/dev/mcu-jog-r", 148, 144);
     sleep(2);
     for (int run = 0; run < 3; run++) {
-        long start = now_ms();
-
+        printf("speed: loop %d begins\n", run);
         for (unsigned long i = 0; i < 100000000UL; i++) {
             sink += i;
         }
-        printf("speed: loop %ld ms\n", now_ms() - start);
+        printf("speed: loop %d ends\n", run);
     }
-    printf("speed: done\n");
     for (;;) {
         pause();
     }
