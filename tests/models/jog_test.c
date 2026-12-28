@@ -162,10 +162,12 @@ static void handed_and_carried(void)
     CHECK(j.handed == base + 3 && j.carried == base + 2);
     jog_reset(&j, 100 * MS, 0);
     CHECK(j.handed == base + 3 && j.carried == base + 3);
-    jog_reply(&j, r);
-    frame(0, 0, 0, 0, true);
-    jog_frame(&j, f, 110 * MS);
-    CHECK(j.carried == base + 3);
+    for (int i = 0; i < 4; i++) {       /* and nothing more is past while nothing is handed over */
+        jog_reply(&j, r);
+        frame(0, 0, 0, 0, true);
+        jog_frame(&j, f, (110 + i * 10) * MS);
+        CHECK(j.carried == base + 3);
+    }
 }
 
 int main(void)

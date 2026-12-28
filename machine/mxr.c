@@ -158,7 +158,6 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
         m->queue_head = (m->queue_head + 1) % MXR_QUEUE;
         m->queued--;
     }
-    m->sending_n = m->handed - m->queued;
     memset(reply, 0, MXR_FRAME);
     memcpy(reply, m->inputs, MXR_REPLY_CHECKED);
     reply[0] &= ~(0x80 | 0x40 | 0x10 | 0x08 | 0x01);
@@ -194,6 +193,9 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
         reply[31] = 0x02;
         reply[48] = MXR_VERSION >> 8;
         reply[49] = MXR_VERSION & 0xff;
+    } else {
+        /* the inputs as they stand go out with this one: the firmware's own had none of them */
+        m->sending_n = m->handed - m->queued;
     }
     m->first_reply = false;
     crc = mcu_check_crc(reply, MXR_REPLY_CHECKED);

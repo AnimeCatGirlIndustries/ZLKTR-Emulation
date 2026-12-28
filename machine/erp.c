@@ -147,13 +147,13 @@ void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now)
     uint8_t command;
 
     erp_advance(e, now);
+    if (!e->supply || e->state == ERP_POWERING_OFF || e->state == ERP_UPDATING) {
+        /* ending or in the update, the link is off: zeros went, and no reply is past */
+        return;
+    }
     if (n >= ERP_REPLY) {
         /* the whole reply was clocked, whatever came of the frame */
         e->carried = e->sending_n;
-    }
-    if (!e->supply || e->state == ERP_POWERING_OFF || e->state == ERP_UPDATING) {
-        /* ending or in the update, the link is off */
-        return;
     }
     if (e->deaf) {
         /* its receiver is off until the first chip select after the link arms */

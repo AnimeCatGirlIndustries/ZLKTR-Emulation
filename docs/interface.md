@@ -304,14 +304,15 @@ socket.) Then only what the kernel and the program do with a reply is left.
 
 | | A reply is past when |
 |---|---|
-| the mixer | an exchange that had it has ended. The first reply after the supply comes is the firmware's own: one handed over before it is taken up by it and never sent, and counts as past |
+| the mixer | an exchange that had it has ended. The first reply after the supply comes is the firmware's own: one handed over before it is taken up by it and goes with the second exchange, unless another waited behind it: then the second has that one, and both are past with it. One whose exchange a reset of the SoC cut is not sent again if another waits, and is past with that one |
 | a jog | the transfer that had it has ended: it is built after one accepted frame and sent two transfers later |
-| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it. One taken while a transfer runs changes the rest of that transfer's reply: the guest's check refuses it, and the one before it counts as past all the same. So send this one a reply at a time, and wait for each |
+| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it. One taken while a transfer runs changes the rest of that transfer's reply: the guest's check refuses it, and the one before it counts as past all the same. So does the switch or the key set over the monitor (`switch`, `key`), which are bytes of the same reply. So give this one a change at a time, by the socket or the monitor, and wait for each reply before the next. While its link is off (the power-down's last 0.3 s, the update) the guest is sent zeros and no reply becomes past; one handed over then stands over the supply's return and is past once it is sent |
 
 A transfer counts whatever the check of the frame it brought. The mixer's and the jogs' transfers
 are the driver's to start, so with no transfers nothing becomes past: a wait for `carried` is a wait
 for the guest to use the link. Both queue 64; past that the newest takes the last one's place, and
-the replaced one counts as past early. When the supply goes, what waits in the mixer's or a jog's queue is
+`carried` runs ahead by the number replaced until the newest has gone: then only the total
+ever sent says anything. When the supply goes, what waits in the mixer's or a jog's queue is
 dropped at its return and counts as past then; one still unread in the socket is taken when it is
 read, before or after the return, and counted once either way.
 

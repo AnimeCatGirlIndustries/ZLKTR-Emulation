@@ -70,7 +70,18 @@ static void the_guest_cannot_acknowledge_itself(void)
     CHECK(ack_read(&a, ACK_DONE) == 0);
     ack_write(&a, 8, 1);
     CHECK(ack_read(&a, 8) == 0);
-    CHECK(ack_read(&a, ACK_ASKED) == 1);
+    /* the next number, written elsewhere, asks nothing */
+    ack_write(&a, ACK_DONE, 2);
+    ack_write(&a, 8, 2);
+    CHECK(ack_read(&a, ACK_ASKED) == 1 && ack_read(&a, ACK_DONE) == 0);
+}
+
+static void no_number_after_the_last(void)
+{
+    Ack a = { .asked = UINT32_MAX, .done = UINT32_MAX };
+
+    ack_write(&a, ACK_ASKED, 0);
+    CHECK(ack_read(&a, ACK_ASKED) == UINT32_MAX);
 }
 
 static void an_answer_from_before_a_reset_acknowledges_nothing_after_it(void)
@@ -94,6 +105,7 @@ int main(void)
     RUN(several_requests_are_acknowledged_one_by_one_or_together);
     RUN(only_the_next_number_can_be_asked);
     RUN(the_guest_cannot_acknowledge_itself);
+    RUN(no_number_after_the_last);
     RUN(an_answer_from_before_a_reset_acknowledges_nothing_after_it);
     return check_report("ack");
 }

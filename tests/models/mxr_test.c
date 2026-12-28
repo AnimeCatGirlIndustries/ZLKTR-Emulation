@@ -211,6 +211,47 @@ static void handed_and_carried(void)
     CHECK(m.carried == base + 3);
 }
 
+/* The first reply after the supply comes is the firmware's own: one handed over before it is
+ * taken up by it, stands, and is past with the second exchange */
+static void one_handed_over_before_the_first_exchange(void)
+{
+    uint8_t in[MXR_REPLY_CHECKED] = { 0 };
+    uint32_t base = m.handed;
+
+    mxr_reset(&m, 0, 0);
+    in[17] = 0x10;
+    mxr_set_inputs(&m, in);
+    mxr_reply(&m, r);
+    send(0, 1, true, 10 * MS);
+    CHECK(r[17] == 0 && m.carried == base);
+    mxr_reply(&m, r);
+    send(0, 2, true, 20 * MS);
+    CHECK(r[17] == 0x10 && m.carried == base + 1);
+}
+
+/* More than the queue holds: the newest takes the last one's place. The count runs ahead by
+ * what was replaced, and only the total handed over says anything: not before the newest has gone */
+static void more_than_the_queue_holds(void)
+{
+    uint8_t in[MXR_REPLY_CHECKED] = { 0 };
+    uint32_t base = m.handed;
+
+    mxr_reset(&m, 0, 0);
+    mxr_reply(&m, r);
+    send(0, 1, true, 10 * MS);
+    for (int i = 1; i <= MXR_QUEUE + 2; i++) {
+        in[17] = i;
+        mxr_set_inputs(&m, in);
+    }
+    for (int i = 1; i <= MXR_QUEUE; i++) {
+        CHECK(m.carried < base + MXR_QUEUE + 2);
+        mxr_reply(&m, r);
+        send(0, i + 1, true, (i + 1) * 10 * MS);
+        CHECK(r[17] == (i < MXR_QUEUE ? i : MXR_QUEUE + 2));
+    }
+    CHECK(m.handed == base + MXR_QUEUE + 2 && m.carried == m.handed);
+}
+
 int main(void)
 {
     RUN(the_check_and_the_line);
@@ -221,5 +262,7 @@ int main(void)
     RUN(test_mode);
     RUN(inputs_and_reply);
     RUN(handed_and_carried);
+    RUN(one_handed_over_before_the_first_exchange);
+    RUN(more_than_the_queue_holds);
     return check_report("mxr");
 }

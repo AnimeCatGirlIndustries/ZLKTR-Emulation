@@ -367,9 +367,47 @@ static void handed_and_carried(void)
     erp_select(&e);
     send(0, 0, false, 4);               /* a frame that fails its check: the reply went all the same */
     CHECK(e.carried == 1);
+    /* the reply's own length is a whole reply, the frame's or not */
+    erp_set_inputs(&e, in, 5);
+    erp_select(&e);
+    erp_frame(&e, f, ERP_REPLY, 6);
+    CHECK(e.handed == 2 && e.carried == 2);
     /* the inputs stand over the supply's return, and so do the counts */
-    erp_power_up(&e, 5);
-    CHECK(e.handed == 1 && e.carried == 1);
+    erp_set_inputs(&e, in, 7);
+    erp_power_up(&e, 8);
+    CHECK(e.handed == 3 && e.carried == 2);
+    erp_select(&e);
+    send(0, 0, true, 9);
+    CHECK(e.carried == 3);
+}
+
+/* With the link off, ending or in the update, the reply is zeros: nothing handed over is past */
+static void nothing_is_carried_while_the_link_is_off(void)
+{
+    uint8_t in[ERP_INPUTS] = { 0 }, r[ERP_REPLY];
+
+    in[27] = 1;
+    for (int update = 0; update <= 1; update++) {
+        erp_init(&e, 0, 0);
+        if (update) {
+            e.state = ERP_UPDATING;
+        } else {
+            erp_select(&e);
+            send(0, ERP_POWER_OFF, true, 1);
+            CHECK(e.state == ERP_POWERING_OFF);
+        }
+        erp_set_inputs(&e, in, 2);
+        erp_select(&e);
+        erp_reply(&e, r);
+        send(0, 0, true, 3);
+        CHECK(r[27] == 0 && e.handed == 1 && e.carried == 0);
+    }
+    /* the supply back: they are sent, and then past */
+    erp_power_up(&e, 4);
+    erp_select(&e);
+    erp_reply(&e, r);
+    send(0, 0, true, 5);
+    CHECK(r[27] == 1 && e.carried == 1);
 }
 
 /* The line's changes are kept, the latest ERP_LOG of them. */
@@ -454,6 +492,7 @@ int main(void)
     RUN(byte_108_sets_the_side_lines);
     RUN(the_link_off);
     RUN(handed_and_carried);
+    RUN(nothing_is_carried_while_the_link_is_off);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);
     return check_report("erp");
