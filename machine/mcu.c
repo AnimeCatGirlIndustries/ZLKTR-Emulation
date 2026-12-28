@@ -30,7 +30,7 @@
 /* ---- a panel microcontroller on its SPI bus, as its firmware behaves on the link ----
  *
  * Each of the five has a firmware model (property "firmware"), a core with no QEMU in it,
- * to xz-linux's xz/docs/mculink/spec/: "power" (erp.c), "panel" (pnl.c), "mixer" (mxr.c),
+ * to xz-linux's xz/docs/mculink/spec/: "erp" (erp.c), "panel" (pnl.c), "mixer" (mxr.c),
  * "jog" (jog.c). This file puts them on the SPI bus, their ready or request lines and the
  * run directory's socket (the chardev "mcu-NAME").
  *
@@ -96,7 +96,7 @@ struct XzMcuState {
     uint8_t in[XZ_MCU_FRAME];       /* what the SoC sent this period, and the period before */
     uint8_t last_in[XZ_MCU_FRAME];
     uint32_t last_in_len;
-    char *firmware;                 /* "power", "panel", "mixer" or "jog" */
+    char *firmware;                 /* "erp", "panel", "mixer" or "jog" */
     bool power_controller;
     bool panel;
     Pnl pnl;
@@ -855,7 +855,7 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
     object_property_add_uint32_ptr(OBJECT(dev), "missed", &s->missed_periods, OBJ_PROP_FLAG_READ);
     object_property_add_uint32_ptr(OBJECT(dev), "lost", &s->lost, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(dev), "lost-ns", (uint64_t *)&s->lost_ns, OBJ_PROP_FLAG_READ);
-    s->power_controller = s->firmware && !strcmp(s->firmware, "power");
+    s->power_controller = s->firmware && !strcmp(s->firmware, "erp");
     s->panel = s->firmware && !strcmp(s->firmware, "panel");
     s->mixer = s->firmware && !strcmp(s->firmware, "mixer");
     s->jog = s->firmware && !strcmp(s->firmware, "jog");

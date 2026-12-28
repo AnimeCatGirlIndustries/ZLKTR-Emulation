@@ -69,7 +69,7 @@ Every control, light and jog display on the deck sits behind five microcontrolle
 SPI device to the processor: the power controller, the panel, the mixer and the two jog
 displays. Each is modelled as its firmware behaves on its link: `machine/erp.c`, `pnl.c`,
 `mxr.c` and `jog.c`, each a core with no QEMU in it, put on its SPI bus by `mcu.c`. Each link
-also has a socket in the run directory (`power`, `panel`, `mixer`, `jog-l`, `jog-r`), on which
+also has a socket in the run directory (`erp`, `panel`, `mixer`, `jog-l`, `jog-r`), on which
 a test sees what the SoC sends and stands what the microcontroller reads from the outside.
 A machine starts cold, as at the switch, with each microcontroller's start-up time counting
 from the machine's start; `--warm` starts it as after a warm restart, those times long over.
