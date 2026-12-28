@@ -12,7 +12,7 @@ The work is the loop and what the links' interrupts add while it runs, which is 
 on the owner's workstation (2026-12-28, kernel 5673a1b1, one sample each, other work beside them) took 5.6 to 8.3 s of
 the host's for 2.1 to 2.2 s of the machine's clock, v20261226-2 and v20261228-1 alike, and 2.0 to 2.1 s for 1.3 s with
 the links' ready lines held (`--link-hold-us 20000`). So two emulators are compared with the same options, and only
-where their clocks agree.
+where their clocks agree: by the second and third loop, for the first is up to 7 % shorter on the machine's clock.
 
 The host's time moves with whatever else the host does. It is reported and judged by nobody: the exit status is 1 only
 when a machine gave no figures.
@@ -20,6 +20,7 @@ when a machine gave no figures.
 import json
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -92,9 +93,13 @@ def measure(command, kernel, initrd, run):
             loops.append((said(f"speed: loop {n} ends") - host, clock.seconds() - own))
         return booted, loops
     finally:
-        if machine.poll() is None:
-            subprocess.run([command[0], "stop", "--run", run], stdout=subprocess.DEVNULL)
-        machine.wait(60)
+        # the start has become QEMU, which is this process's own child
+        machine.terminate()
+        try:
+            machine.wait(10)
+        except subprocess.TimeoutExpired:
+            machine.kill()
+            machine.wait()
 
 
 def main(kernel, initrd, *emulators):
@@ -115,4 +120,8 @@ def main(kernel, initrd, *emulators):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 4:
+        sys.exit('usage: probe.py KERNEL_DIR INITRD "ZLKTR_EMU [OPTION...]" ...')
+    # ended from outside, it still stops its machine and removes its directory
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
     sys.exit(main(*sys.argv[1:]))

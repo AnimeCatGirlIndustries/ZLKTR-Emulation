@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: "the tag the speed probe compares with"
+        description: "the tag the speed probe compares with, v20261226-2 or later (it starts it --counted)"
         default: "v20261226-2"
 
 permissions:
@@ -59,13 +59,16 @@ jobs:
       # The machine's own speed against a baseline tag, on this runner (tests/speed/run.sh):
       # ZLKTR-Linux's latest utility kernel with an initramfs holding only a fixed loop, on the
       # counted clock, which v20261226-2 is the first to have as the runners use it. Each of the
-      # two twice, in turn, since the runner's own speed moves. Reported, never judged
+      # two twice, in turn, since the runner's own speed moves. Its figures are reported, never
+      # judged; a machine that gives none fails the step, and with it a release
       - name: The machine's speed
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           ZLKTR_HOLDER: ci
           BASELINE: ${{ github.event.inputs.baseline || 'v20261226-2' }}
+        # with pipefail, which the default shell has not: the probe's status counts, not tee's
+        shell: bash
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
           git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
