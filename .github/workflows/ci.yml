@@ -83,7 +83,8 @@ jobs:
           gh release download --repo AnimeCatGirlIndustries/ZLKTR-Linux -p utility.tar.gz -O - | tar -xz -C "$RUNNER_TEMP/kernel"
           # a tag from before every start was counted has the option, and needs it
           base="$RUNNER_TEMP/base/.venv/bin/zlktr-emu"
-          if "$base" direct --help | grep -q -e --counted; then base="$base --counted"; fi
+          help=$("$base" direct --help)
+          case "$help" in *--counted*) base="$base --counted" ;; esac
           sh tests/speed/run.sh "$RUNNER_TEMP/kernel/utility" \
             "$base" \
             "$PWD/.venv/bin/zlktr-emu" \

@@ -43,7 +43,7 @@ def free_port():
 @dataclass
 class Launch:
     """One QEMU invocation, as parts: the deck's machine, four processors as on a deck. `argv()` is the command line: the lease's, which takes
-    the host's place or places for the machine and becomes QEMU with the same process id."""
+    a place for the machine and becomes QEMU with the same process id."""
     qemu: Path = QEMU
     kernel: Path | None = None
     dtb: Path | None = None
