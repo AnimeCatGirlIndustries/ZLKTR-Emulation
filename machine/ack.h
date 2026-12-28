@@ -3,10 +3,8 @@
  * outside, so that neither waits a fixed time for the other: two counts, ASKED and DONE.
  * No part of the SoC or the deck: only checks use it, and nothing in a device tree names it.
  *
- * The guest makes itself ready, says what it wants in its own way, and writes ASKED its
- * value plus 1. The outside does everything asked up to that number, in order, and then sets
- * DONE to it. The guest waits for DONE to reach it. DONE says that the outside has acted,
- * not that the guest has received what came of it.
+ * How the two sides use them, and what each may rely on: docs/interface.md, "An
+ * acknowledgement between the guest and its driver".
  *
  * Both are 0 at every reset of the machine and only rise between two. A write of ASKED that is not the
  * next number is dropped (one asker at a time: two would spoil each other's), and DONE is

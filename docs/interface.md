@@ -261,7 +261,8 @@ two counts, and neither for a fixed time.
 2. The driver does what the request with that number says, after every one before it, waits
    until `asked` is at least that number, and then sets `done` to it. The request and the word
    do not come in step: a console's line is still on its way when `asked` has risen. So the
-   driver goes by the request it has read, never by `asked` alone.
+   driver goes by the request it has read, never by `asked` alone. Its wait for `asked` ends by
+   itself too: the program may have died between the two, or a reset come.
 3. The guest waits until `done` is at least its number. If it started something for the driver
    to see, it goes on there; if it was to be there while the driver acted, it stays until then,
    and then still waits for the event itself: `done` says that the driver has acted, not that
@@ -274,8 +275,8 @@ Rules:
 - One asker at a time in the guest. A write that is not `asked` plus 1 is dropped, so two askers
   at once, or a wrong number, show as a request never acknowledged.
 - `done` is refused above `asked`, so an answer to a request from before a reset acknowledges
-  nothing. The driver reads `resets` before it sets `done`, and drops what was asked before a
-  reset. What that leaves is a reset and as many new requests between the two commands.
+  nothing. The driver reads `resets` after its wait for `asked` and before it sets `done`, and
+  drops what was asked before a reset. What that leaves is a reset and as many new requests between the two commands.
 - The guest's wait ends by itself, at 60 s of its own clock, as a failure of its own ("not
   acknowledged: asked N, done M"), never as an event that did not come.
 - Only words of 32 bits. The rest of the page reads 0 and drops writes.
@@ -306,7 +307,7 @@ socket.) Then only what the kernel and the program do with a reply is left.
 |---|---|
 | the mixer | an exchange that had it has ended. The first reply after the supply comes is the firmware's own: one handed over before it is taken up by it and goes with the second exchange, unless another waited behind it: then the second has that one, and both are past with it. One whose exchange a reset of the SoC cut is not sent again if another waits, and is past with that one |
 | a jog | the transfer that had it has ended: it is built after one accepted frame and sent two transfers later |
-| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it. One taken while a transfer runs changes the rest of that transfer's reply: the guest's check refuses it, and the one before it counts as past all the same. So does the switch or the key set over the monitor (`switch`, `key`), which are bytes of the same reply. So give this one a change at a time, by the socket or the monitor, and wait for each reply before the next. While its link is off (the power-down's last 0.3 s, the update) the guest is sent zeros and no reply becomes past; one handed over then stands over the supply's return and is past once it is sent |
+| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it. One taken while a transfer runs changes the rest of that transfer's reply: the guest may refuse it by its check, or already have the new one, and the one before it counts as past all the same. So does the switch or the key set over the monitor (`switch`, `key`), which are bytes of the same reply. So give this one a change at a time, by the socket or the monitor, and wait for each reply before the next. While its link is off (the power-down's last 0.3 s, the update) the guest is sent zeros and no reply becomes past; one handed over then stands over the supply's return and is past once it is sent |
 
 A transfer counts whatever the check of the frame it brought. The mixer's and the jogs' transfers
 are the driver's to start, so with no transfers nothing becomes past: a wait for `carried` is a wait
