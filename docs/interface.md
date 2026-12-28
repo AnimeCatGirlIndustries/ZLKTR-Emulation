@@ -171,7 +171,7 @@ sets its side lines (`ERP_REQ`, and `ERP_WRITE` with `ERP_PNL_WRITE`), low in mo
 deck runs. The machine's reset does not touch the controller.
 
 The outside world's two inputs, the power switch (on at start) and the second key, are set with
-`qom-set` (`switch`, `key`) or by a peer on `DIR/power` writing a whole reply of 36 bytes that
+`qom-set` (`switch`, `key`) or by a peer on `DIR/erp` writing a whole reply of 36 bytes that
 passes the links' check (32 bytes, a CRC-16/X-25 over them high byte first, two zero bytes):
 its first 32 bytes are every input the controller reports (byte 27 bit 0 the switch, byte 24
 bit 0 the second key, the analogue words at 2 to 5 and 14 to 17, the key bits at 6 to 11 and 18
@@ -194,7 +194,7 @@ replies; the microcontroller's own bits go over them.
 
 | Device | Reply | A far end's whole reply |
 |---|---|---|
-| power | the inputs, `01 00` at 28 and 29, its check | stands every input until the next |
+| erp | the inputs, `01 00` at 28 and 29, its check | stands every input until the next |
 | panel | the echo of the last accepted frame's twelve bytes, one transfer late, `01 00`, the write line's bit (`write`), its check | not used: no control is on this link |
 | mixer | the inputs with byte 0 bit 7 (standby prepared, 11 ms into a standby request, for good), bit 6 (the frame's), bit 4 and byte 1 (test mode); the first reply's idle bit clear | one an exchange, queued, the last standing; its first 52 bytes |
 | jog-l, jog-r | built from each accepted frame and sent two transfers later: the inputs with byte 0 bits 7, 6, 2, 0 the frame's, bit 4 and byte 1 test mode; the version reversed in the first replies; nothing for 6 s after the supply comes | one a frame, queued, the last standing; its first 20 bytes |
