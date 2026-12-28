@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: "the tag the speed probe compares with, v20261226-2 or later (it starts it --counted)"
+        description: "the tag the speed probe compares with, v20261226-2 or later (the first on the counted clock)"
         default: "v20261226-2"
 
 permissions:
@@ -81,12 +81,15 @@ jobs:
           gh release download "$BASELINE" --repo "$GITHUB_REPOSITORY" -p '*linux-arm64.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/base"
           (cd "$RUNNER_TEMP/base" && uv sync -q)
           gh release download --repo AnimeCatGirlIndustries/ZLKTR-Linux -p utility.tar.gz -O - | tar -xz -C "$RUNNER_TEMP/kernel"
+          # a tag from before every start was counted has the option, and needs it
+          base="$RUNNER_TEMP/base/.venv/bin/zlktr-emu"
+          if "$base" direct --help | grep -q -e --counted; then base="$base --counted"; fi
           sh tests/speed/run.sh "$RUNNER_TEMP/kernel/utility" \
-            "$RUNNER_TEMP/base/.venv/bin/zlktr-emu --counted" \
-            "$PWD/.venv/bin/zlktr-emu --counted" \
-            "$RUNNER_TEMP/base/.venv/bin/zlktr-emu --counted" \
-            "$PWD/.venv/bin/zlktr-emu --counted" \
-            "$PWD/.venv/bin/zlktr-emu --counted --link-hold-us 20000" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$base" \
+            "$PWD/.venv/bin/zlktr-emu" \
+            "$base" \
+            "$PWD/.venv/bin/zlktr-emu" \
+            "$PWD/.venv/bin/zlktr-emu --link-hold-us 20000" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: The release asset
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

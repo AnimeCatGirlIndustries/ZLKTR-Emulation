@@ -97,7 +97,7 @@ def probe(tmp_path, monkeypatch):
 
 
 def test_it_says_the_host_s_time_for_each_loop_and_the_machine_s_clock_beside_it(probe):
-    done, calls = probe(["--counted"], ["--counted", "--link-hold-us", "20000"])
+    done, calls = probe([], ["--link-hold-us", "20000"])
     assert done.returncode == 0, done.stdout + done.stderr
     lines = done.stdout.splitlines()
     assert len(lines) == 2
@@ -111,19 +111,18 @@ def test_it_says_the_host_s_time_for_each_loop_and_the_machine_s_clock_beside_it
         assert figures.groups()[4:] == ("1.000", "1.000", "1.000")
     # each emulator got its own options
     assert [call[0] for call in calls] == ["direct", "direct"]
-    assert ["--counted" in call for call in calls] == [True, True]
     assert ["--link-hold-us" in call for call in calls] == [False, True]
 
 
 @pytest.mark.parametrize("wrong, said", [("refused", "emulator is held: somebody"), ("ends", "qemu fell over"), ("no clock", "no such property")])
 def test_a_machine_that_gives_no_figures_is_a_failure_with_what_its_command_said(probe, wrong, said):
-    done, calls = probe(["--counted"], wrong=wrong)
+    done, calls = probe([], wrong=wrong)
     assert done.returncode == 1
     assert "no measurement" in done.stdout and said in done.stdout
 
 
 def test_ended_from_outside_it_leaves_no_machine_and_no_directory(probe, tmp_path):
-    running = subprocess.Popen([sys.executable, "-I", PROBE, tmp_path, tmp_path / "speed.cpio", f"{probe.machine} --counted"],
+    running = subprocess.Popen([sys.executable, "-I", PROBE, tmp_path, tmp_path / "speed.cpio", probe.machine],
                                stdout=subprocess.DEVNULL, env=os.environ | {"FAKE": "mute"})
     deadline = time.monotonic() + 30
     while not list(probe.runs.glob("*/qmp")):

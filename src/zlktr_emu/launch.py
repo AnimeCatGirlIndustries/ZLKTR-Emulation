@@ -10,14 +10,14 @@ from zlktr_emu import lease
 
 ROOT = Path(__file__).resolve().parents[2]
 QEMU = ROOT / "build" / "qemu" / "qemu-system-arm"
-# A counted machine's clock: QEMU's virtual clock moved by the instructions the guest runs,
+# The machine's clock: QEMU's virtual clock moved by the instructions the guest runs,
 # 2^shift ns each, and by the host's clock only while the guest idles. The shift is the guest's
 # speed, its four processors taking turns on the one count (work on all four at once takes four
-# times the guest's time it takes on one), so one value for every counted machine. Measured 2026-12-26 on the kernel's
+# times the guest's time it takes on one), so one value for every machine. Measured 2026-12-26 on the kernel's
 # 82 cases (the umbrella's development guide, "Emulator time"): at 1 no guest time-out was
 # introduced; at 2 and 3 an SPI transfer in PIO timed out at the boot and the links' rate fell.
 COUNTED_SHIFT = 1
-# The longest round of a counted machine's processors' turns, in ns of the machine's clock (the
+# The longest round of the machine's processors' turns, in ns of the machine's clock (the
 # machine's `round-ns`; with four processors a turn is at most a quarter of it). Without it a
 # round lasts to the clock's next deadline (100 ms at most) unless the host cuts it short, and
 # a processor spinning while it waits for another is charged its share of every round: the
@@ -69,7 +69,6 @@ class Launch:
     # the sound path's far end's rate, in millihertz: the unit's 44,100,400 when not given
     sound_rate: int | None = None
     link_hold_us: int | None = None
-    counted: bool = False
     warm: bool = False
     # two machines on one wire: the socket both name, and whether this one listens on it (the
     # first started) or connects to it. The guest of the one that listens takes 10.0.2.15 from
@@ -80,12 +79,6 @@ class Launch:
     pcap: Path | None = None
     # how long `xs` may queue for the emulator's lease before the machine is refused
     lease_wait: int = 0
-    # the host to itself: every place of the lease, for a counted machine whose timing is what is tested
-    # (one on the host's clock takes them all unasked)
-    lease_sole: bool = False
-    # the host to itself and quiet: for a machine whose run asserts a time (the lease's --timed);
-    # with lease_sole too it is the timed run that is asked for, which is sole already
-    lease_timed: bool = False
     # a directory for the graphics cores' operation logs, gpu2d.log and gpu3d.log
     gpu_logs: Path | None = None
     void_log: Path | None = None
@@ -93,18 +86,16 @@ class Launch:
 
     def argv(self):
         # started under the emulator's lease (lease.py); the run directory is noted for whoever looks
-        # at the holder. A place is for a machine of one host thread, which a counted one is: on the
-        # host's clock the guest's four processors take four, so such a machine takes every place
+        # at the holder. A place is for a machine of one host thread for its processors, which every one is
         where = self.mcu_dir or (self.qmp.parent if self.qmp is not None else None)
-        a = lease.run([("run", where)] if where is not None else [], self.lease_wait,
-                      self.lease_sole or not self.counted, self.lease_timed)
-        machine = "xdj-xz" if self.wire is None else "xdj-xz,wire=wire-socket"
+        a = lease.run([("run", where)] if where is not None else [], self.lease_wait)
+        machine = f"xdj-xz,round-ns={COUNTED_ROUND_NS}"
+        if self.wire is not None:
+            machine += ",wire=wire-socket"
         if self.tftp is not None and self.boot_host:
             # the network that serves a boot image has the host that says so: a loader takes
             # its boot server from that host's answer, not from the lease (machine/boothost.h)
             machine += ",boot-host=on"
-        if self.counted:
-            machine += f",round-ns={COUNTED_ROUND_NS}"
         a += [str(self.qemu), "-M", machine, "-m", "1G", "-smp", "4", "-display", self.display,
              "-serial", self.serial, "-monitor", "none"]
         for flag, path in (("-kernel", self.kernel), ("-dtb", self.dtb), ("-initrd", self.initrd)):
@@ -166,13 +157,12 @@ class Launch:
             a += ["-global", f"xdj-xz-mcu.hold-us={self.link_hold_us}"]
         if self.warm:
             a += ["-global", "xdj-xz-mcu.warm=on"]
-        if self.counted:
-            # one host thread for the guest's four processors, and what the guest reads on its clock
-            # does not move with the host's load. Asleep while idle: a host program that talks to
-            # the guest (a far end, SSH, the boot server) is on the host's clock, and the guest's
-            # must not run ahead of it. The SoC's real-time clock on the same count (QEMU's own
-            # default for it is the host's clock whatever the guest's is)
-            a += ["-icount", f"shift={COUNTED_SHIFT},sleep=on", "-rtc", "clock=vm"]
+        # one host thread for the guest's four processors, and what the guest reads on its clock
+        # does not move with the host's load. Asleep while idle: a host program that talks to
+        # the guest (a far end, SSH, the boot server) is on the host's clock, and the guest's
+        # must not run ahead of it. The SoC's real-time clock on the same count (QEMU's own
+        # default for it is the host's clock whatever the guest's is)
+        a += ["-icount", f"shift={COUNTED_SHIFT},sleep=on", "-rtc", "clock=vm"]
         if self.gpu_logs is not None:
             for core in ("gpu2d", "gpu3d"):
                 a += ["-chardev", f"file,id={core},path={self.gpu_logs / (core + '.log')}"]
