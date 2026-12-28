@@ -503,6 +503,9 @@ static void xz_mcu_cs(void *opaque, int n, int level)
         } else {
             s->pos = 0;
             s->missed = s->released_ns && now - s->released_ns < XZ_MCU_REARM_NS;
+            if (s->power_controller && !s->missed) {
+                erp_select(&s->erp);
+            }
         }
         return;
     }
@@ -873,6 +876,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         object_property_add_str(OBJECT(dev), "state", xz_mxr_get_state, NULL);
         object_property_add_bool(OBJECT(dev), "prepared", xz_mxr_get_prepared, NULL);
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->mxr.accepted, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "handed", &s->mxr.handed, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "carried", &s->mxr.carried, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->mxr.refused, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "bodies", &s->mxr.bodies, OBJ_PROP_FLAG_READ);
     }
@@ -885,6 +890,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         xz_jog_settings(s);
         s->mxr_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mxr_timer, s);
         object_property_add_uint32_ptr(OBJECT(dev), "accepted", &s->jg.accepted, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "handed", &s->jg.handed, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "carried", &s->jg.carried, OBJ_PROP_FLAG_READ);
         object_property_add_uint32_ptr(OBJECT(dev), "refused", &s->jg.refused, OBJ_PROP_FLAG_READ);
         object_property_add(OBJECT(dev), "lights", "uint8", xz_jog_get_u8, NULL, NULL, NULL);
         object_property_add(OBJECT(dev), "backlight", "uint8", xz_jog_get_u8, NULL, NULL, NULL);
@@ -921,6 +928,8 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         s->erp_resume = qemu_bh_new(xz_erp_resume, s);
         s->erp_restart = timer_new_ms(QEMU_CLOCK_REALTIME, xz_erp_restart, s);
         xz_erp_properties(s);
+        object_property_add_uint32_ptr(OBJECT(dev), "handed", &s->erp.handed, OBJ_PROP_FLAG_READ);
+        object_property_add_uint32_ptr(OBJECT(dev), "carried", &s->erp.carried, OBJ_PROP_FLAG_READ);
     }
     qdev_init_gpio_out_named(DEVICE(dev), &s->ready, "ready", 1);
     qdev_init_gpio_out_named(DEVICE(dev), &s->write_line, "write-lines", 1);

@@ -131,6 +131,43 @@ static void the_lights(void)
     CHECK(!j.standby);
 }
 
+/* Each reply handed over is counted, and counted again once a whole transfer had it: built
+ * after one accepted frame, sent two transfers later. */
+static void handed_and_carried(void)
+{
+    uint8_t in[JOG_REPLY_CHECKED] = { 0 };
+    uint32_t base = j.handed;           /* the tests before this one's */
+
+    jog_reset(&j, 0, 0);
+    CHECK(j.handed == base && j.carried == base);
+    in[4] = 1;
+    jog_set_inputs(&j, in);
+    in[4] = 0;
+    jog_set_inputs(&j, in);
+    CHECK(j.handed == base + 2 && j.carried == base);
+    for (int i = 1; i <= 5; i++) {
+        /* the third's frame fails its check: its reply went all the same, and goes again */
+        static const uint8_t key[] = { 0, 0, 1, 1, 0 };
+        static const uint32_t carried[] = { 0, 0, 1, 1, 2 };
+
+        jog_reply(&j, r);
+        CHECK((r[4] & 1) == key[i - 1]);
+        CHECK(j.carried == base + (i == 1 ? 0 : carried[i - 2]));      /* the transfer has only begun */
+        frame(0, 0, 0, 0, i != 3);
+        jog_frame(&j, f, i * 10 * MS);
+        CHECK(j.carried == base + carried[i - 1]);
+    }
+    /* the supply's return drops what waited; the counts never go back, and it counts as past */
+    jog_set_inputs(&j, in);
+    CHECK(j.handed == base + 3 && j.carried == base + 2);
+    jog_reset(&j, 100 * MS, 0);
+    CHECK(j.handed == base + 3 && j.carried == base + 3);
+    jog_reply(&j, r);
+    frame(0, 0, 0, 0, true);
+    jog_frame(&j, f, 110 * MS);
+    CHECK(j.carried == base + 3);
+}
+
 int main(void)
 {
     RUN(the_6_s_and_the_line);
@@ -138,5 +175,6 @@ int main(void)
     RUN(the_inputs);
     RUN(test_mode);
     RUN(the_lights);
+    RUN(handed_and_carried);
     return check_report("jog");
 }

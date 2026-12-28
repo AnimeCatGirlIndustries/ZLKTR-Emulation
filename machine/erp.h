@@ -165,6 +165,9 @@ typedef struct {
     ErpChange log[ERP_LOG];
     uint32_t log_len;
     uint32_t count[ERP_COUNT_KINDS];
+    uint32_t handed;        /* the far end's replies taken since the machine's start */
+    uint32_t carried;       /* and the last of them that stood through a whole transfer */
+    uint32_t sending_n;     /* the last of them as the transfer on the link now began */
 } Erp;
 
 /* At the machine's start, `now`: the 10 s timer has `hold_ns` left (0: already out, as on a
@@ -172,6 +175,8 @@ typedef struct {
 void erp_init(Erp *e, int64_t now, int64_t hold_ns);
 /* The 10 s timer set to end `hold_ns` after `now`. */
 void erp_hold(Erp *e, int64_t now, int64_t hold_ns);
+/* A transfer begins: the chip select has gone low. */
+void erp_select(Erp *e);
 /* What a transfer of `n` bytes sent; the timers are brought to `now` first. */
 void erp_frame(Erp *e, const uint8_t *frame, size_t n, int64_t now);
 /* The timers brought to `now`. */

@@ -84,6 +84,11 @@ typedef struct {
     bool test;
     uint8_t test_number;
     uint32_t accepted, refused;
+    uint32_t handed;            /* the far end's replies taken since the machine's start */
+    uint32_t carried;           /* and how many of them are past: a whole transfer has
+                                 * had them, or the supply's return dropped them */
+    uint32_t built_n, armed_n, sending_n;   /* the last of them in `built`, in `armed` and on
+                                             * the link now */
 } Jog;
 
 /* The main supply coming: starting, with `start_ns` of its 6 s left (0: running already). */

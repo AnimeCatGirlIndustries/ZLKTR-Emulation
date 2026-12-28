@@ -178,6 +178,39 @@ static void inputs_and_reply(void)
     CHECK(!(r[11] & 0x80));
 }
 
+/* Each reply handed over is counted, and counted again once a whole exchange had it */
+static void handed_and_carried(void)
+{
+    uint8_t in[MXR_REPLY_CHECKED] = { 0 };
+    uint32_t base = m.handed;   /* the tests before this one's */
+
+    mxr_reset(&m, 0, 0);
+    mxr_reply(&m, r);           /* the first after a reset is the firmware's own */
+    send(0, 1, true, 10 * MS);
+    in[17] = 0x10;
+    mxr_set_inputs(&m, in);
+    in[17] = 0;
+    mxr_set_inputs(&m, in);
+    CHECK(m.handed == base + 2 && m.carried == base);
+    mxr_reply(&m, r);
+    CHECK(r[17] == 0x10 && m.carried == base);     /* the exchange has only begun */
+    send(0, 2, false, 20 * MS);                 /* a frame that fails its check: the reply went all the same */
+    CHECK(m.carried == base + 1);
+    mxr_reply(&m, r);
+    send(0, 3, true, 30 * MS);
+    CHECK(r[17] == 0 && m.carried == base + 2);
+    mxr_reply(&m, r);
+    send(0, 4, true, 40 * MS);
+    CHECK(m.carried == base + 2);
+    /* the supply's return drops what waited; the counts never go back, and it counts as past */
+    mxr_set_inputs(&m, in);
+    mxr_reset(&m, 50 * MS, 0);
+    CHECK(m.handed == base + 3 && m.carried == base + 3);
+    mxr_reply(&m, r);
+    send(0, 1, true, 60 * MS);
+    CHECK(m.carried == base + 3);
+}
+
 int main(void)
 {
     RUN(the_check_and_the_line);
@@ -187,5 +220,6 @@ int main(void)
     RUN(standby_taken_away);
     RUN(test_mode);
     RUN(inputs_and_reply);
+    RUN(handed_and_carried);
     return check_report("mxr");
 }

@@ -20,7 +20,11 @@ const char *const mxr_state_name[] = {
 
 void mxr_reset(Mxr *m, int64_t now, int64_t arm_ns)
 {
+    uint32_t handed = m->handed;
+
     memset(m, 0, sizeof(*m));
+    /* what waited is gone with the supply: past, and the counts run on */
+    m->handed = m->carried = m->sending_n = handed;
     m->state = MXR_WAITING;
     m->armed_at = now + (arm_ns > 0 ? arm_ns : 0);
     m->standby_since = MXR_NEVER;
@@ -80,6 +84,8 @@ void mxr_frame(Mxr *m, const uint8_t frame[MXR_FRAME], int64_t now)
     uint16_t counter;
 
     mxr_advance(m, now);
+    /* the exchange is whole, whatever it brought */
+    m->carried = m->sending_n;
     if (mcu_check_crc(frame, MXR_CHECKED) != (uint16_t)(frame[MXR_CHECKED] << 8 | frame[MXR_CHECKED + 1])) {
         m->refused++;
         m->busy_until = now + (m->busy_ns > MXR_REARM_NS ? m->busy_ns : MXR_REARM_NS);
@@ -133,6 +139,7 @@ bool mxr_ready(const Mxr *m, int64_t now)
 
 void mxr_set_inputs(Mxr *m, const uint8_t inputs[MXR_REPLY_CHECKED])
 {
+    m->handed++;
     if (m->queued == MXR_QUEUE) {
         /* full: the newest stands in for the last queued */
         memcpy(m->queue[(m->queue_head + MXR_QUEUE - 1) % MXR_QUEUE], inputs, MXR_REPLY_CHECKED);
@@ -151,6 +158,7 @@ void mxr_reply(Mxr *m, uint8_t reply[MXR_FRAME])
         m->queue_head = (m->queue_head + 1) % MXR_QUEUE;
         m->queued--;
     }
+    m->sending_n = m->handed - m->queued;
     memset(reply, 0, MXR_FRAME);
     memcpy(reply, m->inputs, MXR_REPLY_CHECKED);
     reply[0] &= ~(0x80 | 0x40 | 0x10 | 0x08 | 0x01);

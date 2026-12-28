@@ -57,6 +57,7 @@ run wire wire
 run boothost boothost
 run mcu_check mcu_check
 run tusb4020 tusb4020
+run ack ack
 if ! "$matched"; then
   echo "unknown model: $model" >&2
   exit 2

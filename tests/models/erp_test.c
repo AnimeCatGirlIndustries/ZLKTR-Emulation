@@ -347,6 +347,31 @@ static void the_reply(void)
     }
 }
 
+/* Each reply handed over is counted, and counted again once a transfer that began after it
+ * has clocked all of it: the newest stands at once, so one may never have been sent. */
+static void handed_and_carried(void)
+{
+    uint8_t in[ERP_INPUTS] = { 0 };
+
+    erp_init(&e, 0, 0);
+    in[27] = 1;
+    erp_select(&e);
+    erp_set_inputs(&e, in, 1);          /* handed over inside a transfer: not that one's */
+    CHECK(e.handed == 1 && e.carried == 0);
+    send(0, 0, true, 2);
+    CHECK(e.carried == 0);
+    erp_select(&e);
+    CHECK(e.carried == 0);
+    erp_frame(&e, f, ERP_REPLY - 1, 3); /* cut short: not all of the reply */
+    CHECK(e.carried == 0);
+    erp_select(&e);
+    send(0, 0, false, 4);               /* a frame that fails its check: the reply went all the same */
+    CHECK(e.carried == 1);
+    /* the inputs stand over the supply's return, and so do the counts */
+    erp_power_up(&e, 5);
+    CHECK(e.handed == 1 && e.carried == 1);
+}
+
 /* The line's changes are kept, the latest ERP_LOG of them. */
 static void the_log_keeps_the_latest(void)
 {
@@ -428,6 +453,7 @@ int main(void)
     RUN(the_standby_light_and_mode);
     RUN(byte_108_sets_the_side_lines);
     RUN(the_link_off);
+    RUN(handed_and_carried);
     RUN(the_reply);
     RUN(the_log_keeps_the_latest);
     return check_report("erp");

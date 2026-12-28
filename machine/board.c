@@ -23,7 +23,9 @@
  *   - under all of them, a region that counts what no model answers (void.c);
  *   - one virtio-mmio transport in a hole of the SoC's map (0x02300000, SPI 100, as the
  *     emulator's variant of the device tree declares it), carrying the entropy stand-in (the
- *     crypto block has no model). It is not on the deck.
+ *     crypto block has no model). It is not on the deck;
+ *   - beside it the acknowledgement between a guest's program and what drives the machine
+ *     (ack.h, at 0x02301000), for checks alone.
  *
  * Wiring is from the stock board file's XZ branch; see the device tree for each line.
  *
@@ -55,6 +57,7 @@
 #include "exec/icount.h"
 #include "xdj-xz.h"
 #include "sound.h"
+#include "ack.h"
 
 /*
  * Each panel bus: the ECSPI (1-based, as the SoC names them), the GPIO its ready or
@@ -98,6 +101,8 @@ static const struct {
  * in a reserved part of the SoC's map, on an interrupt of a block the machine does not have */
 #define XZ_VIRTIO_ADDR 0x02300000
 #define XZ_VIRTIO_IRQ 100
+/* and the acknowledgement's page (ack.h), in the same part, which no tree declares */
+#define XZ_ACK_ADDR 0x02301000
 
 static struct arm_boot_info xz_binfo = {
     .loader_start = FSL_IMX6_MMDC_ADDR,
@@ -337,6 +342,50 @@ static void xz_set_clock_mark(Object *obj, Visitor *v, const char *name, void *o
     timer_mod(xz_mark_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1);
 }
 
+/* The acknowledgement (ack.h): the guest's two words at XZ_ACK_ADDR, and "asked" and "done"
+ * of the machine, the second set from outside. */
+static Ack xz_ack;
+
+static uint64_t xz_ack_read(void *opaque, hwaddr offset, unsigned size)
+{
+    return ack_read(&xz_ack, offset);
+}
+
+static void xz_ack_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+    ack_write(&xz_ack, offset, value);
+}
+
+static const MemoryRegionOps xz_ack_ops = {
+    .read = xz_ack_read,
+    .write = xz_ack_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void xz_ack_reset(void *opaque)
+{
+    ack_reset(&xz_ack);
+}
+
+static void xz_get_done(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    visit_type_uint32(v, name, &xz_ack.done, errp);
+}
+
+static void xz_set_done(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+{
+    uint32_t number;
+
+    if (!visit_type_uint32(v, name, &number, errp)) {
+        return;
+    }
+    if (!ack_done(&xz_ack, number)) {
+        error_setg(errp, "done: %u is not between what is done, %u, and what is asked, %u", number, xz_ack.done, xz_ack.asked);
+    }
+}
+
 /* A bound on a round of the processors' turns on a counted clock ("round-ns", ns of the
  * machine's clock, at least ROUND_NS_MIN; 0, the default, is none). A counted machine runs its
  * processors in turn on one thread: a round's budget is the time to the clock's next deadline
@@ -396,6 +445,9 @@ static void xz_init(MachineState *machine)
     xz_mark_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mark, NULL);
     object_property_add(OBJECT(machine), "clock-mark", "uint32", xz_get_clock_mark, xz_set_clock_mark, NULL, NULL);
     object_property_add_uint64_ptr(OBJECT(machine), "clock-mark-ns", &xz_mark_ns, OBJ_PROP_FLAG_READ);
+    qemu_register_reset(xz_ack_reset, NULL);
+    object_property_add_uint32_ptr(OBJECT(machine), "asked", &xz_ack.asked, OBJ_PROP_FLAG_READ);
+    object_property_add(OBJECT(machine), "done", "uint32", xz_get_done, xz_set_done, NULL, NULL);
 
     s = FSL_IMX6(object_new(TYPE_FSL_IMX6));
     object_property_add_child(OBJECT(machine), "soc", OBJECT(s));
@@ -715,6 +767,14 @@ static void xz_init(MachineState *machine)
         object_property_add_child(OBJECT(machine), "void", OBJECT(dev));
         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
         sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, XZ_VOID_BASE, -1000);
+    }
+
+    /* the acknowledgement's page */
+    {
+        MemoryRegion *ack = g_new(MemoryRegion, 1);
+
+        memory_region_init_io(ack, OBJECT(machine), &xz_ack_ops, NULL, "xdj-xz-ack", ACK_REGION);
+        memory_region_add_subregion(get_system_memory(), XZ_ACK_ADDR, ack);
     }
 
     /* the virtio-mmio transport */

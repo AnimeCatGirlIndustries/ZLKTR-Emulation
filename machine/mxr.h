@@ -101,6 +101,10 @@ typedef struct {
     int64_t busy_ns;            /* the hold after an accepted frame: MXR_BUSY_NS unless a run
                                  * chooses another (a departure from the unit, parity.md) */
     uint32_t accepted, refused, bodies;
+    uint32_t handed;            /* the far end's replies taken since the machine's start */
+    uint32_t carried;           /* and how many of them are past: a whole transfer has
+                                 * had them, or the supply's return dropped them */
+    uint32_t sending_n;         /* the last of them in the reply on the link now */
 } Mxr;
 
 /* The main supply coming: waiting, with `arm_ns` of its 7,000 ms left (0: armed already). */

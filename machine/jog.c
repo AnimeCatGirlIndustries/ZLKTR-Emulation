@@ -19,7 +19,11 @@ static void jog_stamp(uint8_t reply[JOG_REPLY])
 
 void jog_reset(Jog *j, int64_t now, int64_t start_ns)
 {
+    uint32_t handed = j->handed;
+
     memset(j, 0, sizeof(*j));
+    /* what waited is gone with the supply: past, and the counts run on */
+    j->handed = j->carried = j->built_n = j->armed_n = j->sending_n = handed;
     j->running_at = now + (start_ns > 0 ? start_ns : 0);
     j->busy_ns = JOG_BUSY_NS;
     /* the firmware's own defaults until a far end stands its inputs: the calibration pair 4
@@ -84,12 +88,15 @@ static void jog_build(Jog *j, const uint8_t frame[JOG_FRAME])
     r[1] = (r[1] & ~7) | (j->test ? j->test_number : 0);
     jog_stamp(r);
     j->have_built = true;
+    j->built_n = j->handed - j->queued;
 }
 
 void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
 {
     bool rose6;
 
+    /* the transfer is whole, whatever it brought */
+    j->carried = j->sending_n;
     if (mcu_check_crc(frame, JOG_CHECKED) != (uint16_t)(frame[JOG_CHECKED] << 8 | frame[JOG_CHECKED + 1])) {
         j->refused++;
         j->busy_until = now + (j->busy_ns > JOG_REARM_NS ? j->busy_ns : JOG_REARM_NS);
@@ -108,6 +115,7 @@ void jog_frame(Jog *j, const uint8_t frame[JOG_FRAME], int64_t now)
     /* armed again with the reply it had before this frame: the one built from the last */
     if (j->have_built) {
         memcpy(j->armed, j->built, JOG_REPLY);
+        j->armed_n = j->built_n;
     }
     jog_build(j, frame);
     j->busy_until = now + (rose6 && JOG_REARM_NS > j->busy_ns ? JOG_REARM_NS : j->busy_ns);
@@ -117,11 +125,13 @@ void jog_reply(Jog *j, uint8_t reply[JOG_FRAME])
 {
     memset(reply, 0, JOG_FRAME);
     memcpy(reply, j->armed, JOG_REPLY);
+    j->sending_n = j->armed_n;
     j->replies++;
 }
 
 void jog_set_inputs(Jog *j, const uint8_t inputs[JOG_REPLY_CHECKED])
 {
+    j->handed++;
     if (j->queued == JOG_QUEUE) {
         memcpy(j->queue[(j->queue_head + JOG_QUEUE - 1) % JOG_QUEUE], inputs, JOG_REPLY_CHECKED);
         return;

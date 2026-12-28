@@ -235,6 +235,8 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | the mixer: `state` (`waiting`, `armed`, `running`, `standby-asked`, `standby-prepared`, `standby-done`, `test`), `prepared`, `accepted`, `refused`, `bodies` (frames whose counter moved), read | `qom-get` on `/machine/mcu-mixer` |
 | each jog: `lights` (bit 0 PLAY, 1 CUE, 2 LOOP IN, 3 LOOP OUT), `ring`, `backlight` (0 off, 1 to 16, 0x80 the screen saver's level), `display-dark` (since a standby request), `accepted`, `refused`, read | `qom-get` on `/machine/mcu-jog-l`, `/machine/mcu-jog-r` |
 | the power controller: `mute-line` (true: high, the outputs on), `supply`, `fault`, `lights-dark` (the last accepted frame's light blocks, bytes 0 to 103, all zero), `standby-light` (the last accepted frame's byte 104 bit 0; in standby, lit while the switch is on), `mode` (the last accepted frame's byte 108), `state` (`running-muted`, `unmuting`, `running`, `powering-off`, `standby`; set to `running-muted`, `running` or `standby` to place it, as at a machine started `--halted`), `mute-changes` (the line's latest 64 changes, `NS:1` or `NS:0` in the machine's time, oldest first), `last-frame` (the last accepted frame in hex), the counts `accepted`, `refused`, `releases`, `closings`, `updates` (frames asking for its firmware update: a fault), `blocked`, `last-frames` (accepted power-off frames), read; `switch`, `key`, `hold-ms` (the 10 s timer's milliseconds left), read and set | `qom-get`, `qom-set` on `/machine/mcu-power` |
+| the acknowledgement: `asked`, the last number the guest asked, read; `done`, up to which number the driver has acted, read and set (refused above `asked` and below what it is): below | `qom-get`, `qom-set` on `/machine` |
+| the far end's replies: `handed`, the whole replies taken from the socket, and `carried`, how many of them are past, of the power controller, the mixer and each jog, read: below | `qom-get` on `/machine/mcu-NAME` |
 | how many times the machine has been reset (`resets`: 1 once started, one more for every reset after, whatever asked for it) and when the last was (`reset-ns`: the machine's time in ns, the clock of the power controller's `mute-changes`; the SoC's resets released then), and the machine's time now on that clock (`clock-ns`: read beside the guest's uptime it places a guest's event on the machine's clock, and a wait counted on it is a wait in the guest's time. On a counted machine the clock is brought up to date when the processors' turn ends or an idle wait does, so `clock-ns` is never ahead and is behind by what the guest has run or idled since: at most to its next timer, and no more than a turn while it runs (5 µs on a counted start; a share of up to 100 ms with no bound). It is a time no earlier than which the read happened, never one no later; exact on the host's clock), and a mark, a time of that clock known on both sides (setting `clock-mark` to a number of the asker's own, not 0, asks for one; `clock-mark` reads 0 from the set until the mark comes, whatever came before; once it reads that number, `clock-mark-ns` is its time, which is no earlier than the machine's time at the set and no later than at that read: an event seen between two marks happened between their times. One asker at a time: a second set before the first has come replaces it. Only a running machine gives one: stopped, paused or shut down, its clock stands and the mark comes when it runs again), read; `clock-mark` read and set | `qom-get`, `qom-set` on `/machine` |
 | the boot host (with `--tftp`): `answered`, how many answers it has sent the guest, read | `qom-get` on `/objects/boot-host` |
 | the wire to the other machine (with `--wire`): `cut`, read and set (true: no frame crosses either way; each machine's own network and SSH go on); `sent`, `received`, `dropped`, `refused`, read | `qom-get`, `qom-set` on `/objects/wire` |
@@ -242,6 +244,73 @@ The `qmp` socket is QEMU's own protocol. Callers rely on these of the machine's:
 | a USB MIDI device in one of the USB-A hub's two ports (beside a stick if one is in): plugged and pulled while the machine runs, its MIDI wire a socket the caller names (raw MIDI bytes both ways); its counters (`count-to-host`, `count-from-host`, `count-stray`, `count-undefined`, `count-broken`, `count-reserved`, `count-no-cable`, `dropped`), read | `chardev-add` (a socket), then `device_add` with `driver` `xdj-xz-usb-midi`, `bus` `usb-bus.1`, optionally `port`, `chardev`, an `id` and optionally `ways` (`both`, the default; `out`: the deck writes and the device only receives; `in`: the device only sends); `device_del`; `qom-get` on `/machine/peripheral/ID` |
 | a USB keyboard and a USB relative pointer, QEMU's own `usb-kbd` and `usb-mouse`, each in one of the USB-A hub's two ports (both together, or either beside a stick or the MIDI device): plugged and pulled while the machine runs; the guest sees each at `1-1.1` or `1-1.2` as a HID device and, with the kernel's generic HID and event drivers, as an event node. With one of each plugged, a key goes to the keyboard and motion, a button or the wheel to the pointer; two of a kind were not run, and which of them a call reaches is not stated | `device_add` with `driver` `usb-kbd` or `usb-mouse`, `bus` `usb-bus.1`, optionally `port`, an `id`; `device_del`. `input-send-event` with `events`: a key `{"type": "key", "data": {"down": true, "key": {"type": "qcode", "data": "a"}}}`; motion `{"type": "rel", "data": {"axis": "x", "value": 7}}` (`x`, `y`, in counts); a button `{"type": "btn", "data": {"down": true, "button": "left"}}` (`left`, `right`, `middle`; `wheel-up` or `wheel-down` pressed is one wheel step, and is then released; the kernel reports a step up as `REL_WHEEL` 1 and `REL_WHEEL_HI_RES` 120). Run on the kernel's cases: a key, motion on both axes, `left` and `wheel-up`, a keyboard and a pointer together |
 | SRC's GPR10 keeps its value over a guest reset (a watchdog's, a restart the guest asks for) and reads 0 after the power controller has cycled the supply (a power-on reset, the part's only reset of it) | the machine |
+
+### An acknowledgement between the guest and its driver
+
+A program in the guest and whatever drives the machine from outside wait for each other by
+two counts, and neither for a fixed time.
+
+| | The guest | The driver |
+|---|---|---|
+| `asked` | the word at `0x02301000`, read and written | `asked` of `/machine`, read |
+| `done` | the word at `0x02301004`, read; a write is dropped | `done` of `/machine`, read and set |
+
+1. The guest makes itself ready (it opens the device it will read), says what it wants in its
+   own way (a line on the console, a command's output), and writes `asked` its value plus 1.
+2. The driver sees `asked` reach that number, does everything asked up to it, in order, and
+   then sets `done` to it.
+3. The guest waits until `done` is at least its number. If it started something for the driver
+   to see, it goes on there; if it was to be there while the driver acted, it stays until then,
+   and then still waits for the event itself: `done` says that the driver has acted, not that
+   anything has reached the guest.
+
+Rules:
+
+- Both are 0 at every reset of the machine, whatever asked for it, and only rise between two.
+  Until the guest's first write both read 0.
+- One asker at a time in the guest. A write that is not `asked` plus 1 is dropped, so two askers
+  at once, or a wrong number, show as a request never acknowledged.
+- `done` is refused above `asked`, so an answer to a request from before a reset acknowledges
+  nothing. The driver reads `resets` before it sets `done`, and drops what was asked before a
+  reset. What that leaves is a reset and as many new requests between the two commands.
+- The guest's wait ends by itself, at 60 s of its own clock, as a failure of its own ("not
+  acknowledged: asked N, done M"), never as an event that did not come.
+- Only words of 32 bits. The rest of the page reads 0 and drops writes.
+
+The address is in the reserved part of the i.MX6's map (`0x0220c000` to `0x023fffff`) that the
+virtio transport is in: no block of the SoC is there, and what an access does on the unit is not
+known. No device tree names it. The guest reaches it through `/dev/mem`, which the utility
+kernel has and the recovery and release kernels do not. The utility kernel also runs on the
+unit, so a program first reads the tree's model (`/proc/device-tree/model`): only
+`Pioneer DJ XDJ-XZ (QEMU xdj-xz)` is this machine, and on any other it stops with a message and
+does not map the page. An emulator from before this answers the address as every other that no
+model has: it reads 0 and drops the write, so `asked` still reads 0 after a write of 1, and the
+program says that the emulator has no acknowledgement.
+
+### Replies handed over and carried
+
+`handed` counts the whole replies a microcontroller's model has taken from its socket, from
+the machine's start (of the power controller's, those whose check passes: another is not
+used). `carried` counts how many of those are past, in the order they were handed over, each
+once. Neither goes back: not at a reset of the SoC, nor when the supply goes and returns.
+
+A driver that needs the link to have had its replies counts every one it has sent to that
+socket since the machine's start, and waits until `carried` is at least that total. (Not
+`handed` as it reads now plus those about to be sent: one sent earlier may still be unread in the
+socket.) Then only what the kernel and the program do with a reply is left.
+
+| | A reply is past when |
+|---|---|
+| the mixer | an exchange that had it has ended. The first reply after the supply comes is the firmware's own: one handed over before it is taken up by it and never sent, and counts as past |
+| a jog | the transfer that had it has ended: it is built after one accepted frame and sent two transfers later |
+| the power controller | a transfer that began after it was taken has clocked a whole reply. Nothing queues here: the newest stands at once, so one that another replaced before a transfer began was never sent, and counts as past with it |
+
+A transfer counts whatever the check of the frame it brought. The mixer's and the jogs' transfers
+are the driver's to start, so with no transfers nothing becomes past: a wait for `carried` is a wait
+for the guest to use the link. Both queue 64; past that the newest takes the last one's place, and
+the replaced one counts as past early. When the supply goes, what waits in the mixer's or a jog's queue is
+dropped at its return and counts as past then; one still unread in the socket is taken when it is
+read, before or after the return, and counted once either way.
 
 ## The build's files
 
