@@ -5,8 +5,8 @@ docs/interface.md, "Machines at a time".
 The lease is ZLKTR-Services' (`xs lease`): a lock in its store, taken by a command that notes
 who it is and then becomes the command it was given, so the holder is the machine itself for
 exactly as long as it lives. The emulator's has a number of places, which ZLKTR-Services sets
-for the host: that many counted machines at a time, or one that has the host to itself. This file only finds `xs` and words the
-request; it holds no lock and names no lock file."""
+for the host: that many machines at a time. This file only finds `xs` and words the request; it
+holds no lock and names no lock file."""
 import json
 import os
 import subprocess
@@ -41,21 +41,13 @@ def purpose():
     return " ".join([Path(sys.argv[0]).name] + sys.argv[1:])[:200] or "python"
 
 
-def run(notes=(), wait=0, sole=False, timed=False):
+def run(notes=(), wait=0):
     """What goes in front of the machine's command line: take the lease, then become it. The
-    lease gives whichever place is free; `sole` asks for every one, for a machine that must
-    have the host to itself; `timed` asks for every one and for a quiet host, for a machine
-    whose run asserts a time: `xs` then starts it only once the host's load is under its limit
-    and any wide build has stopped for it, and exits 75 with nothing started if that does not
-    come within its bound. With `wait`, `xs` queues for the lease that long instead of
+    lease gives whichever place is free. With `wait`, `xs` queues for it that long instead of
     refusing at once, so a machine that another took the lease ahead of between a look and the
     start still starts in its turn: waiting is first come, first served, and a start that
     does not wait is refused while another waits."""
     a = [str(xs()), "lease", "run", RESOURCE, "--for", purpose()]
-    if timed:
-        a += ["--timed"]
-    elif sole:
-        a += ["--sole"]
     if wait:
         a += ["--wait", str(wait)]
     for key, value in notes:

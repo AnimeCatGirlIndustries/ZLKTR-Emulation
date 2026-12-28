@@ -14,6 +14,9 @@ import pytest
 
 from zlktr_emu import cli, launch
 
+# every machine has its clock's bound
+ROUND = f"round-ns={launch.COUNTED_ROUND_NS}"
+
 
 def test_a_start_records_the_machine_before_it_runs(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
@@ -69,20 +72,20 @@ def test_boot_with_a_tftp_tree_puts_the_boards_ethernet_on_it(tmp_path, monkeypa
     rom, nand, tree = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
     rom.write_bytes(b"r"); nand.write_bytes(b"n"); tree.mkdir(); (tree / "manifest.json").write_text("{}")
     machine = launch.boot_rom(tmp_path / "run", rom, nand, tftp=tree, bootfile="xdj/boot.img", port=2200)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     a = machine.argv()
     nic = a[a.index("-nic") + 1]
     assert nic == f"user,id=n0,restrict=on,tftp={tree.resolve()},bootfile=xdj/boot.img,hostfwd=tcp:127.0.0.1:2200-:22"
     assert a[a.index("-smp") + 1] == "4"
     assert "virtio-net-device,netdev=n0" not in a and "none" not in a[a.index("-nic"):a.index("-nic") + 2]
     # that network has the host that tells a loader its boot server; a machine without one has not
-    assert a[a.index("-M") + 1] == "xdj-xz,boot-host=on"
+    assert a[a.index("-M") + 1] == f"xdj-xz,{ROUND},boot-host=on"
     plain = launch.boot_rom(tmp_path / "plain", rom, nand).argv()
-    assert plain[plain.index("-M") + 1] == "xdj-xz"
+    assert plain[plain.index("-M") + 1].split(",") == ["xdj-xz", ROUND]
     # nor has a network that is told to have none, which still gives the lease and the tree
     machine.boot_host = False
     bare = machine.argv()
-    assert bare[bare.index("-M") + 1] == "xdj-xz" and bare[bare.index("-nic") + 1] == nic
+    assert bare[bare.index("-M") + 1].split(",") == ["xdj-xz", ROUND] and bare[bare.index("-nic") + 1] == nic
 
 
 def test_the_build_note_names_the_commit_and_every_source_of_the_machine():
@@ -100,7 +103,7 @@ def test_an_interactive_serial_is_a_socket_teed_to_the_console_log(tmp_path, mon
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.interactive_serial(launch.boot_rom(run, rom, nand), run / "uart", run / "console.log")
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     a = machine.argv()
     assert a[a.index("-serial") + 1] == "chardev:uart"
     assert f"socket,id=uart,path={run / 'uart'},server=on,wait=off,logfile={run / 'console.log'}" in a
@@ -114,7 +117,7 @@ def test_boot_with_the_deck_gives_the_stand_ins_and_the_sockets(tmp_path, monkey
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
     machine = launch.boot_rom(run, rom, nand, deck=True)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     a = machine.argv()
     # no stand-in for touch or the display: both are the machine's own
     assert "virtio-rng-device" in a
@@ -131,7 +134,7 @@ def test_the_sound_paths_rate_is_given_to_the_machine_and_recorded(tmp_path, mon
     rom, nand = tmp_path / "rom.bin", tmp_path / "nand.img"
     rom.write_bytes(b"r"); nand.write_bytes(b"n")
     run = tmp_path / "run"
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     machine = launch.boot_rom(run, rom, nand)
     assert not any("rate-millihertz" in part for part in machine.argv())
     cli.record(run, machine, {"rom": rom, "nand": nand}, None)
@@ -146,7 +149,7 @@ def test_a_packet_capture_is_asked_of_qemu_only_when_wanted(tmp_path, monkeypatc
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     rom, nand, tftp = tmp_path / "rom.bin", tmp_path / "nand.img", tmp_path / "tftp"
     rom.write_bytes(b"r"); nand.write_bytes(b"n"); tftp.mkdir()
     run = tmp_path / "run"
@@ -168,7 +171,7 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio", "nand.img")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -187,7 +190,7 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     a = first.argv()
     assert first.wire_listens and first.guest_address() == "10.0.2.15"
     assert f"socket,id=wire-socket,path={sock},server=on,wait=off" in a
-    assert a[a.index("-M") + 1] == "xdj-xz,wire=wire-socket"
+    assert a[a.index("-M") + 1] == f"xdj-xz,{ROUND},wire=wire-socket"
     assert any(part.startswith("user,id=n0,") and part.endswith(",dhcpstart=10.0.2.15") for part in a)
 
     # something listens: the second machine connects, and its guest is 10.0.2.16
@@ -209,7 +212,7 @@ def test_two_machines_on_one_wire_take_its_two_ends(tmp_path, monkeypatch, reque
     # a machine without a wire has none in its command line or its record
     plain = launch.direct(tmp_path / "c", 2222, files["zImage"], files["tree.dtb"], files["root.cpio"], files["nand.img"])
     assert not any("wire-socket" in part or "dhcpstart" in part for part in plain.argv())
-    assert plain.argv()[plain.argv().index("-M") + 1] == "xdj-xz"
+    assert plain.argv()[plain.argv().index("-M") + 1].split(",") == ["xdj-xz", ROUND]
     cli.record(tmp_path / "c", plain, {}, 2222)
     assert json.loads((tmp_path / "c" / "machine.json").read_text())["wire"] is None
 
@@ -218,7 +221,7 @@ def test_direct_without_a_nand_image_has_a_blank_chip_in_memory(tmp_path, monkey
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -239,7 +242,7 @@ def test_direct_puts_its_network_on_the_boards_own_ethernet(tmp_path, monkeypatc
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "root.cpio")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -254,7 +257,7 @@ def test_direct_without_an_initrd_places_no_ram_root(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb", "nand.img")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -271,7 +274,7 @@ def test_link_hold_is_the_firmwares_unless_a_run_chooses_another(tmp_path, monke
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -288,7 +291,7 @@ def test_a_cold_start_unless_warm(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
     for f in files.values():
         f.write_bytes(b"x")
@@ -300,23 +303,17 @@ def test_a_cold_start_unless_warm(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["warm"] is True
 
 
-def test_a_counted_run_gives_the_guest_a_clock_of_its_own_instructions(tmp_path, monkeypatch):
+def test_a_machine_runs_on_a_clock_of_its_own_instructions(tmp_path, monkeypatch):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     files = {n: tmp_path / n for n in ("zImage", "tree.dtb")}
     for f in files.values():
         f.write_bytes(b"x")
     machine = launch.direct(tmp_path / "run", 2222, files["zImage"], files["tree.dtb"], None, None)
-    # as it was unless asked: the guest's clock is the host's, and its real-time clock QEMU's default
-    assert "-icount" not in machine.argv() and "-rtc" not in machine.argv()
-    assert "round-ns" not in machine.argv()[machine.argv().index("-M") + 1]
-    cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
-    assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "host"}
-    machine.counted = True
     a = machine.argv()
-    # one shift for every counted machine, and the guest asleep while it idles: host programs that talk to it keep step
+    # one shift for every machine, and the guest asleep while it idles: host programs that talk to it keep step
     assert a[a.index("-icount") + 1] == f"shift={launch.COUNTED_SHIFT},sleep=on"
     cli.record(tmp_path / "run", machine, {"kernel": files["zImage"]}, 2222)
     assert json.loads((tmp_path / "run" / "machine.json").read_text())["clock"] == {"kind": "counted", "shift": launch.COUNTED_SHIFT, "round_ns": launch.COUNTED_ROUND_NS}
@@ -324,17 +321,14 @@ def test_a_counted_run_gives_the_guest_a_clock_of_its_own_instructions(tmp_path,
     assert f"round-ns={launch.COUNTED_ROUND_NS}" in a[a.index("-M") + 1].split(",")
     # the SoC's real-time clock on the same count, not the host's
     assert a[a.index("-rtc") + 1] == "clock=vm"
-    for verb in ("direct", "boot"):
-        p = subprocess.run([sys.executable, "-m", "zlktr_emu.cli", verb, "--help"], capture_output=True, text=True)
-        assert "[--counted]" in " ".join(p.stdout.split())
 
 
 @pytest.mark.parametrize("verb", ["direct", "boot"])
-def test_the_command_line_starts_a_counted_machine_only_when_asked(tmp_path, monkeypatch, verb):
+def test_every_start_is_counted_and_no_option_asks_for_a_clock_or_for_the_host(tmp_path, monkeypatch, verb):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
-    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0, sole=False, timed=False: ["xs", "--"])
+    monkeypatch.setattr(launch.lease, "run", lambda notes=(), wait=0: ["xs", "--"])
     started = []
 
     def execv(path, argv):
@@ -347,8 +341,13 @@ def test_the_command_line_starts_a_counted_machine_only_when_asked(tmp_path, mon
     run = tmp_path / "run"
     words = {"direct": ["direct", "--run", str(run), "--kernel", str(files["zImage"]), "--dtb", str(files["tree.dtb"])],
              "boot": ["boot", "--run", str(run), "--rom", str(files["rom.bin"]), "--nand", str(files["nand.img"])]}[verb]
-    for more, clock in (([], {"kind": "host"}), (["--counted"], {"kind": "counted", "shift": launch.COUNTED_SHIFT, "round_ns": launch.COUNTED_ROUND_NS})):
-        with pytest.raises(SystemExit):
-            cli.main(words + more)
-        assert ("-icount" in started[-1]) == bool(more)
-        assert json.loads((run / "machine.json").read_text())["clock"] == clock
+    with pytest.raises(SystemExit):
+        cli.main(words)
+    assert "-icount" in started[-1]
+    assert json.loads((run / "machine.json").read_text())["clock"] == {"kind": "counted", "shift": launch.COUNTED_SHIFT, "round_ns": launch.COUNTED_ROUND_NS}
+    # refused before anything is written or asked of the lease
+    (run / "machine.json").unlink()
+    for gone in ("--counted", "--sole", "--timed"):
+        with pytest.raises(SystemExit) as refused:
+            cli.main(words + [gone])
+        assert refused.value.code == 2 and len(started) == 1 and not (run / "machine.json").exists()

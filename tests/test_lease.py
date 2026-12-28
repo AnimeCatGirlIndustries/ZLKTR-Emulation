@@ -50,8 +50,8 @@ def test_a_machines_command_line_begins_with_the_lease_and_its_run_directory(tmp
     split = a.index("--")
     assert a[:4] == [str(xs), "lease", "run", "emulator"]
     assert a[4] == "--for" and a[5] == lease.purpose()
-    assert a[6:split] == ["--sole", "--note", f"run={run}"]
-    assert a[split + 1] == str(launch.QEMU) and a[split + 2:split + 4] == ["-M", "xdj-xz"]
+    assert a[6:split] == ["--note", f"run={run}"]          # one place, whichever is free
+    assert a[split + 1] == str(launch.QEMU) and a[split + 2] == "-M" and a[split + 3].split(",")[0] == "xdj-xz"
     # a machine with no run directory notes none
     assert "--note" not in launch.Launch().argv()
 
@@ -66,10 +66,10 @@ def test_the_holders_are_what_the_command_reports_and_each_reads_as_one_line(tmp
            "checkout": "/somewhere", "started": 1.0, "starter": "emu_test", "notes": {"run": "/tmp/xz.abcd"},
            "slot": 2}
     other = {"resource": "emulator", "pid": 4243, "slot": 1}
-    waiter = {"resource": "emulator", "pid": 4244, "ticket": 7, "sole": True, "purpose": "timing"}
+    waiter = {"resource": "emulator", "pid": 4244, "ticket": 7, "sole": True, "purpose": "a new build"}
     services(tmp_path, monkeypatch, {"holders": [other, who], "waiting": [waiter]})
     assert lease.status() == ([other, who], [waiter])
-    assert lease.describe(waiter).startswith("the host to itself, pid 4244, for timing")
+    assert lease.describe(waiter).startswith("the host to itself, pid 4244, for a new build")
     line = lease.describe(who)
     assert line.startswith("slot 2: ") and lease.describe(other).startswith("slot 1: pid 4243")
     assert "zlktr-xz" in line and "pid 4242" in line and "emu_test --area boot" in line and "/somewhere" in line
@@ -83,45 +83,6 @@ def test_a_wait_is_passed_to_the_lease_so_a_machine_queues_for_its_turn(tmp_path
     assert "--wait" not in launch.Launch().argv()
 
 
-def test_sole_asks_the_lease_for_every_place(tmp_path, monkeypatch):
-    services(tmp_path, monkeypatch)
-    a = launch.Launch(counted=True, lease_sole=True, lease_wait=5).argv()
-    assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
-
-
-def test_a_machine_on_the_host_s_clock_takes_every_place_unasked_and_a_counted_one_a_single_place(tmp_path, monkeypatch):
-    # four host threads against one: the lease's places are for machines of one
-    services(tmp_path, monkeypatch)
-    a = launch.Launch(lease_wait=5).argv()
-    assert a[6:a.index("--")] == ["--sole", "--wait", "5"]
-    assert launch.Launch(lease_sole=True).argv() == launch.Launch().argv()
-    counted = launch.Launch(counted=True).argv()
-    assert "--sole" not in counted and "--timed" not in counted
-
-
-@pytest.mark.parametrize("clock, places", [([], ["--sole"]), (["--counted"], []), (["--timed"], ["--timed"]),
-                                           (["--counted", "--sole"], ["--sole"]), (["--counted", "--timed"], ["--timed"])])
-@pytest.mark.parametrize("verb", ["direct", "boot"])
-def test_a_start_asks_for_the_places_its_clock_needs(tmp_path, verb, clock, places):
-    asked, done = refused_start(tmp_path, verb, clock)
-    assert done.returncode == lease.REFUSED and asked[5:asked.index("--note")] == places
-
-
-def test_timed_asks_the_lease_for_a_quiet_host_to_itself(tmp_path, monkeypatch):
-    services(tmp_path, monkeypatch)
-    a = launch.Launch(lease_timed=True, lease_wait=5).argv()
-    assert a[6:a.index("--")] == ["--timed", "--wait", "5"]
-    assert "--timed" not in launch.Launch().argv()
-    assert "--timed" not in launch.Launch(lease_sole=True).argv()
-
-
-def test_the_command_takes_timed_or_sole_not_both(tmp_path, monkeypatch):
-    from zlktr_emu import cli
-    with pytest.raises(SystemExit) as refused:
-        cli.main(["boot", "--rom", str(tmp_path / "rom"), "--nand", str(tmp_path / "nand"), "--sole", "--timed"])
-    assert refused.value.code == 2
-
-
 def refusing(tmp_path, line):
     """A services checkout whose `xs` writes its arguments to `asked`, says `line` and refuses."""
     xs = tmp_path / "services" / ".venv" / "bin" / "xs"
@@ -132,7 +93,7 @@ def refusing(tmp_path, line):
     return tmp_path / "services"
 
 
-def refused_start(tmp_path, verb, words, line="emulator is held"):
+def refused_start(tmp_path, verb, words, line):
     """(what `xs` was asked, the ended start) of `zlktr-emu VERB` with `words`, which the lease refuses with `line`."""
     checkout = refusing(tmp_path, line)
     for name in ("qemu", "kernel", "dtb", "rom", "nand"):
@@ -147,12 +108,12 @@ def refused_start(tmp_path, verb, words, line="emulator is held"):
 
 
 @pytest.mark.parametrize("verb", ["direct", "boot"])
-def test_a_timed_start_the_lease_refuses_ends_with_the_leases_status_and_line(tmp_path, verb):
-    line = "emulator: not run: the host's load is 9.50, over 8.00 for a timed run"
-    asked, done = refused_start(tmp_path, verb, ["--timed", "--wait", "7"], line)
+def test_a_start_the_lease_refuses_ends_with_the_leases_status_and_line(tmp_path, verb):
+    line = "emulator is held: slot 1: another"
+    asked, done = refused_start(tmp_path, verb, ["--wait", "7"], line)
     assert done.returncode == lease.REFUSED and done.stderr == line + "\n" and done.stdout == ""
     assert asked[:3] == ["lease", "run", "emulator"]
-    assert asked[5:asked.index("--")] == ["--timed", "--wait", "7", "--note", f"run={tmp_path / 'run'}"]
+    assert asked[5:asked.index("--")] == ["--wait", "7", "--note", f"run={tmp_path / 'run'}"]
     # what is left is the record of the asking alone: no console, so no machine's time began
     assert [f.name for f in (tmp_path / "run").iterdir()] == ["machine.json"]
     assert "started" in json.loads((tmp_path / "run" / "machine.json").read_text())

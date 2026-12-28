@@ -14,8 +14,8 @@ built and what it models is in [architecture.md](architecture.md) and [spec/](sp
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, who holds each of the emulator's places, and who is waiting, in order | |
-| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--counted`, `--sole` or `--timed`, `--wait SECONDS` (the clock and the lease: "Machines at a time"), `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`) |
-| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP gives the address and names the boot file, whose TFTP serves the tree, and on which a boot host tells a loader of ours that the TFTP's host is its boot server (see "The boot host") | `--run DIR --rom R --nand N`, `--counted`, `--sole` or `--timed`, `--wait SECONDS` (the clock and the lease: "Machines at a time"), `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the entropy stand-in and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, its work after each frame (50 us) and 2 ms after a refused frame, with each transfer taking its time on the wire, so the driver clocks them as fast as on the unit; a longer hold cuts how often the driver clocks them and the guest's load, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--no-boot-host` (with `--tftp`: a network on which nothing tells a loader its boot server; the lease is given and the tree served as before; recorded in machine.json as `boot_host`), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET` |
+| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--wait SECONDS` (the lease: "Machines at a time"), `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`) |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP gives the address and names the boot file, whose TFTP serves the tree, and on which a boot host tells a loader of ours that the TFTP's host is its boot server (see "The boot host") | `--run DIR --rom R --nand N`, `--wait SECONDS` (the lease: "Machines at a time"), `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the entropy stand-in and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, its work after each frame (50 us) and 2 ms after a refused frame, with each transfer taking its time on the wire, so the driver clocks them as fast as on the unit; a longer hold cuts how often the driver clocks them and the guest's load, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--no-boot-host` (with `--tftp`: a network on which nothing tells a loader its boot server; the lease is given and the tree served as before; recorded in machine.json as `boot_host`), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
@@ -33,12 +33,9 @@ starts on its tree's.
 ## Machines at a time
 
 A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has a number of places, which Services sets for the host, each for a
-machine of one host thread. A start with `--counted` takes one, whichever is free. A start without it
-takes every place or none, whether or not it says `--sole`: on the host's clock the guest's four
-processors take four host threads. So two machines run at once only when both are counted, a pair on
-one `--wire` among them. A start is refused at once with the holders' line when it cannot have its
-places, or after `--wait SECONDS`. Waiting is first come,
-first served, and a start that does not wait is refused while another is waiting. With `--counted` the guest's clock is counted from the
+machine of one host thread for its processors. A start takes one, whichever is free. It is refused at
+once with the holders' line when none is, or after `--wait SECONDS`. Waiting is first come,
+first served, and a start that does not wait is refused while another is waiting. The guest's clock is counted from the
 instructions it runs (QEMU's `-icount`, 2 ns an instruction, `COUNTED_SHIFT` in `launch.py`), asleep while the guest idles: the
 guest's four processors take turns on one host thread in place of one each (work on all four at once
 takes four times the guest's time it takes on one), the SoC's real-time clock is on the same
@@ -59,33 +56,20 @@ three spinning) took 22.9 to 36.9 s of the machine's clock, different each boot.
 take 0.11 s, `/init` comes within 1.4 ms over two boots, and the boot costs the host 9 s as on
 its own clock (0.14 s there; 0.49 s at 100 µs, 0.04 s at 5 µs for 15 s of the host's). What
 stays: work that spins across processors is still charged up to a turn a round, so such a
-stretch is longer on a counted clock than on the unit; and a host timer can still end a round
+stretch is longer than on the unit; and a host timer can still end a round
 early, so it is equal between runs only to the bound times the rounds.
 The kernel's 83 cases counted with the bound: 83 of 83 in 576 s on one machine (2026-12-26;
-595 to 754 s uncounted and alone; 1,214 s and more counted before the bound). Two counted
+595 to 754 s on the host's clock and alone, which tags up to v20261228-1 still start; 1,214 s and
+more counted before the bound). Two
 machines at once did not slow each other (measured before the bound).
-Not the default until every runner's cases are read on the guest's clock (the
-umbrella's development guide, "Emulator time"). With `--sole` a counted start too takes
-every place or none: for a machine whose timing is what is tested, since machines share
-the host's processors. With `--timed` a start asks the lease for a timed run, for a machine whose
-run asserts a time: every place as with `--sole`, and the machine is started only once the host is
-quiet, which the lease decides (its load limit, its wait and the wide builds it has stopped are
-ZLKTR-Services'; the launcher only passes the option on). It needs a Services checkout whose `xs lease run` has `--timed`; an older one refuses the option with its own usage line. `--sole` and `--timed` together are refused
-with exit status 2. A start the lease does not make ends with the lease's own exit status and its one
+A start the lease does not make ends with the lease's own exit status and its one
 line on standard error, unchanged, since the start has become `xs` by then: 75 when nothing was started
-(the places held, or for `--timed` a host that did not become quiet within the lease's bound), with
+(the places held, or a disk with too little room), with
 no machine and no place kept; its `machine.json` stays in the run directory, the record of an asking
 that came to nothing. The machine's time begins when QEMU exists, not when the start was asked: the
-lease may hold a start for its `--wait`, and a timed one for the lease's own wait for a quiet host
-after that. A caller that asserts a time or ends a run at a deadline counts from the run directory's
+lease may hold a start for its `--wait`. A caller that asserts a time or ends a run at a deadline counts from the run directory's
 `qmp` socket appearing (QEMU makes it as it starts, and `console.log` with it except under `--gui`),
-never from its own spawn of the command or from `machine.json`. What machines
-on the host's clock do to each other: three at once overload the host (measured by emu on 2026-11-23,
-build e412e597c3ca, xz-linux a24a39f1, on this host), 60 s of guest time a phase, machines A and B: with C
-paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
-running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
-reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8,484, load to 51; with C
-paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. The start becomes QEMU
+never from its own spawn of the command or from `machine.json`. The start becomes QEMU
 with the same process id, so the machine holds
 its place exactly as long as it lives, and a lease is never left behind by a machine that
 died. Two machines share nothing: each caller brings its own run directory and its own NAND
@@ -132,10 +116,7 @@ host serves: the loader gets its lease and no server.
 
 Two machines started with `--wire` and the same socket path (under 100 bytes) have their
 Ethernet on one segment. The first started listens on the socket, the second connects to it;
-a machine restarted takes the end that is free. Both are started with `--counted`: a machine on
-the host's clock runs alone, so the second start of such a pair is refused, and one that waits with
-`--wait` gets its place only when the first has gone, as the connecting end of a wire with no
-listener. A counted pair on a wire has not been run. Each keeps its own user network, its DHCP and
+a machine restarted takes the end that is free. Two machines on the counted clock have not been run on a wire. Each keeps its own user network, its DHCP and
 its SSH forward, which serve only its own guest: the guest of the machine that listens takes
 10.0.2.15, the other's 10.0.2.16, and each reaches the other at that address (unicast,
 broadcast and multicast cross; the routers' own frames do not). `machine.json` records which

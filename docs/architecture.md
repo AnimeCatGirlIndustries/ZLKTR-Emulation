@@ -14,7 +14,7 @@ property callers use). Where those say more, they are right and this is a summar
 | Corrections to QEMU | `patches/` | thirteen patches to QEMU's own devices where they differ from the hardware or crash; applied before every build |
 | The `xdj-xz` machine | `machine/` | the deck's main board on top of QEMU's i.MX6: `board.c` wires it, and each other file is one device model |
 | The launcher | `src/zlktr_emu/` | the `zlktr-emu` command: builds QEMU, starts and stops machines, writes the run directory |
-| The lease | `src/zlktr_emu/lease.py`, calling ZLKTR-Services' `xs` | limits how many machines one computer runs at a time: as many counted ones as it has places, or one that has the host to itself |
+| The lease | `src/zlktr_emu/lease.py`, calling ZLKTR-Services' `xs` | limits how many machines one computer runs at a time: as many as it has places |
 
 Other projects never import this code. They run `zlktr-emu`, read the files it writes, and talk
 to the machine through QEMU's monitor and a few sockets: zlktr-xz's test-deck runner, xz-linux's
@@ -163,8 +163,7 @@ answers a loader of ours with the TFTP's host as its boot server, as the develop
 does on a unit's network. The
 Ethernet switch between the controller and the deck's jack (an RTL8309M) is modelled only as
 registers on the management bus, which the loaders write and read; frames do not pass through
-it. Two machines started with the same `--wire` socket, both `--counted` since a machine on the
-host's clock runs alone, share one Ethernet segment, so two emulated decks can reach each other,
+it. Two machines started with the same `--wire` socket share one Ethernet segment, so two emulated decks can reach each other,
 including by multicast. Nothing on the host's own network is reachable as a peer.
 
 ### Everything else
@@ -207,9 +206,7 @@ A start:
 2. runs QEMU under `xs lease run emulator`, so the lease is held exactly as long as QEMU lives;
 3. becomes QEMU with the same process id, so a caller can watch or stop it directly.
 
-The lease gives a counted machine one place, and a machine on the host's clock every place. `--sole`
-asks every place for a counted one whose timing is what is tested, and `--timed` every place and a
-quiet host for a run that asserts a time ([interface](interface.md#machines-at-a-time)). A start that cannot have its places is refused with exit status 75, or waits with
+The lease gives a machine one place ([interface](interface.md#machines-at-a-time)). A start that cannot have one is refused with exit status 75, or waits with
 `--wait SECONDS`. `zlktr-emu status` shows the build and who holds or waits.
 
 ## What tests drive
