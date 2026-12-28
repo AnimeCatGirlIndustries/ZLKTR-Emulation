@@ -330,7 +330,7 @@ def test_a_machine_runs_on_a_clock_of_its_own_instructions(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("verb", ["direct", "boot"])
-def test_every_start_is_counted_and_no_option_asks_for_a_clock_or_for_the_host(tmp_path, monkeypatch, verb):
+def test_every_start_is_counted_and_no_option_asks_for_a_clock_or_for_the_host(tmp_path, monkeypatch, capsys, verb):
     qemu = tmp_path / "qemu-system-arm"
     qemu.write_bytes(b"qemu")
     monkeypatch.setattr(launch, "QEMU", qemu)
@@ -356,4 +356,6 @@ def test_every_start_is_counted_and_no_option_asks_for_a_clock_or_for_the_host(t
     for gone in ("--counted", "--sole", "--timed"):
         with pytest.raises(SystemExit) as refused:
             cli.main(words + [gone])
+        said = capsys.readouterr().err
+        assert said.startswith("usage: zlktr-emu") and f"unrecognized arguments: {gone}" in said
         assert refused.value.code == 2 and len(started) == 1 and not (run / "machine.json").exists()
