@@ -62,7 +62,7 @@
 /*
  * Each panel bus: the ECSPI (1-based, as the SoC names them), the GPIO its ready or
  * request line reaches (bank 1-based, line), the GPIO chip select if it has one, and the
- * id of the chardev that is its far end (-chardev ...,id=mcu-power and so on; a bus
+ * id of the chardev that is its far end (-chardev ...,id=mcu-erp and so on; a bus
  * with no such chardev still answers, as its firmware model does) and the firmware model each
  * has (mcu.c).
  */
@@ -75,7 +75,7 @@ static const struct {
     int reply_len;              /* a polled microcontroller's reply; 0: a pipe with a ready line */
     const char *firmware;       /* whose firmware's behaviour the device has (mcu.c); NULL: none */
 } xz_buses[] = {
-    { "power", 4, 1, 16, 3, 20, 0, 36, "power" },
+    { "erp", 4, 1, 16, 3, 20, 0, 36, "erp" },
     { "panel", 4, 5, 16, 5, 21, 1, 20, "panel" },
     { "mixer", 5, 1, 12, 0, 0, 0, 0, "mixer" },
     { "jog-l", 3, 4, 24, 0, 0, 0, 0, "jog" },
@@ -564,14 +564,14 @@ static void xz_init(MachineState *machine)
      * and the mixer, with ERP_PNL_WRITE, which moves with it, to the panel. Its ERP_REQ is
      * its "ready" line above. The jogs take ERP_WRITE too; what they do with it is not read */
     {
-        DeviceState *power = DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-power"));
+        DeviceState *erp = DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-erp"));
         DeviceState *fan = qdev_new(TYPE_SPLIT_IRQ);
 
-        qdev_connect_gpio_out(DEVICE(&s->gpio[0]), 18, qdev_get_gpio_in_named(power, "cont", 0));
+        qdev_connect_gpio_out(DEVICE(&s->gpio[0]), 18, qdev_get_gpio_in_named(erp, "cont", 0));
         object_property_add_child(OBJECT(machine), "erp-write", OBJECT(fan));
         qdev_prop_set_uint16(fan, "num-lines", 3);
         qdev_realize_and_unref(fan, NULL, &error_fatal);
-        qdev_connect_gpio_out_named(power, "write-lines", 0, qdev_get_gpio_in(fan, 0));
+        qdev_connect_gpio_out_named(erp, "write-lines", 0, qdev_get_gpio_in(fan, 0));
         qdev_connect_gpio_out(fan, 0, qdev_get_gpio_in(DEVICE(&s->gpio[2]), 30));
         qdev_connect_gpio_out(fan, 1, qdev_get_gpio_in_named(
             DEVICE(object_resolve_path_component(OBJECT(machine), "mcu-mixer")), "erp-write", 0));

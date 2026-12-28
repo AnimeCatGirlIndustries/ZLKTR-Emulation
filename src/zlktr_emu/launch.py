@@ -30,7 +30,7 @@ COUNTED_SHIFT = 1
 COUNTED_ROUND_NS = 20_000
 # where the SoC's boot ROM is mapped, and where a reset starts running
 ROM_ADDRESS = 0x00000000
-MCUS = ("power", "panel", "mixer", "jog-l", "jog-r")
+MCUS = ("erp", "panel", "mixer", "jog-l", "jog-r")
 
 
 def free_port():
