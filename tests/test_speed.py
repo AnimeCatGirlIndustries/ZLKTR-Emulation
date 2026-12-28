@@ -14,7 +14,7 @@ import pytest
 PROBE = Path(__file__).parent / "speed" / "probe.py"
 
 # `direct` makes the run directory's files as QEMU does and says the probe's lines; each look at the machine's clock
-# is 1,000,000,000 ns after the last, and answered 0.1 s after the asking. FAKE says what goes wrong.
+# is 1,000,000,000 ns after the last, and answered 0.5 s after the asking. FAKE says what goes wrong.
 MACHINE = r'''#!{python}
 import json, os, socket, sys, threading, time
 from pathlib import Path
@@ -38,7 +38,7 @@ def monitor():
         if asked["execute"] == "qom-get":
             assert asked["arguments"] == {{"path": "/machine", "property": "clock-ns"}}
             now += 1_000_000_000
-            time.sleep(0.1)
+            time.sleep(0.5)
             if wrong == "no clock":
                 peer.sendall(b'{{"error": {{"desc": "no such property"}}}}\r\n')
                 continue
@@ -104,9 +104,9 @@ def test_it_says_the_host_s_time_for_each_loop_and_the_machine_s_clock_beside_it
     for line in lines:
         figures = re.search(r"boot ([0-9.]+) s .* loops (\S+) (\S+) (\S+) s of the host's, (\S+) (\S+) (\S+) s of the machine's clock", line)
         assert figures, line
-        # a loop's end is said 0.05 s after the clock's answer, itself 0.1 s after the look at the loop's beginning: the
+        # a loop's end is said 0.05 s after the clock's answer, itself 0.5 s after the look at the loop's beginning: the
         # host's time is taken before the clock is asked
-        assert all(float(value) >= 0.149 for value in figures.groups()[1:4])
+        assert all(float(value) >= 0.549 for value in figures.groups()[1:4])
         # two looks at the clock a loop, one at each end
         assert figures.groups()[4:] == ("1.000", "1.000", "1.000")
     # each emulator got its own options

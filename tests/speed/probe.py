@@ -119,9 +119,14 @@ def main(kernel, initrd, *emulators):
     return 1 if failed else 0
 
 
+def ended(*_):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)      # a second one does not cut the cleaning short
+    sys.exit(128 + signal.SIGTERM)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 4:
         sys.exit('usage: probe.py KERNEL_DIR INITRD "ZLKTR_EMU [OPTION...]" ...')
     # ended from outside, it still stops its machine and removes its directory
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+    signal.signal(signal.SIGTERM, ended)
     sys.exit(main(*sys.argv[1:]))
