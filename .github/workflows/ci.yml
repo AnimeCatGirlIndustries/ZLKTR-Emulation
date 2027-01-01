@@ -11,8 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: "the tag the speed probe compares with, v20261226-2 or later (it starts it --counted)"
-        default: "v20261226-2"
+        description: "the tag the speed probe compares with, v20270101-1 or later (an older one starts nothing without a lease)"
+        default: "v20270101-1"
 
 permissions:
   contents: read
@@ -57,26 +57,18 @@ jobs:
 
       # The machine's own speed against a baseline tag, on this runner (tests/speed/run.sh):
       # ZLKTR-Linux's latest utility kernel with an initramfs holding only a fixed loop, on the
-      # counted clock, which v20261226-2 is the first to have as the runners use it. Each of the
+      # counted clock. Each of the
       # two twice, in turn, since the runner's own speed moves. Its figures are reported, never
       # judged; a machine that gives none fails the step, and with it a release
       - name: The machine's speed
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          ZLKTR_HOLDER: ci
-          BASELINE: ${{ github.event.inputs.baseline || 'v20261226-2' }}
+          BASELINE: ${{ github.event.inputs.baseline || 'v20270101-1' }}
         # with pipefail, which the default shell has not: the probe's status counts, not tee's
         shell: bash
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
-          # for the baseline alone: a launcher up to v20261231-1 starts nothing without the lease and its store.
-          # This goes with the first baseline after it, which has to come before Services drops its `emulator` resource
-          git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
-          (cd "$RUNNER_TEMP/services" && uv sync -q)
-          export ZLKTR_SERVICES_DIR="$RUNNER_TEMP/services"
-          export XS_STORE="$RUNNER_TEMP/store"
-          mkdir -p "$XS_STORE"
           mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/kernel"
           gh release download "$BASELINE" --repo "$GITHUB_REPOSITORY" -p '*linux-arm64.tar.gz' -O - | tar -xz -C "$RUNNER_TEMP/base"
           (cd "$RUNNER_TEMP/base" && uv sync -q)
