@@ -74,7 +74,7 @@ def record(run, machine, inputs, port, uart=None):
 def start(run, machine, inputs, port, a, uart=None):
     record(Path(run), machine, inputs, port, uart)
     argv = machine.argv()
-    running.start(run, a.counted)
+    running.start(run, a.counted, [p for name, p in inputs.items() if name == "nand" and p])
     os.execv(argv[0], argv)
 
 
@@ -141,8 +141,8 @@ def main(argv=None):
         else:
             print("build: none (zlktr-emu build)")
         store = running.build()
-        if store is None:
-            print(f"running: not known, {running.BUILD_VARIABLE} is not set")
+        if store is None or not store.is_dir():
+            print(f"running: not known, {running.BUILD_VARIABLE} " + ("is not set" if store is None else f"names {store}, which is not a directory"))
             return 0
         now = running.machines(store)
         for who in now:

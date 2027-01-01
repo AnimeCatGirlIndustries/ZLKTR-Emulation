@@ -37,6 +37,11 @@ def starts(tmp_path, verb, words=(), **environment):
                           capture_output=True, text=True, env=bare | environment)
 
 
+def not_room(said):
+    """What a start said but for the disks' room, which is this host's."""
+    return [line for line in said.splitlines() if "GB free" not in line]
+
+
 def records(build):
     return [json.loads(f.read_text()) for f in (build / "emulator" / "running").glob("*.json")]
 
@@ -50,7 +55,7 @@ def test_a_start_becomes_the_machine_at_once_and_is_recorded(tmp_path, verb, clo
     for pid in (os.getpid(), os.getppid()):
         running.note(build, {"pid": pid, "run": "/elsewhere"})
     done = starts(tmp_path, verb, clock, ZLKTR_BUILD_DIR=str(build), ZLKTR_HOLDER="a-session")
-    assert (done.returncode, done.stderr) == (0, "")
+    assert done.returncode == 0 and not_room(done.stderr) == []
     pid, argv = json.loads((tmp_path / "became").read_text())
     assert argv[:2] == ["-M", argv[1]] and argv[1].startswith("xdj-xz")
     mine, = [r for r in records(build) if r["run"] == str(tmp_path / "run")]
@@ -64,7 +69,8 @@ def test_a_start_that_cannot_be_recorded_runs_all_the_same_and_says_so(tmp_path,
     (tmp_path / "a-file").write_text("")
     done = starts(tmp_path, "direct", **({running.BUILD_VARIABLE: str(tmp_path / build)} if build else {}))
     assert done.returncode == 0 and (tmp_path / "became").is_file()
-    assert len(done.stderr.splitlines()) == 1 and "not recorded" in done.stderr
+    line, = not_room(done.stderr)
+    assert "not recorded" in line
     assert not (tmp_path / "not-there").exists()
 
 
@@ -100,13 +106,51 @@ def test_status_keeps_a_record_only_while_its_process_is_that_machine(tmp_path, 
     assert cli.main(["status"]) == 0 and "running: none" in capsys.readouterr().out
 
 
-def test_a_disk_with_little_room_is_said_and_stops_nothing(tmp_path, monkeypatch):
+def test_each_disk_with_little_room_is_one_line(tmp_path, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(tmp_path))       # one disk, one line
     monkeypatch.setattr(running.shutil, "disk_usage", lambda d: type("Usage", (), {"free": 5_000_000_000}))
-    assert running.low(tmp_path) == []
+    assert running.low([tmp_path]) == []
     monkeypatch.setattr(running.shutil, "disk_usage", lambda d: type("Usage", (), {"free": 4_900_000_000}))
-    line, = running.low(tmp_path)
+    line, = running.low([tmp_path])
     assert str(tmp_path) in line and "4.9 GB free" in line
+
+
+def test_a_start_says_the_low_disks_and_goes_on(tmp_path, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(running, "low", lambda places: asked.extend(places) or ["a disk is low"])
+    running.start(tmp_path / "run", True, [tmp_path / "nand"])
+    assert "a disk is low" in capsys.readouterr().err.splitlines() and asked == [tmp_path / "run", tmp_path / "nand"]
+
+
+def test_a_ps_that_says_nothing_loses_no_running_machine_and_makes_no_record(tmp_path, monkeypatch, capsys):
+    running.note(tmp_path, {"pid": os.getpid(), "run": "/tmp/alive"})
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    running.note(tmp_path, {"pid": ended.pid, "run": "/tmp/gone", "process_started": "then"})
+    ended.wait()
+    for silent in (lambda pid: None, lambda pid: (_ for _ in ()).throw(FileNotFoundError("ps"))):
+        monkeypatch.setattr(running, "process_started", silent)
+        assert [who["run"] for who in running.machines(tmp_path)] == ["/tmp/alive"]
+    monkeypatch.setenv(running.BUILD_VARIABLE, str(tmp_path))
+    running.start(tmp_path / "run", True)
+    assert "not recorded" in capsys.readouterr().err and len(records(tmp_path)) == 1
+
+
+def test_an_ended_machine_s_record_that_cannot_be_removed_is_not_shown(tmp_path):
+    running.note(tmp_path, {"pid": os.getpid(), "run": "/tmp/gone", "process_started": "then"})
+    held = tmp_path / "emulator" / "running"
+    held.chmod(0o500)
+    try:
+        assert running.machines(tmp_path) == []
+    finally:
+        held.chmod(0o700)
+
+
+def test_status_of_a_build_directory_that_is_not_there_knows_nothing(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv(running.BUILD_VARIABLE, str(tmp_path / "absent"))
+    monkeypatch.setattr(launch, "QEMU", tmp_path / "none")
+    assert cli.main(["status"]) == 0
+    said = capsys.readouterr().out
+    assert "not known" in said and "none" not in said.split("running:")[1].split(",")[0]
 
 
 def test_status_without_a_build_directory_says_so(monkeypatch, capsys, tmp_path):

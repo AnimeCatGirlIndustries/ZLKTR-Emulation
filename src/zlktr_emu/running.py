@@ -5,6 +5,7 @@ docs/interface.md, "Machines at a time".
 One file a machine in `$ZLKTR_BUILD_DIR/emulator/running/`, written as the start is about to become QEMU. A
 process id is used again, so a record names its process by the id and the time that process began, which
 becoming QEMU does not change. Nothing removes a record when its machine ends; `machines` does when it looks."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ ROOM_GB = 5
 
 
 def process_started(pid):
-    """When the process began, as `ps` says it, or None when there is none."""
+    """When the process began, as `ps` says it, or None when it says nothing: there is no such process, or `ps` failed."""
     said = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, env=os.environ | {"LC_ALL": "C", "TZ": "UTC"})
     return " ".join(said.stdout.split()) or None
 
@@ -37,16 +38,31 @@ def note(store, who):
         raise NotADirectoryError(f"{store} is not a directory")
     records = store / "emulator" / "running"
     records.mkdir(parents=True, exist_ok=True)
+    began = who.get("process_started") or process_started(who["pid"])
+    if began is None:
+        raise OSError(f"ps does not say when process {who['pid']} began")
     now = time.time_ns()
     # a name of its own for each start: a reader that removes an ended machine's never meets a new one's
     path = records / f"{who['pid']}-{now}.json"
     part = path.with_suffix(".part")
-    part.write_text(json.dumps({"process_started": process_started(who["pid"]), "started": now / 1e9} | who, indent=2, sort_keys=True) + "\n")
+    part.write_text(json.dumps(who | {"process_started": began, "started": now / 1e9}, indent=2, sort_keys=True) + "\n")
     part.rename(path)
 
 
-def start(run, counted):
-    """Record this process, which is about to become the machine of `run`. One that cannot be recorded is said, and starts."""
+def gone(pid):
+    """Whether no process has this id."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        pass
+    return False
+
+
+def start(run, counted, writes=()):
+    """Record this process, which is about to become the machine of `run` and write the files `writes`. One that cannot
+    be recorded is said, and starts."""
     store = build()
     try:
         if store is None:
@@ -55,14 +71,14 @@ def start(run, counted):
                      "purpose": " ".join([Path(sys.argv[0]).name] + sys.argv[1:])[:200], "clock": "counted" if counted else "host"})
     except OSError as e:
         print(f"this machine is not recorded, so `zlktr-emu status` does not show it: {e}", file=sys.stderr)
-    for line in low(run):
+    for line in low([run, *writes, *filter(None, [store])]):
         print(line, file=sys.stderr)
 
 
-def low(run):
-    """A line for each disk with under ROOM_GB free, of the run directory's and the temporary files'."""
+def low(places):
+    """A line for each disk with under ROOM_GB free, of those of `places` and of the temporary files."""
     said = {}
-    for directory in (Path(run), Path(os.environ.get("TMPDIR") or "/tmp")):
+    for directory in (*places, os.environ.get("TMPDIR") or "/tmp"):
         try:
             free = shutil.disk_usage(directory).free
             if free < ROOM_GB * 10**9:
@@ -73,7 +89,8 @@ def low(run):
 
 
 def machines(store):
-    """The records of the machines running now, the first started first; an ended one's is removed."""
+    """The records of the machines running now, the first started first. An ended one's is removed: its process is
+    gone, or is another. One that `ps` says nothing of and that is there is taken for the machine."""
     now = []
     for path in (store / "emulator" / "running").glob("*.json"):
         try:
@@ -81,10 +98,15 @@ def machines(store):
             pid, began = who["pid"], who["process_started"]
         except (OSError, ValueError, KeyError, TypeError):
             continue                         # another reader removed it, or it is none of ours
-        if began and process_started(pid) == began:
+        try:
+            found = process_started(pid)
+        except OSError:
+            found = None                     # no `ps` to ask
+        if found == began or found is None and not gone(pid):
             now.append(who)
         else:
-            path.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                path.unlink()
     return sorted(now, key=lambda who: who["started"])
 
 

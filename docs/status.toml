@@ -77,14 +77,14 @@ estimate = 2
 
 [[task]]
 id = "emulator.stop-knows-its-start"
-title = "`stop --run` signals only a process that is still the start machine.json records (its start time kept beside the id and compared): today it signals whatever has that id, which after a refused start or an ended machine may be another program"
+title = "`stop --run` signals only a process that is still the start machine.json records (its start time kept beside the id and compared): today it signals whatever has that id, which after an ended machine may be another program"
 state = "todo"
 phase = "bring-up"
 estimate = 1
 
 [[task]]
 id = "emulator.counted-default"
-title = "The counted clock as the default start, once every runner's guards count on `clock-ns` (the umbrella's development guide, \"Emulator time\", rows 11 to 13): `--counted` is off unless asked until then; interface.md's verbs table and lease paragraph are rewritten with it"
+title = "The counted clock as the default start, once every runner's guards count on `clock-ns` (the umbrella's development guide, \"Emulator time\", rows 11 to 13): `--counted` is off unless asked until then; interface.md's verbs table and \"Machines at a time\" are rewritten with it"
 state = "todo"
 phase = "bring-up"
 
