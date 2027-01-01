@@ -9,7 +9,8 @@
  * Rtl8309Count.
  *
  * Paging, from Realtek's own accessors (rtl8309n_reg_set/get, rtl8309n_phyReg_set/get in
- * the stock loader's drivers/net/rtl8309n_asicdrv.c; xz-uboot's vendor/u-boot-2009.08):
+ * the stock loader's drivers/net/rtl8309n_asicdrv.c; pioneerdj_xdj_xz/BUILD/u-boot-2009.08 in
+ * the XDJ-XZ GPL release, pioneerdj_xdj_xz.tar.bz2):
  *   - address 8, register 31 is the select: bit 15 set shows each address's PHY pages,
  *     clear shows the MAC page named by its low byte (0 to 17);
  *   - register 31 of an address 0 to 7 holds that port's PHY page in its low byte;
