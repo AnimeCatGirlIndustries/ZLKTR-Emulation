@@ -249,8 +249,9 @@ static void cpmem_set(unsigned channel, unsigned word, unsigned offset, unsigned
     }
 }
 
-/* The loader's picture, from the words it writes for its mode (xz-uboot's write-up of its
- * sequence): 800 by 480, RGB565, 1,600 bytes a line, at 0x4f800000. */
+/* The loader's picture, from the words U-Boot's IPUv3 driver writes for its mode (xz-uboot,
+ * drivers/video/imx/ipu_common.c, ipu_ch_param_init and ipu_ch_param_set_high_priority): 800 by
+ * 480, RGB565, 1,600 bytes a line, at 0x4f800000. */
 static void the_loaders_picture_is_read_from_its_words(void)
 {
     const uint32_t base = IPU_CPMEM + 23 * 0x40;

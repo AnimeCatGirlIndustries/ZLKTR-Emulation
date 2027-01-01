@@ -35,8 +35,9 @@
  *
  * Sources: the two clients as their owners wrote them down from their trees: the kernel's
  * hand-over (xz-linux, xz/docs/kernel/spec/README.md, "The display from loader B";
- * drivers/gpu/ipu-v3/ipu-common.c) and the loader's display set-up (xz-uboot). The blocks'
- * offsets are the kernel driver's for this part (ipu-prv.h, IPUv3H).
+ * drivers/gpu/ipu-v3/ipu-common.c) and the loader's display set-up (xz-uboot,
+ * drivers/video/imx/ipu_common.c and ipu_disp.c). The blocks' offsets are the kernel driver's
+ * for this part (ipu-prv.h, IPUv3H).
  *
  * Not known, and so assumed (docs/spec/parity.md): every register's reset value is zero;
  * no register has bits that do not read back as written, but those above; which bit of

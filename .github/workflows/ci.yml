@@ -57,9 +57,9 @@ jobs:
 
       # The machine's own speed against a baseline tag, on this runner (tests/speed/run.sh):
       # ZLKTR-Linux's latest utility kernel with an initramfs holding only a fixed loop, on the
-      # counted clock. Each of the
-      # two twice, in turn, since the runner's own speed moves. Its figures are reported, never
-      # judged; a machine that gives none fails the step, and with it a release
+      # counted clock. Each of the two twice, in turn, since the runner's own speed moves. Its
+      # figures are reported, never judged; a machine that gives none fails the step, and with
+      # it a release
       - name: The machine's speed
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
