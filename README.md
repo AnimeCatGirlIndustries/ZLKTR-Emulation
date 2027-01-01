@@ -25,19 +25,19 @@ start-up times and holds, a transfer's time on the wire, the display's frame), a
 | [docs/status.toml](docs/status.toml) | open and finished tasks |
 | `machine/` | the board (`board.c`) and one C file per device model |
 | `patches/` | corrections to QEMU's own devices, applied by the build |
-| `src/zlktr_emu/` | the `zlktr-emu` command (`cli.py`), its QEMU command line (`launch.py`) and the lease (`lease.py`) |
+| `src/zlktr_emu/` | the `zlktr-emu` command (`cli.py`), its QEMU command line (`launch.py`) and the record of running machines (`running.py`) |
 | `tests/` | the command's tests, and `tests/models/`, host tests of the device models |
 | [AGENTS.md](AGENTS.md) | the rules work here follows |
 
 ## Build and test
 
 Use Python 3.13 or newer and [uv](https://docs.astral.sh/uv/). The C model tests
-use `zig cc` by default or the compiler in `CC`. Host tests run without QEMU, firmware,
-a controller or a lease.
+use `zig cc` by default or the compiler in `CC`. Host tests run without QEMU, firmware
+or a controller.
 
 ```sh
 uv sync --locked
-uv run pytest -q tests/test_lease.py   # focused launcher checks
+uv run pytest -q tests/test_running.py # focused launcher checks
 sh tests/models/run.sh jog             # one model
 uv run pytest -q                       # all Python tests
 sh tests/models/run.sh                 # all host models
@@ -48,8 +48,7 @@ sh tests/models/run.sh                 # all host models
 `.venv/bin/zlktr-emu build` fetches QEMU, applies `patches/` and builds
 `build/qemu/qemu-system-arm`. QEMU configure rejects spaces and colons in the path.
 See [architecture](docs/architecture.md) for the build and [interface](docs/interface.md#its-environment)
-for environment variables. Use a synced Services checkout and the **same** `XS_STORE`
-as every other launcher on this host. Check `.venv/bin/zlktr-emu status` before starting.
+for environment variables. `.venv/bin/zlktr-emu status` lists the machines running on this host.
 
 `direct` needs a kernel and
 device tree from [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux).

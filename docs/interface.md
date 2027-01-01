@@ -1,6 +1,6 @@
 # The command and its files: the interface
 
-How other projects use the emulator: the `zlktr-emu` command, its environment, the lease it starts under, the run
+How other projects use the emulator: the `zlktr-emu` command, its environment, the run
 directory it writes, the monitor and the build's files. Each is an interface: a change to one is
 told to its callers first, and this document changes in the same commit. How the machine is
 built and what it models is in [architecture.md](architecture.md) and [spec/](spec/).
@@ -14,8 +14,8 @@ built and what it models is in [architecture.md](architecture.md) and [spec/](sp
 |---|---|---|
 | `build` | QEMU with the machine, into `build/qemu/` | |
 | `status` | the build's path and hash, who holds each of the emulator's places, and who is waiting, in order | |
-| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--counted`, `--sole` or `--timed`, `--wait SECONDS` (the clock and the lease: "Machines at a time"), `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`) |
-| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP gives the address and names the boot file, whose TFTP serves the tree, and on which a boot host tells a loader of ours that the TFTP's host is its boot server (see "The boot host") | `--run DIR --rom R --nand N`, `--counted`, `--sole` or `--timed`, `--wait SECONDS` (the clock and the lease: "Machines at a time"), `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the entropy stand-in and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, its work after each frame (50 us) and 2 ms after a refused frame, with each transfer taking its time on the wire, so the driver clocks them as fast as on the unit; a longer hold cuts how often the driver clocks them and the guest's load, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--no-boot-host` (with `--tftp`: a network on which nothing tells a loader its boot server; the lease is given and the tree served as before; recorded in machine.json as `boot_host`), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET` |
+| `direct` | a kernel and its tree placed by QEMU, and a RAM root if given: four CPUs, an entropy stand-in, the board's own Ethernet on QEMU's user network with SSH forwarded, QMP, the microcontroller sockets, the NAND chip | `--run DIR --kernel K --dtb D`, `--counted` (the clock: "Machines at a time"), `--initrd I` (without it, no RAM root: the kernel mounts its root as its tree's bootargs say, from the NAND as on the unit; machine.json records no initrd), `--nand N` (without it, a blank chip in memory, forgotten at exit; no file is written), `--ssh-port P` (a free one by default), `--gpu-logs`, `--gui`, `--fault SPEC`, `--sound-rate MILLIHERTZ`, `--link-hold-us MICROSECONDS`, `--warm`, `--pcap`, `--wire SOCKET` (all as for `boot`) |
+| `boot` | the machine from its boot ROM, as a deck starts, on four CPUs: the ROM reads the loader from the NAND image; with `--tftp`, the board's own Ethernet on QEMU's user-mode network (isolated: `restrict=on`), whose DHCP gives the address and names the boot file, whose TFTP serves the tree, and on which a boot host tells a loader of ours that the TFTP's host is its boot server (see "The boot host") | `--run DIR --rom R --nand N`, `--counted` (the clock: "Machines at a time"), `--tftp DIR` (a tree `xs export-tftp` wrote; its `manifest.json` is recorded, and checking the tree against it is the caller's), `--bootfile` (default `xdj/boot.img`), `--ssh-port P`, `--uart` (the serial port as the socket `DIR/uart`, to type at the prompts), `--deck` (the entropy stand-in and the microcontroller sockets, as `direct` gives), `--fault SPEC`, `--warm` (the microcontrollers as after a warm restart, their start-up times long over; by default a cold start, as at the switch; recorded in machine.json as `warm`), `--link-hold-us MICROSECONDS` (the least time the mixer and the jogs hold their ready lines after each frame, accepted or refused; by default the firmware's, its work after each frame (50 us) and 2 ms after a refused frame, with each transfer taking its time on the wire, so the driver clocks them as fast as on the unit; a longer hold cuts how often the driver clocks them and the guest's load, a departure from the unit: recorded in machine.json as `link_hold_us`; `tests/speed/run.sh` measures it), `--sound-rate MILLIHERTZ` (the frame clock of the sound path's far end; the unit's 44,100,400 by default: for a machine whose audio clock is to drift against its own time or another machine's), `--no-boot-host` (with `--tftp`: a network on which nothing tells a loader its boot server; the lease is given and the tree served as before; recorded in machine.json as `boot_host`), `--pcap` (with `--tftp`: every frame on the network, both ways, to `DIR/net.pcap`), `--wire SOCKET` (with `--tftp`: this machine's Ethernet on one wire with another machine's that names the same socket; see below), `--halted`, `--gdb SOCKET` |
 | `stop` | the machine of a run directory, by the process id its `machine.json` names | `--run DIR` |
 
 `direct` starts the kernel on its tree's own `/chosen/bootargs`: no `-append`, as the unit
@@ -25,20 +25,22 @@ starts on its tree's.
 
 | Variable | Its value | Used for |
 |---|---|---|
-| `ZLKTR_SERVICES_DIR` | the directory of a ZLKTR-Services checkout whose environment is made (`uv sync` there) | the lease: its `.venv/bin/xs` runs every start. Unset, or without `.venv/bin/xs`, a start stops with a line saying so; `build`, `stop` and the tests need it not |
-| `XS_STORE` | absolute path to the shared host Services store | `xs` coordinates leases for all callers here |
-| `ZLKTR_HOLDER` | a short name for who starts the machine (`emu`, `linux`, ...) | read by `xs`, not by the launcher: the holder's name in the lease's status |
-| `ZLKTR_BUILD_DIR` | the shared build store's directory, the same for every ZLKTR component | not read by the launcher: the store of tagged builds below is its `emulator/` |
+| `ZLKTR_HOLDER` | a short name for who starts the machine (`emu`, `linux`, ...) | the name in `status` |
+| `ZLKTR_BUILD_DIR` | the shared build store's directory, the same for every ZLKTR component | a start records itself in its `emulator/running/`, and `status` reads it. Unset, or no directory, a start says in one line that it is not recorded, and runs. The store of tagged builds below is its `emulator/` |
 
 ## Machines at a time
 
-A start runs under `xs lease run emulator`, ZLKTR-Services' lease. The lease has a number of places, which Services sets for the host, each for a
-machine of one host thread. A start with `--counted` takes one, whichever is free. A start without it
-takes every place or none, whether or not it says `--sole`: on the host's clock the guest's four
-processors take four host threads. So two machines run at once only when both are counted, a pair on
-one `--wire` among them. A start is refused at once with the holders' line when it cannot have its
-places, or after `--wait SECONDS`. Waiting is first come,
-first served, and a start that does not wait is refused while another is waiting. With `--counted` the guest's clock is counted from the
+A start becomes QEMU at once, with the same process id, whatever else runs on the host: nothing refuses it or has
+it wait. It leaves a record in `$ZLKTR_BUILD_DIR/emulator/running/`: the process id and when that process began, who
+started it (`ZLKTR_HOLDER`), the run directory, the clock, the checkout and the command. `zlktr-emu status` lists the
+machines that run now and removes the records of those that have ended. A start also says, in one line on standard
+error, when a disk it writes to has under 5 GB free.
+
+How many machines a host takes is for whoever starts them. A machine with `--counted` takes one host thread, one
+without takes four. A caller ends a run at a bound on the machine's clock; its bound on the host's clock only tells
+a machine that has stopped, and with many machines a tight one fails a run in which nothing is wrong.
+
+With `--counted` the guest's clock is counted from the
 instructions it runs (QEMU's `-icount`, 2 ns an instruction, `COUNTED_SHIFT` in `launch.py`), asleep while the guest idles: the
 guest's four processors take turns on one host thread in place of one each (work on all four at once
 takes four times the guest's time it takes on one), the SoC's real-time clock is on the same
@@ -65,19 +67,7 @@ The kernel's 83 cases counted with the bound: 83 of 83 in 576 s on one machine (
 595 to 754 s uncounted and alone; 1,214 s and more counted before the bound). Two counted
 machines at once did not slow each other (measured before the bound).
 Not the default until every runner's cases are read on the guest's clock (the
-umbrella's development guide, "Emulator time"). With `--sole` a counted start too takes
-every place or none: for a machine whose timing is what is tested, since machines share
-the host's processors. With `--timed` a start asks the lease for a timed run, for a machine whose
-run asserts a time: every place as with `--sole`, and the machine is started only once the host is
-quiet, which the lease decides (its load limit, its wait and the wide builds it has stopped are
-ZLKTR-Services'; the launcher only passes the option on). It needs a Services checkout whose `xs lease run` has `--timed`; an older one refuses the option with its own usage line. `--sole` and `--timed` together are refused
-with exit status 2. A start the lease does not make ends with the lease's own exit status and its one
-line on standard error, unchanged, since the start has become `xs` by then: 75 when nothing was started
-(the places held, or for `--timed` a host that did not become quiet within the lease's bound), with
-no machine and no place kept; its `machine.json` stays in the run directory, the record of an asking
-that came to nothing. The machine's time begins when QEMU exists, not when the start was asked: the
-lease may hold a start for its `--wait`, and a timed one for the lease's own wait for a quiet host
-after that. A caller that asserts a time or ends a run at a deadline counts from the run directory's
+umbrella's development guide, "Emulator time"). The machine's time begins when QEMU exists, not when the start was asked. A caller that asserts a time or ends a run at a deadline counts from the run directory's
 `qmp` socket appearing (QEMU makes it as it starts, and `console.log` with it except under `--gui`),
 never from its own spawn of the command or from `machine.json`. What machines
 on the host's clock do to each other: three at once overload the host (measured by emu on 2026-11-23,
@@ -85,10 +75,7 @@ build e412e597c3ca, xz-linux a24a39f1, on this host), 60 s of guest time a phase
 paused, panel polls 338 and 344 a second, 61.3 flips a second, no underrun, load 5 to 6; with C
 running, polls 149 and 146, flips 40.3 and 39.4, underruns 27,650 and 18,834, load to 22; with C
 reset every 10 s, polls 114, flips 35.5 and 35.1, underruns 414 and 8,484, load to 51; with C
-paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. The start becomes QEMU
-with the same process id, so the machine holds
-its place exactly as long as it lives, and a lease is never left behind by a machine that
-died. Two machines share nothing: each caller brings its own run directory and its own NAND
+paused again, polls 166 and 165, flips 50.5, no underrun, load falling from 48. Two machines share nothing: each caller brings its own run directory and its own NAND
 image.
 
 ## The run directory
@@ -98,7 +85,7 @@ The caller names it and owns it. Its path is kept under 80 bytes, since the sock
 
 | File | What it is |
 |---|---|
-| `machine.json` | written as the start is asked, before the lease is taken: the time of asking (`started`: not the machine's start, which the lease may put off, see above), the process id of the start, which becomes the machine's when the lease gives a place and is nobody's when it refuses or once the machine has gone (`stop --run` signals that id as it finds it: call it for a start that has not been seen to end), the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), whether it started warm (`warm`), its clock (`clock`: `kind` `host`, or `counted` with its `shift` and `round_ns`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
+| `machine.json` | written just before the start becomes QEMU: the time (`started`), the process id, which is the machine's until it has gone and nobody's or another's after (`stop --run` signals that id as it finds it: call it for a start that has not been seen to end), the QEMU build and its SHA-256 with what it was built from (`build/qemu/build.json`: this checkout's commit and the SHA-256 of every machine source, patch and the build script), the SSH port, the sound path's rate (`sound_rate_millihertz`), the gated links' hold (`link_hold_us`, null for the firmware's), whether it started warm (`warm`), its clock (`clock`: `kind` `host`, or `counted` with its `shift` and `round_ns`), the wire (`wire`: its `socket`, this machine's `end`, `listens` or `connects`, and the `guest_address` its guest takes by DHCP; null without `--wire`), the inputs with their SHA-256 (the NAND image by path only: the machine writes it) |
 | `console.log` | the serial console; with `--uart`, QEMU writes it beside the socket |
 | `uart` | with `--uart`: the serial port as a socket, read and typed by the caller; `machine.json` names it |
 | `qmp` | the monitor's socket |
@@ -132,15 +119,18 @@ host serves: the loader gets its lease and no server.
 
 Two machines started with `--wire` and the same socket path (under 100 bytes) have their
 Ethernet on one segment. The first started listens on the socket, the second connects to it;
-a machine restarted takes the end that is free. Both are started with `--counted`: a machine on
-the host's clock runs alone, so the second start of such a pair is refused, and one that waits with
-`--wait` gets its place only when the first has gone, as the connecting end of a wire with no
-listener. A counted pair on a wire has not been run. Each keeps its own user network, its DHCP and
+a machine restarted takes the end that is free. Each keeps its own user network, its DHCP and
 its SSH forward, which serve only its own guest: the guest of the machine that listens takes
 10.0.2.15, the other's 10.0.2.16, and each reaches the other at that address (unicast,
 broadcast and multicast cross; the routers' own frames do not). `machine.json` records which
 end a machine took and its guest's address. The wire is cut and joined again over the monitor
 (`/objects/wire`, `cut`), with each machine's SSH untouched.
+
+Run on 2026-12-28 with v20261228-1's QEMU: one pair of `direct --counted` starts, idle guests, five of
+five pings each way (0.1 to 3.6 ms by the guests' clocks) and a TCP connection each way. Not
+run: `boot` on a wire, a load on it, a cut and a join, a machine restarted, and how far the two
+guests' clocks, each counting its own instructions, drift apart. Both guests have QEMU's
+default Ethernet address, 52:54:00:12:34:56, so nothing may tell the machines apart by it.
 
 ## The power controller
 
@@ -348,9 +338,7 @@ a Linux arm64 runner (Ubuntu 24.04) and publish `zlktr-emu-<tag>-linux-arm64.tar
 `.sha256` as the tag's release. It unpacks to a checkout's layout: `build/qemu/qemu-system-arm`
 and `build/qemu/build.json` (that build's `commit` and `qemu_sha256`), `src/`, `pyproject.toml`
 and `uv.lock`; `uv sync` in it gives `.venv/bin/zlktr-emu`. The binary links the system's GLib,
-pixman and libslirp (on Ubuntu: `libglib2.0-0t64`, `libpixman-1-0`, `libslirp0`). Starting a
-machine from it needs the lease as any start does: ZLKTR-Services checked out and synced, with
-`ZLKTR_SERVICES_DIR` naming it. A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.
+pixman and libslirp (on Ubuntu: `libglib2.0-0t64`, `libpixman-1-0`, `libslirp0`). A caller pins the tag, the asset's SHA-256 and `qemu_sha256`.
 
 ## The store of tagged builds
 
@@ -359,6 +347,6 @@ checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
 `build/qemu/build.json`, `src/`, `pyproject.toml`, `uv.lock`, `.venv/`, and `manifest.json`
 (`tag`, `commit`, `qemu_sha256`). A caller that pins a tag starts that entry's own command,
 `$ZLKTR_BUILD_DIR/emulator/TAG/.venv/bin/zlktr-emu` (for an older tag, the names above),
-with `ZLKTR_SERVICES_DIR` set, and is then independent of what the main checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
+and is then independent of what the main checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
 its release asset's SHA-256 and its build.json's `commit`, which a caller pins. The main
 checkout's build is the work in hand.

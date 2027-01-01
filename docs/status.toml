@@ -84,7 +84,7 @@ estimate = 1
 
 [[task]]
 id = "emulator.counted-default"
-title = "The counted clock as the default start and `--timed` gone, once every runner's guards count on `clock-ns` (the umbrella's development guide, \"Emulator time\", rows 11 to 13): `--counted` is off unless asked until then; interface.md's verbs table and lease paragraph are rewritten with it"
+title = "The counted clock as the default start, once every runner's guards count on `clock-ns` (the umbrella's development guide, \"Emulator time\", rows 11 to 13): `--counted` is off unless asked until then; interface.md's verbs table and lease paragraph are rewritten with it"
 state = "todo"
 phase = "bring-up"
 

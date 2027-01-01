@@ -6,7 +6,7 @@ Runs the deck's software without a deck, on a QEMU model of the XZ's main board,
 change is exercised before a unit sees it. One machine and one launcher; the checks are their
 projects' (xz-uboot's `xzboot`, zlktr-xz's test-deck runner, xz-linux's harness `xzk`,
 ZLKTR-Services' `tests/emulator/kexec_run.py`), which call the launcher
-([the interface](../interface.md): the command, the lease, the run directory, the monitor).
+([the interface](../interface.md): the command, the run directory, the monitor).
 
 For correctness only. QEMU emulates the cores in software, so no timing means anything
 for a Cortex-A9.
@@ -310,7 +310,7 @@ contents over the reset a power cut causes, which it would not on a deck.
 
 ## How it is checked
 
-The launcher and the lease's use have tests (`uv run pytest`). The models written as cores
+The launcher and its record of running machines have tests (`uv run pytest`). The models written as cores
 have host tests, run by `sh tests/models/run.sh`, compiled with the undefined-behaviour
 sanitizer:
 

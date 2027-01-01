@@ -14,7 +14,7 @@ property callers use). Where those say more, they are right and this is a summar
 | Corrections to QEMU | `patches/` | thirteen patches to QEMU's own devices where they differ from the hardware or crash; applied before every build |
 | The `xdj-xz` machine | `machine/` | the deck's main board on top of QEMU's i.MX6: `board.c` wires it, and each other file is one device model |
 | The launcher | `src/zlktr_emu/` | the `zlktr-emu` command: builds QEMU, starts and stops machines, writes the run directory |
-| The lease | `src/zlktr_emu/lease.py`, calling ZLKTR-Services' `xs` | limits how many machines one computer runs at a time: as many counted ones as it has places, or one that has the host to itself |
+| The running machines | `src/zlktr_emu/running.py` | a record for each machine on this computer, for `zlktr-emu status`. It limits nothing |
 
 Other projects never import this code. They run `zlktr-emu`, read the files it writes, and talk
 to the machine through QEMU's monitor and a few sockets: zlktr-xz's test-deck runner, xz-linux's
@@ -204,13 +204,11 @@ A start:
 
 1. writes `machine.json` in the caller's run directory: the process id, the QEMU build and its
    hash, the SSH port, and every input with its hash;
-2. runs QEMU under `xs lease run emulator`, so the lease is held exactly as long as QEMU lives;
+2. records itself among the running machines;
 3. becomes QEMU with the same process id, so a caller can watch or stop it directly.
 
-The lease gives a counted machine one place, and a machine on the host's clock every place. `--sole`
-asks every place for a counted one whose timing is what is tested, and `--timed` every place and a
-quiet host for a run that asserts a time ([interface](interface.md#machines-at-a-time)). A start that cannot have its places is refused with exit status 75, or waits with
-`--wait SECONDS`. `zlktr-emu status` shows the build and who holds or waits.
+Nothing refuses a start or has it wait ([interface](interface.md#machines-at-a-time)). `zlktr-emu status`
+shows the build and the machines running now.
 
 ## What tests drive
 
@@ -243,7 +241,7 @@ never changed, in `$ZLKTR_BUILD_DIR/emulator/TAG/`, with its own command, which 
 caller starts ([the store](interface.md#the-store-of-tagged-builds)). The main checkout's build
 is the work in hand.
 
-Checks: `uv run pytest -q` for the command and the lease; `sh tests/models/run.sh` for the
+Checks: `uv run pytest -q` for the command; `sh tests/models/run.sh` for the
 device models' cores, compiled on the host with warnings as errors and the undefined-behaviour
 sanitizer. A change to `machine/`, `patches/` or `launch.py` is also checked by a build and a
 start of the path it touches. A machine as a whole is checked by its callers: zlktr-xz's

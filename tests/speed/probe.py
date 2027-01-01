@@ -3,7 +3,7 @@
 
     probe.py KERNEL_DIR INITRD "ZLKTR_EMU [OPTION...]" ...
 
-For each emulator given, a machine is booted into the probe's program (init.c) under the lease and its console followed.
+For each emulator given, a machine is booted into the probe's program (init.c) and its console followed.
 The program says a line at each end of a fixed loop, three times. What is reported is the host's time between the two
 lines, and the machine's own clock (`clock-ns`) between them: a counted machine's clock goes by the instructions it
 ran, so it says how much work there was and not how fast it went.
@@ -29,7 +29,7 @@ import time
 
 LOOPS = 3
 LOOK_SECONDS = 0.001        # between two looks at the console: how finely the host's time is read
-WAIT_SECONDS = 900          # for a place of the emulator's lease
+START_SECONDS = 60          # for a machine's monitor, from the asking
 RUN_SECONDS = 600           # for a machine, from its start to its last line
 
 
@@ -77,11 +77,11 @@ def measure(command, kernel, initrd, run):
     """(the host's seconds to the program's first line, [(the host's, the machine's) seconds for each loop])."""
     console, monitor = run / "console.log", run / "qmp"
     with open(run / "command.log", "w") as log:
-        machine = subprocess.Popen([command[0], "direct", "--run", run, "--wait", str(WAIT_SECONDS), *command[1:], "--kernel", kernel / "zImage",
+        machine = subprocess.Popen([command[0], "direct", "--run", run, *command[1:], "--kernel", kernel / "zImage",
                                     "--dtb", kernel / "imx6q-xdj-xz-emu.dtb", "--initrd", initrd], stdout=log, stderr=log)
     try:
-        # the machine's time begins with its monitor's socket, not with the asking for a place
-        began = until(monitor.exists, machine, time.monotonic() + WAIT_SECONDS + 60, "monitor")
+        # the machine's time begins with its monitor's socket, not with the asking
+        began = until(monitor.exists, machine, time.monotonic() + START_SECONDS, "monitor")
         deadline = began + RUN_SECONDS
 
         def said(line):

@@ -28,9 +28,7 @@ identify the precise command or decision needed and continue independent work.
 ## Running a guest
 
 Use `.venv/bin/zlktr-emu` directly so the process ID follows the guest. Check
-`status` first. Every launch goes through the Services lease in the shared host
-store. Machines run concurrently only with `--counted`: without it a start takes every
-place. Use `--sole` for isolated timing on a counted machine
-and `--timed` for a run that asserts a time.
-On exit 75 queue with `--wait SECONDS` or continue other work. Never bypass the
-lease. Stop your own guest with `stop --run DIR` before going idle.
+`status` first: it lists the machines running on this host. A start is never refused and
+never waits, so how many run beside each other is for you to choose: with many, a host
+bound on a right run is passed. Start with `--counted`, whose clock the host's load does
+not move. Stop your own guest with `stop --run DIR` before going idle.

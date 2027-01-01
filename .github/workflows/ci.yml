@@ -1,7 +1,6 @@
 # Build and test on every push; on a pushed tag v*, publish the Linux arm64 build as a release asset (a run asked by hand on a tag measures the speed only).
 # The asset unpacks to a checkout's layout (build/qemu/, src/, pyproject.toml, uv.lock), so
-# `uv sync` in it gives .venv/bin/zlktr-emu beside the binary it starts. Starting a machine still
-# needs ZLKTR-Services' `xs` for the lease (docs/interface.md, "Machines at a time").
+# `uv sync` in it gives .venv/bin/zlktr-emu beside the binary it starts.
 name: ci
 
 on:
@@ -47,7 +46,7 @@ jobs:
       - name: The command
         run: uv sync
 
-      - name: The command's and the lease's tests
+      - name: The command's tests
         run: uv run pytest -q
 
       - name: The device models' host tests
@@ -71,10 +70,11 @@ jobs:
         shell: bash
         run: |
           sudo apt-get install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libslirp0
+          # for the baseline alone: a launcher up to v20261231-1 starts nothing without the lease and its store.
+          # This goes with the first baseline after it
           git clone -q --depth 1 https://github.com/AnimeCatGirlIndustries/ZLKTR-Services "$RUNNER_TEMP/services"
           (cd "$RUNNER_TEMP/services" && uv sync -q)
           export ZLKTR_SERVICES_DIR="$RUNNER_TEMP/services"
-          # the lease's store: xs refuses without one
           export XS_STORE="$RUNNER_TEMP/store"
           mkdir -p "$XS_STORE"
           mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/kernel"
