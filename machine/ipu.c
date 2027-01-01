@@ -174,8 +174,8 @@ void ipu_frames(Ipu *s, uint32_t n)
     /* end of frame of channel 23: bit 23 of the first status register */
     s->words[IPU_INT_STAT / 4] |= 1u << IPU_CHANNEL_BG;
     /* with the display processor on, its synchronous flow's start and end (reference manual
-     * rev. 2, IPU_INT_STAT_15 bits 2 and 3: a frame of the flow; a loader's shutdown waits
-     * for DP_SF_END, xz-uboot docs/display-registers.md) */
+     * rev. 2, IPU_INT_STAT_15 bits 2 and 3: a frame of the flow; U-Boot's IPUv3 driver, shutting
+     * the display down, waits for DP_SF_END: drivers/video/imx/ipu_disp.c) */
     if (s->words[IPU_CONF / 4] & IPU_CONF_DP_EN) {
         s->words[IPU_INT_STAT / 4 + IPU_INT_DP] |= IPU_INT_DP_SF_START | IPU_INT_DP_SF_END;
     }
