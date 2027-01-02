@@ -484,7 +484,7 @@ A late window lacks initial state, pending inputs, side lines and prior
 requests. Replay replies are predictions. Empty windows, internal gaps,
 time reversals and supply changes within the window fail the command.
 
-### Jog LCD timing experiment
+### Jog LCD timing
 
 Run `./surface --turns > turns.html`. The two gold markers compare a
 slow forward/reverse gesture with normal playback. Step one simulated

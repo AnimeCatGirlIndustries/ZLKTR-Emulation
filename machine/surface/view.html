@@ -237,7 +237,7 @@ function draw(i){
    readings.push(['LCD '+(side+1),status.ms+' ms'],['Status age',(status.age_ns/1e6).toFixed(2)+' ms']);
   }
  }
- if(obs)readings.push(['QEMU',obs.seq],['Supply',obs.generation],[obs.link,obs.ok+' / '+obs.bad],['Omitted',frames[0].observed.seq]);
+ if(obs)readings.push(['QEMU',obs.seq],['Supply',obs.generation],[obs.link,obs.ok+' / '+obs.bad],['Omitted',events[0].observed.seq]);
  el('event').replaceChildren(...readings.map(([name,value])=>{
   const row=document.createElement('div'), key=document.createElement('small'), val=document.createElement('b');
   key.textContent=name;val.textContent=value;row.append(key,val);return row;
