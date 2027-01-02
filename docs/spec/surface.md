@@ -24,6 +24,32 @@ The assignment of LEDs is distributed. There is no single SoC command for
 the entire surface. The mixer controls its panel over a link invisible to
 the i.MX6. The SoC's 20-byte panel port cannot set the meters.
 
+## Vector faceplate
+
+The offline SVG is drawn in schematic units from the XDJ-XZ top view
+(DRI1625-B, page 29). The seven regions group controls by location.
+They are not PCB boundaries. Both decks have pitch on the right.
+PLAY, CUE, loop IN/OUT, ring and LCD level come from the jog link.
+ERP drives deck keys, pad modes, pads and USB STOP. Both USB sockets
+and REC/WAKE sit above the right deck. GPIO drives the browse section.
+LINK is the physical caption for the source called MIDI in the host.
+GPIO 114 blinks in grid adjust and list jump. Its exact lamp is unknown,
+so the selector area has a provisional 114 ? indicator.
+
+The physical faders and CUE keys run **3, 1, 2, 4** left to right.
+Assign CS2 meter words 0–3 to logical channels 1–4 and words 4–5 to
+master L/R provisionally. The master meters are horizontal. Bit zero
+is drawn at the bottom or left. Compare isolated channel levels and
+a walking segment against a deck before treating this as measured.
+The signal detail view retains wire order. Color FX positions use
+SPACE, DUB ECHO, SWEEP above NOISE, CRUSH, FILTER.
+
+Each of 162 SVG lights reads a snapshot path, optionally followed by
+a colon and a zero-based bit. Dashed edges mark unavailable data.
+The display outline reserves space for scanout. The jog centers show
+backlight commands. Knobs and faders are static landmarks. Geometry,
+color and illuminated area are approximate. No vendor artwork is used.
+
 ## What is verified
 
 The observer compiles the board's ERP, panel, mixer and jog cores on the
@@ -82,7 +108,7 @@ firmware analysis gives the following display commands.
 * SH7269 builder 0x1c014314 supplies PNL consumer 0xc6e24. The mock
   enters **after** the internal link check, with just its 24 data bytes.
   Six big-endian words at 0–11 carry the low 11 segments each, including
-  any held peak. Show bars in wire order. Physical order is unconfirmed.
+  any held peak. See the provisional meter mapping above.
   Bytes 12–17 carry XPAD bits 0–2, MIC1 plus talkover, MIC2, beat FX
   and master clip, six color effects and five CUE lights. Frequency order
   is inferred. Byte 20 is test state, 21 bits 7–6 brightness and 23

@@ -412,6 +412,12 @@ USB), keysDuty, wake, two jog triples (key mask, ring, backlight), panel
 lamp fields and gpio. Missing deck, jog, panel and GPIO observations are
 null. The panel field means CS2 lamps. Counts describe the replay only.
 
+The standalone SVG follows the same snapshots. Select a section to zoom,
+**Full unit** to return, or **Section outlines** to hide the boundaries.
+Hover a light to see its path, bit and state. **Signal detail** keeps the
+original grouped readout. See the [faceplate mapping](spec/surface.md#vector-faceplate)
+for provisional assignments and the distinction between location and source.
+
 ### Virtual time
 
 Use `./surface --timeline --cold --json` with one JSON object per line.

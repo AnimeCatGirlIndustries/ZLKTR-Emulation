@@ -261,3 +261,37 @@ def test_invalid_inputs_and_large_jump():
         assert timeline({"at_ns": 0, **event}).returncode
     result = timeline({"at_ns": 0}, {"at_ns": 2**53 - 1}, cold=True)
     assert json.loads(result.stdout)["frames"][-1]["state"] == "armed"
+
+
+def test_faceplate():
+    from xml.etree import ElementTree
+
+    page = run().stdout.decode()
+    svg = ElementTree.fromstring(page[page.index("<svg") : page.index("</svg>") + 6])
+    lamps = {e.get("data-led"): e for e in svg.iter() if "data-led" in e.attrib}
+    assert len(lamps) == len(svg.findall(".//*[@data-led]")) == 162
+    assert [e.get("data-channel") for e in svg.findall(".//*[@data-channel]")] == [
+        "3",
+        "1",
+        "2",
+        "4",
+    ]
+    for slot, channel in enumerate([3, 1, 2, 4]):
+        cue = lamps[f"panel.cue:{channel - 1}"]
+        assert int(cue.get("x")) == 893 + 102 * slot - 24
+        for bit in range(11):
+            bar = lamps[f"panel.bars.{channel - 1}:{bit}"]
+            assert int(bar.get("x")) == 846 + 102 * slot
+            assert int(bar.get("y")) == 578 - 15 * bit
+    for deck in range(2):
+        assert all(f"decks.{deck}.rgb.{i}" in lamps for i in range(12))
+        assert all(f"jogs.{deck}.0:{i}" in lamps for i in range(4))
+    assert {e.get("data-zone") for e in svg.findall(".//*[@data-zone]")} == {
+        "Deck 1",
+        "Deck 2",
+        "Mixer",
+        "Display",
+        "USB",
+        "Mic",
+        "Master",
+    }

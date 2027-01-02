@@ -5,7 +5,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--lit:#68edc5;--dim:#a2aeb7;--line:#343e46;--gold:#f7bc68}
 body{margin:0;color:#edf4f5;background:#0d1013;font:14px system-ui,sans-serif}
-main{max-width:1280px;margin:auto;padding:30px 3vw}
+main{max-width:1480px;margin:auto;padding:30px 3vw}
 header,.row,.controls,.end{display:flex;align-items:center;gap:12px}
 header,.row{justify-content:space-between}
 header{border-bottom:1px solid var(--line);padding-bottom:22px}
@@ -50,17 +50,36 @@ table{width:100%;border-collapse:collapse;margin-top:12px}td{font-size:12px;bord
 td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
 @media(max-width:950px){#surface{grid-template-columns:1fr 1fr}#mix{grid-row:2;grid-column:1/-1}#links{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:620px){#surface{display:flex;flex-direction:column}#links{grid-template-columns:repeat(2,1fr)}.end{flex-wrap:wrap}header small{display:none}.controls{flex-wrap:wrap}.controls output{width:100%}.panel{padding:11px}td{font-size:11px}}
+#faceplate{display:block;width:100%;margin:auto;fill:#10151b;stroke:#424e5a;stroke-width:2;text-anchor:middle;font:600 13px system-ui}
+#faceplate text{pointer-events:none;font-family:system-ui;font-weight:600}
+#faceplate [data-led]{cursor:help}
+#faceplate [data-lit="unknown"]{stroke:#485566;stroke-dasharray:4 3}
+#faceplate [data-lit="off"]{stroke:#35404b}
+#faceplate [data-lit="on"]{stroke:var(--light);fill:color-mix(in srgb,var(--light) 20%,#11161c)}
+#faceplate [data-lit="on"]:is([data-led^="panel.bars"],[data-led*=".rgb."][height="63"],[data-led^="panel.xpad"],[height="5"]){fill:var(--light)}
+#faceplate [data-led]:hover{stroke:white;stroke-width:4}
+#zones{pointer-events:none}
+#zones.hidden{display:none}
+#mapnav{flex-wrap:wrap;margin-bottom:10px}
+#mapnav button{padding:7px 10px}
+#probe{display:block;min-height:20px;margin:8px 0;color:#adbdcc}
+#signals>summary{margin:12px 0}
 </style>
 <main>
 <header><div class="end"><span class="brand">ZLKTR</span><small>/ &nbsp; XDJ-XZ &nbsp; · &nbsp; EMULATOR</small></div><span class="badge" id="source"></span></header>
 <div class="row title"><h1>Surface monitor</h1><div class="btns" id="presets"></div></div>
-<div id="gpio"></div><section id="surface"><article id="left"></article><article id="mix"></article><article id="right"></article></section>
+<div class="row" id="mapnav"><div class="btns" id="zoom"><button aria-pressed="true">Full unit</button></div><button aria-pressed="true" id="overlay">Section outlines</button></div>
+__FACEPLATE__
+<span class="mono" id="probe"></span>
 <div class="controls"><button id="play">▶ Play</button><button id="prev" aria-label="Previous sample">−</button><button id="next" aria-label="Next sample">+</button><input type="range" min="0" value="0" id="seek" aria-label="Sample"><output id="position"></output></div>
 <p class="mono" id="event"></p>
 <div class="row"><span class="label">Replay checks</span><small>Accepted / refused · cumulative</small></div>
 <div id="links"></div>
+<details id="signals"><summary>Signal detail · decks and mixer</summary><div id="gpio"></div><section id="surface"><article id="left"></article><article id="mix"></article><article id="right"></article></section>
+</details>
 <details class="panel"><summary>Signal sources &amp; model coverage</summary>
 <table>
+<tr><td>Layout</td><td>Top view</td><td>Channel order 3 · 1 · 2 · 4. Meter words follow presumed logical channel order, then master L/R. GPIO 114 has no confirmed lamp position. Fixed fader and knob positions are illustrative.</td></tr>
 <tr><td>Host</td><td>i.MX6 Quad</td><td>Sampled SPI requests. The running deck has its own virtual clock.</td></tr>
 <tr><td>Deck lights</td><td>ERP · M16C/64A</td><td>Two 52-byte blocks. Dim colors approximate current. USB STOP is separate from USB source.</td></tr>
 <tr><td>Jog lights</td><td>RT1050 family ×2</td><td>Header, ring and LCD backlight level. Wheel centers show a reading, not scanout.</td></tr>
@@ -79,12 +98,15 @@ function lights(names,mask,color=mint){
  return names.split('|').map((name,i)=>'<span class="lamp '+(mask&(1<<i)?'on':'')+'" style="--c:'+color+'">'+name+'</span>').join('');
 }
 const label=s=>'<div class="label sep">'+s+'</div>';
+function padColor(d,k){
+ const [r,g,b,dim]=d.rgb[k],a=dim ? .4 : 1;
+ return [r*a,g*a,b*(k<4?a:1)].map(Math.round);
+}
 function deck(s,i){
  const d=s.decks?.[i], j=s.jogs[i], ring=['#36414b','#42798a','#6fe3ff'][j?.[1]||0];
  function pad(k){
   if(!d)return '<span class="lamp">—</span>';
-  const [r,g,b,dim]=d.rgb[k],a=dim ? .4 : 1;
-  const rgb=[r*a,g*a,b*(k<4?a:1)].map(Math.round);
+  const rgb=padColor(d,k);
   const text=['HOT CUE','BEAT LOOP','SLIP LOOP','BEAT JUMP'][k]||k-3;
   return '<span class="pad '+(k<4?'mode':'')+'" style="--c:rgb('+rgb.join(',')+')">'+text+'</span>';
  }
@@ -114,10 +136,59 @@ const seek=el('seek');
 seek.max=frames.length-1;
 el('source').textContent=mode+' · offline';
 el('note').textContent='Model commands only. Use + and − to inspect individual transfers. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
+const plate=el('faceplate'), full=plate.getAttribute('viewBox');
+for(const zone of plate.querySelectorAll('[data-zone]')){
+ const b=document.createElement('button'), {x,y,width,height}=zone.getBBox();
+ b.textContent=zone.dataset.zone;
+ b.dataset.box=[x-14,y-18,width+28,height+36].join(' ');
+ el('zoom').append(b);
+}
+for(const b of el('zoom').children)b.onclick=()=>{
+ const box=b.dataset.box||full;
+ plate.setAttribute('viewBox',box);
+ const [,,w,h]=box.split(' ').map(Number);
+ plate.style.maxWidth=b.dataset.box?(72*w/h)+'vh':'';
+ for(const other of el('zoom').children)other.setAttribute('aria-pressed',other===b);
+};
+el('overlay').onclick=()=>el('overlay').setAttribute('aria-pressed',!el('zones').classList.toggle('hidden'));
+const pins=[...plate.querySelectorAll('[data-led]')].map(node=>{
+ const [address,bit]=node.dataset.led.split(':'), path=address.split('.');
+ return {node,path,bit};
+});
+let hovered;
+function inspect(){
+ el('probe').textContent=hovered?hovered.querySelector('title').textContent+' · '+hovered.dataset.lit:
+ 'Hover a lamp for its signal · Dashed = unavailable · Meter word order inferred · Mixer lamps use CS2 fixtures';
+}
+plate.onpointerover=e=>{hovered=e.target.closest('[data-led]');inspect()};
+plate.onpointerleave=()=>{hovered=null;inspect()};
+function paint(s){
+ for(const {node,path,bit} of pins){
+  const [source,index,field,k]=path;
+  const value=path.reduce((v,key)=>v?.[key],s);
+  let on=bit===undefined?value:value&(1<<bit), color=node.dataset.color, duty=1;
+  if(source==='panel'&&s.panel&&(index!=='mic'||bit==='3'))duty=s.panel.duty/21;
+  if(source==='jogs'&&field==='1')duty=value===1 ? .5 : 1;
+  if(field==='keys')duty=s.keysDuty/21;
+  if(field==='rgb'&&value){
+   const rgb=padColor(s.decks[index],Number(k));
+   on=rgb.some(Boolean);
+   color='rgb('+rgb.join(',')+')';
+  }
+  node.dataset.lit=value==null?'unknown':on?'on':'off';
+  node.style.setProperty('--light','color-mix(in srgb,'+color+' '+100*duty+'%,#11161c)');
+ }
+ for(const lcd of plate.querySelectorAll('[data-lcd]')){
+  const value=s.jogs[lcd.dataset.lcd]?.[2];
+  lcd.textContent=value===128?'SCR':value??'—';
+ }
+ inspect();
+}
 function draw(i){
  seek.value=i;
  const s=frames[i];
- el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|SELECT|LOAD 1|LOAD 2',s.gpio,blue);
+ paint(s);
+ el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|114 ?|LOAD 1|LOAD 2',s.gpio,blue);
  el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
  el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(step_ns?stamp(i)/1e6+' ms':stamp(i)+' ns');
  const obs=s.observed;

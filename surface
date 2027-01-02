@@ -358,7 +358,10 @@ def main():
     if args.json:
         print(data)
     else:
-        print((MODEL / "surface/view.html").read_text().replace("__DATA__", data))
+        from machine.surface.faceplate import faceplate
+
+        template = (MODEL / "surface/view.html").read_text()
+        print(template.replace("__FACEPLATE__", faceplate()).replace("__DATA__", data))
 
 
 if __name__ == "__main__":
