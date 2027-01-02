@@ -116,3 +116,24 @@ def test_unwritten_stream():
     pending.extend(frame)
     assert scan(pending, 148) == frame
     assert not pending
+
+
+def test_erp_deadline_without_another_frame():
+    import runpy
+
+    model = runpy.run_path(str(ROOT / "surface"))
+    erp = bytearray(116)
+    erp[111] = 0x53
+    row = json.dumps({"erp": model["checked"](erp).hex()}).encode()
+    result = run("--frames", "--json", data=row + b"\n{}" * 7)
+    frames = json.loads(result.stdout)["frames"]
+    assert [f["wake"] for f in frames] == [0] * 7 + [1]
+
+
+def test_inventory():
+    model = json.loads(run("--json").stdout)["components"]
+    assert model["dsp"]["part"] == "D810"
+    assert model["adc"]["mode"] == "stub"
+    assert model["panel"]["parent"] == "soc"
+    for node in model.values():
+        assert node["parent"] is None or node["parent"] in model

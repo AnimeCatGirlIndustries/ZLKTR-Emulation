@@ -67,10 +67,11 @@ td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
 <tr><td>Audio</td><td>D810 · stub</td><td>No DSP computation. The six segment masks are fixture data. ADC, DAC and analog routing remain outside the monitor.</td></tr>
 <tr><td>Other I/O</td><td>Stubbed</td><td>XPAD sensing, USB audio, LED scan electronics and the display pixels are outside this replay.</td></tr>
 </table></details>
+<details class="panel"><summary>Component inventory</summary><table id="inventory"></table></details>
 <p id="note"></p>
 </main>
 <script>
-const {frames,mode}=__DATA__;
+const {frames,mode,components}=__DATA__;
 const el=id=>document.getElementById(id), list=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 const mint='#68edc5',gold='#ffbb63',blue='#76bafe';
 function lights(names,mask,color=mint){
@@ -95,7 +96,8 @@ function deck(s,i){
 function mixer(s){
  const p=s.panel;
  const title='<div class="row"><h2>Mixer</h2><small class="mint">'+s.state+'</small></div>';
- if(!p)return title+label('CS2 · unavailable')+'<p>The SoC links do not carry the mixer’s lamp payload. Supply a separate lamps fixture for the six meters, cue keys and effects.</p>';
+ const status='<div class="row sep"><small>D810 · '+s.dsp+'</small><small>Level · '+(s.ok[2]?s.level:'—')+'</small></div>';
+ if(!p)return title+status+label('CS2 · unavailable')+'<p>The SoC links do not carry the mixer’s lamp payload. Supply a separate lamps fixture for the six meters, cue keys and effects.</p>';
  const bars=list(6,i=>'<div class="bar">'+list(11,k=>'<i class="'+((p.bars[i]>>(10-k))&1?'on':'')+'" style="--c:'+(k<2?'#ff6373':k<5?gold:mint)+'"></i>')+'<small>0'+(i+1)+'</small></div>');
  return title+'<div class="row sep"><small class="gold">CS2 · Mock lamps</small><small>'+p.duty+'/21 duty</small></div>'+
  '<div style="opacity:'+p.duty/21+'"><div class="bars">'+bars+'</div><div class="grid cue">'+lights('CUE 1|CUE 2|CUE 3|CUE 4|MST',p.cue,gold)+'</div>'+
@@ -103,7 +105,7 @@ function mixer(s){
  label('Sound color FX')+'<div class="grid">'+lights('FILTER|CRUSH|NOISE|SWEEP|DUB|SPACE',p.color)+'</div>'+
  '<div class="grid sep">'+lights('XPAD 1|XPAD 2|XPAD 3',p.xpad,blue)+'</div></div>'+
  '<div class="grid sep">'+p.mic.map((v,i)=>lights('MIC '+(i+1)+'|CLIP|INPUT',v,gold)).join('')+'</div>'+
- '<div class="row sep"><small>D810 · '+s.dsp+'</small>'+lights('TALK',p.mic[0]>>3,gold)+'</div>';
+ '<div id="talk" style="margin-top:5px;opacity:'+p.duty/21+'">'+lights('TALK',p.mic[0]>>3,gold)+'</div>'+status;
 }
 let timer=null;
 const seek=el('seek');
@@ -129,5 +131,9 @@ if(mode==='Synthetic')for(const [name,i] of Object.entries({'Full':0,'Dim':1,'Ba
 }
 el('play').onclick=()=>{if(timer)return stop();el('play').textContent='Ⅱ Pause';timer=setInterval(()=>draw((Number(seek.value)+1)%frames.length),50)};
 seek.oninput=()=>jump(Number(seek.value));el('prev').onclick=()=>jump(Number(seek.value)-1);el('next').onclick=()=>jump(Number(seek.value)+1);
+for (const [name,c] of Object.entries(components)){
+ const row=el('inventory').insertRow();
+ for(const field of [name,c.part??'Unconfirmed',c.mode,c.bus??c.parent??'Host'])row.insertCell().textContent=field;
+}
 draw(0);
 </script></html>

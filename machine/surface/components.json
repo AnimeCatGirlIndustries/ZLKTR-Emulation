@@ -1,0 +1,22 @@
+{
+  "soc": {"part":"i.MX6 Quad", "parent":null, "mode":"source"},
+  "erp": {"part":"M16C/64A", "parent":"soc", "mode":"link", "bus":"ECSPI4 CS0"},
+  "panel": {"part":"M16C/64A", "parent":"soc", "mode":"link", "bus":"ECSPI4 CS1"},
+  "mixer": {"part":"SH7269", "parent":"soc", "mode":"link", "bus":"ECSPI1"},
+  "jog-l": {"part":"RT1050 family", "parent":"soc", "mode":"link", "bus":"ECSPI3"},
+  "jog-r": {"part":"RT1050 family", "parent":"soc", "mode":"link", "bus":"ECSPI2"},
+  "gpio": {"part":"12 key lights", "parent":"soc", "mode":"fixture"},
+  "lamps": {"part":"PNL LED chains and pins", "parent":"mixer", "mode":"fixture", "bus":"PNL CS2", "receiver":"panel"},
+  "xpad": {"part":null, "parent":"panel", "mode":"stub"},
+  "dsp": {"part":"D810", "parent":"mixer", "mode":"reset", "bus":"host port"},
+  "flash": {"part":"W25Q16", "parent":"mixer", "mode":"stub"},
+  "mixer-usb": {"part":"SH7269 USB device", "parent":"mixer", "mode":"stub"},
+  "dsp-ram": {"part":"SDRAM", "parent":"dsp", "mode":"stub"},
+  "adc": {"part":"2 × AK5386, 2 × AK5358", "parent":"dsp", "mode":"stub"},
+  "dac": {"part":"AK4458, AK4384", "parent":"dsp", "mode":"stub"},
+  "attenuator": {"part":null, "parent":"mixer", "mode":"stub"},
+  "jog-l-lcd": {"part":"eLCDIF", "parent":"jog-l", "mode":"stub"},
+  "jog-r-lcd": {"part":"eLCDIF", "parent":"jog-r", "mode":"stub"},
+  "main-lcd": {"part":"IPU1", "parent":"soc", "mode":"stub"},
+  "touch": {"part":"TSC2007", "parent":"soc", "mode":"stub"}
+}

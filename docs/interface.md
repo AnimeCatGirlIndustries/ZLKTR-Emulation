@@ -402,7 +402,11 @@ outputs as private. The [model and plan](spec/surface.md) define coverage.
   events. No valid requests at all, a disconnect or a failed connection
   fails the command. Close sockets before compiling and rendering.
 
-JSON contains mode and frames. Each frame gives cumulative ok and bad
+JSON contains mode, frames and a components inventory. Each component
+names the part (null if unconfirmed), its logical parent, its replay mode
+and optionally a bus or receiver. Stub means no data from this monitor,
+even if the QEMU board separately models the device. Only interpret the
+mixer level after at least one accepted mixer request. Each frame gives cumulative ok and bad
 counts in the five-link order above, state and level for the mixer,
 dsp reset state, the two decks (RGB intensities 0–255 plus dim, keys and
 USB), keysDuty, wake, two jog triples (key mask, ring, backlight), panel

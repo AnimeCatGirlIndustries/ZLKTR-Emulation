@@ -106,6 +106,7 @@ int main(void)
     while ((mask = getchar()) != EOF) {
         uint8_t data[JOG_FRAME];
         now += 50 * JOG_MS;
+        erp_advance(&power, now);
         mxr_advance(&mixer, now);
         if (mask & 1) {
             read_frame(data, ERP_FRAME);
