@@ -115,7 +115,8 @@ __FACEPLATE__
 <p id="note"></p>
 </main>
 <script>
-const {frames,mode,components,step_ns}=__DATA__;
+const {frames:events,mode,components,step_ns,lcd:scan,lcd_hz}=__DATA__;
+const frames=scan?scan.map(v=>events[v.source]):events;
 const el=id=>document.getElementById(id), list=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 const mint='#68edc5',gold='#ffbb63',blue='#76bafe';
 function lights(names,mask,color=mint){
@@ -154,12 +155,12 @@ function mixer(s){
  '<div class="grid sep">'+p.mic.map((v,i)=>lights('MIC '+(i+1)+'|CLIP|INPUT',v,gold)).join('')+'</div>'+
  '<div id="talk" style="margin-top:5px;opacity:'+p.duty/21+'">'+lights('TALK',p.mic[0]>>3,gold)+'</div>'+status;
 }
-const stamp=i=>frames[i].at_ns??i*step_ns;
+const stamp=i=>scan?.[i].at_ns??frames[i].at_ns??i*step_ns;
 let timer=null;
 const seek=el('seek');
 seek.max=frames.length-1;
-el('source').textContent=mode+' · offline';
-el('note').textContent='Model commands only. Use + and − to inspect individual transfers. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
+el('source').textContent=mode+(scan?' · simulated '+lcd_hz+' Hz':'')+' · offline';
+el('note').textContent=scan?'Gold markers show local status time at 1.8 seconds per turn. Age starts at the replayed transfer. Physical scanout is unmeasured.':'Model commands only. Use + and − to inspect individual transfers. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
 const plate=el('faceplate'), full=plate.getAttribute('viewBox');
 for(const zone of plate.querySelectorAll('[data-zone]')){
  const b=document.createElement('button'), {x,y,width,height}=zone.getBBox();
@@ -199,7 +200,9 @@ function paint(s){
    on=rgb.some(Boolean);
    color='rgb('+rgb.join(',')+')';
   }
-  node.dataset.lit=value==null?'unknown':on?'on':'off';
+  const state=value==null?'unknown':on?'on':'off';
+  if(node.dataset.lit===state && node.dataset.tint===color && node.dataset.duty===String(duty))continue;
+  node.dataset.lit=state;node.dataset.tint=color;node.dataset.duty=duty;
   node.style.setProperty('--light','color-mix(in srgb,'+color+' '+100*duty+'%,#11161c)');
  }
  for(const lcd of plate.querySelectorAll('[data-lcd]')){
@@ -208,12 +211,16 @@ function paint(s){
  }
  inspect();
 }
+function detail(s){
+ el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|114 ?|LOAD 1|LOAD 2',s.gpio,blue);
+ el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
+}
+el('signals').ontoggle=()=>{if(el('signals').open)detail(frames[+seek.value])};
 function draw(i){
  seek.value=i;
  const s=frames[i];
  paint(s);
- el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|114 ?|LOAD 1|LOAD 2',s.gpio,blue);
- el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
+ if(el('signals').open)detail(s);
  el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(step_ns?stamp(i)/1e6+' ms':stamp(i)+' ns');
  const obs=s.observed;
  const readings=[
@@ -222,6 +229,14 @@ function draw(i){
   ['Gated mask',s.gated],
   ...Object.entries(s.mock??{}).map(([k,v])=>[k+' mock',v])
  ];
+ if(scan)for(const line of plate.querySelectorAll('[data-needle]')){
+  const side=Number(line.dataset.needle), status=scan[i].jogs[side];
+  line.setAttribute('visibility',status&&s.jogs[side]?.[2]?'visible':'hidden');
+  if(status){
+   line.setAttribute('transform','rotate('+status.degrees+' '+line.getAttribute('x1')+' '+line.dataset.pivot+')');
+   readings.push(['LCD '+(side+1),status.ms+' ms'],['Status age',(status.age_ns/1e6).toFixed(2)+' ms']);
+  }
+ }
  if(obs)readings.push(['QEMU',obs.seq],['Supply',obs.generation],[obs.link,obs.ok+' / '+obs.bad],['Omitted',frames[0].observed.seq]);
  el('event').replaceChildren(...readings.map(([name,value])=>{
   const row=document.createElement('div'), key=document.createElement('small'), val=document.createElement('b');

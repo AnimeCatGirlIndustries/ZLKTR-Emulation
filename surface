@@ -219,7 +219,94 @@ def observe(run, samples):
             yield row
 
 
-def replay(rows, cold=False):
+NS = 1_000_000_000
+TURN_MS = 1800
+COUNTS_PER_TURN = 6480
+LCD_LIMIT = 3600
+
+
+def turns():
+    """Isolate wire resolution from the tracker and audio path."""
+    for seq in range(501):
+        row = {"at_ns": seq * NS // 100}
+        counts = min(seq, 500 - seq)
+        for side, name in enumerate(("jog-l", "jog-r"), 1):
+            ms = counts * TURN_MS // COUNTS_PER_TURN if side == 1 else seq * 10
+            data = bytearray(148)
+            data[4:10] = bytes([2, 66, 0, 129, 1, 64])
+            data[10:12] = seq.to_bytes(2, "big")
+            data[12:15] = bytes([side << 4, 0x21, 8])
+            data[21] = 0xDE
+            data[24] = ms // 1000
+            data[25:27] = (ms % 1000).to_bytes(2, "little")
+            data[28] = 10
+            row[name] = checked(data)
+        yield row
+
+
+def lcd_frames(frames, requests, hz):
+    # Local (non-PC) status. xz-linux mculink/spec/jog.md, first record.
+    # A single replaceable value per side, no FIFO and no prediction.
+    latest = [None, None]
+    sequence = [None, None]
+    dark = [False, False]
+    samples = []
+    start = frames[0]["at_ns"]
+    last = frames[-1]["at_ns"]
+    index = -1
+    for n in range(LCD_LIMIT + 1):
+        now = start + n * NS // hz
+        if now > last:
+            break
+        if n == LCD_LIMIT:
+            raise ValueError("LCD window exceeds 3600 frames")
+        while index + 1 < len(frames) and frames[index + 1]["at_ns"] <= now:
+            index += 1
+            frame = frames[index]
+            for side, data in enumerate(requests[index]):
+                if data is None or dark[side]:
+                    continue
+                # Let the compiled jog core decide readiness and frame CRC.
+                before = frames[index - 1]["ok"][3 + side] if index else 0
+                if frame["ok"][3 + side] == before:
+                    continue
+                if data[0] & 128:
+                    dark[side] = True
+                    latest[side] = None
+                    continue
+                if not data[8] & 1 or data[9] != 64 or data[12] >> 4 != side + 1:
+                    continue
+                seq = int.from_bytes(data[10:12], "big")
+                if seq == sequence[side]:
+                    continue
+                sequence[side] = seq
+                if data[13] != 0x21:
+                    continue
+                millis = int.from_bytes(data[25:27], "little")
+                if not data[21] & 128 or data[24] >= 60 or millis >= 1000:
+                    latest[side] = None
+                    continue
+                ms = ((data[23] & 127) * 60 + data[24]) * 1000 + millis
+                latest[side] = (ms, frame["at_ns"], seq)
+        jogs = []
+        for entry in latest:
+            if entry is None:
+                jogs.append(None)
+            else:
+                ms, stamp, seq = entry
+                jogs.append(
+                    {
+                        "ms": ms,
+                        "degrees": (ms % TURN_MS) * 360 / TURN_MS,
+                        "age_ns": now - stamp,
+                        "seq": seq,
+                    }
+                )
+        samples.append({"at_ns": now, "source": index, "jogs": jogs})
+    return samples
+
+
+def replay(rows, cold=False, requests=None):
     buf = bytearray([cold])
     now = 0
     metadata = []
@@ -247,6 +334,8 @@ def replay(rows, cold=False):
             meta = {"at_ns": now, "mock": mocks.copy()}
             if "observed" in row:
                 meta["observed"] = row["observed"]
+        if requests is not None:
+            requests.append((row.get("jog-l"), row.get("jog-r")))
         metadata.append(meta)
         mask = sum(1 << i for i, k in enumerate(SIZES) if k in row)
         buf.append(mask | (128 if "cont" in row else 0))
@@ -325,7 +414,25 @@ def main():
     cli.add_argument(
         "--cold", action="store_true", help="start timeline at reset release"
     )
+    source.add_argument(
+        "--turns",
+        action="store_true",
+        help="slow reversal and normal playback on a synthetic LCD clock",
+    )
+    cli.add_argument(
+        "--lcd-hz",
+        type=int,
+        help="sample local jog status on a simulated display clock (1–240 Hz)",
+    )
     args = cli.parse_args()
+    if args.turns and args.lcd_hz is None:
+        args.lcd_hz = 60
+    if args.lcd_hz is not None and (
+        not 1 <= args.lcd_hz <= 240 or not (args.turns or args.timeline or args.events)
+    ):
+        cli.error(
+            "--lcd-hz requires --turns, --timeline or --events and a rate in 1..240"
+        )
     if args.cold and not args.timeline:
         cli.error("--cold requires --timeline")
     mode, rows = "Synthetic", demo()
@@ -341,15 +448,29 @@ def main():
             )
         if args.events:
             mode, rows = "QEMU window · warm replay", capture(args.events)
-        frames = replay(rows, args.cold)
+        if args.turns:
+            mode, rows = "Slow turn / normal speed", turns()
+        requests = [] if args.lcd_hz else None
+        frames = replay(rows, args.cold, requests)
+        display = (
+            {}
+            if requests is None
+            else {
+                "lcd_hz": args.lcd_hz,
+                "lcd": lcd_frames(frames, requests, args.lcd_hz),
+            }
+        )
         if args.run and not any(frames[-1]["ok"]):
             raise ValueError("no checked frames received")
         data = json.dumps(
             {
+                **display,
                 "mode": mode,
                 "frames": frames,
                 "components": COMPONENTS,
-                "step_ns": None if args.timeline or args.events else STEP_NS,
+                "step_ns": None
+                if args.timeline or args.events or args.turns
+                else STEP_NS,
             },
             separators=(",", ":"),
         )

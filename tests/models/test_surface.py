@@ -306,3 +306,86 @@ def test_system_flanks_controller():
     )
     for name in ("event", "links", "play", "seek", "probe", "signals"):
         assert page.count(f'id="{name}"') == 1
+
+
+def test_lcd_deadlines():
+    result = run("--turns", "--lcd-hz", "60", "--json")
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    samples = out["lcd"]
+    assert len(samples) == 301
+    assert samples[60]["at_ns"] == 1_000_000_000
+    assert samples[60]["jogs"][0]["ms"] == 27
+    assert samples[60]["jogs"][1]["ms"] == 1000
+    assert samples[-1]["jogs"][0]["ms"] == 0
+    assert samples[-1]["jogs"][1]["ms"] == 5000
+    assert max(sample["jogs"][0]["age_ns"] for sample in samples) < 10_000_000
+    assert len({s["jogs"][0]["ms"] for s in samples[:61]}) == 28
+    assert len({s["jogs"][1]["ms"] for s in samples[:61]}) == 61
+
+
+def test_lcd_latch():
+    import runpy
+
+    model = runpy.run_path(str(ROOT / "surface"))
+
+    def wire(seq, ms, side=1):
+        data = bytearray(148)
+        data[7:14] = bytes([129, 1, 64, seq >> 8, seq & 255, side << 4, 33])
+        data[21] = 222
+        data[25:27] = ms.to_bytes(2, "little")
+        return model["checked"](data).hex()
+
+    rows = [
+        {"at_ns": 0, "jog-l": wire(65535, 99), "jog-r": wire(1, 22, 2)},
+        {"at_ns": 1_000_000, "jog-l": wire(65535, 200)},
+        {"at_ns": 2_000_000, "jog-l": wire(1, 201, 2)},
+        {"at_ns": 3_000_000, "jog-l": "00" * 148},
+        {"at_ns": 4_000_000, "jog-l": wire(2, 300)},
+        {"at_ns": 16_666_667, "jog-l": wire(0, 101)},
+        {"at_ns": 33_333_334},
+    ]
+    data = b"\n".join(json.dumps(x).encode() for x in rows)
+    result = run("--timeline", "--lcd-hz", "60", "--json", data=data)
+    a, b, c = json.loads(result.stdout)["lcd"]
+    assert a["jogs"][0]["ms"] == b["jogs"][0]["ms"] == 99
+    assert c["jogs"][0]["ms"] == 101 and c["jogs"][1]["ms"] == 22
+    assert b["jogs"][0]["age_ns"] == 16666666
+
+
+def test_lcd_limits_and_power():
+    import runpy
+
+    model = runpy.run_path(str(ROOT / "surface"))
+
+    def sample(seq, clear=False, standby=False):
+        data = bytearray(148)
+        data[0] = 128 if standby else 0
+        data[7:14] = bytes([129, 1, 64, 0, seq, 16, 33])
+        data[21] = 94 if clear else 222
+        return model["checked"](data).hex()
+
+    rows = [
+        sample(1),
+        sample(2, clear=True),
+        sample(3),
+        sample(4, standby=True),
+        sample(5),
+    ]
+    data = b"\n".join(
+        json.dumps({"at_ns": n * 20_000_000, "jog-l": v}).encode()
+        for n, v in enumerate(rows)
+    )
+    out = json.loads(run("--timeline", "--lcd-hz", "50", "--json", data=data).stdout)
+    assert [s["jogs"][0] is not None for s in out["lcd"]] == [
+        True,
+        False,
+        True,
+        False,
+        False,
+    ]
+    for rate in ("0", "241"):
+        assert run("--turns", "--lcd-hz", rate).returncode
+    assert run(
+        "--timeline", "--lcd-hz", "60", data=b'{"at_ns":0}\n{"at_ns":60000000000}'
+    ).returncode

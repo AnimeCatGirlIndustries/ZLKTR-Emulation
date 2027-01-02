@@ -68,6 +68,10 @@ QEMU traffic and offline frames. Use [virtual time](docs/interface.md#virtual-ti
 for timed tests and `./surface --events DIR` for a QMP window. See [the integration plan](docs/spec/surface.md)
 for the MCU, DSP and LED boundaries. No board image is needed for the demo.
 
+For the circular LCD [timing experiment](docs/interface.md#jog-lcd-timing),
+run `./surface --turns > turns.html`. This compares a slow reversing turn
+and normal playback at a simulated 60 Hz.
+
 ## Running a machine
 
 `.venv/bin/zlktr-emu build` fetches QEMU, applies `patches/` and builds

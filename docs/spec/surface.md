@@ -179,3 +179,50 @@ second event onward to replay deltas. A warm synthetic guest produced
 five links accepted and the socket observer still receiving both colors.
 This is a single integration result. Neither the duration nor per-link
 counts are fixtures.
+
+## Jog LCD timing
+
+Scope is the circular jog screen. The main IPU and audio path are
+unchanged. The full board has no running RT display task. Use the
+[offline experiment](../interface.md#jog-lcd-timing) to test when
+commands would be available to an ideal frame-locked renderer.
+
+The Linux mculink jog spec and the XZ sender in
+`src/deck/links/jog_display.zig` agree on the local playhead path.
+After the compiled core accepts a transfer, check the first 64-byte
+record at 8, local deck at 12 and sequence at 10–11 (big endian).
+Compare consecutive sequences across all first-record kinds. A new status
+(kind 0x21) supplies the time at 23–26 when 21 bit 7 is set. Decode
+seven minute bits, seconds and little-endian milliseconds. The XZ sender
+writes eight minute bits. The model follows the kernel spec for the RT
+reader. Tracks over 127 minutes need a separate check. Invalid or
+empty clocks clear the value. Standby ends this display until reset.
+The PC-control angle in the second record is a separate path.
+The experiment uses elapsed playhead time only. It does not model
+remaining-time conversion, test patterns or SLIP graphics.
+
+Keep only the latest accepted status for each side. At deadline n,
+first event time plus floor(n × 1,000,000,000 / Hz), consume all events
+through that deadline in input order. Stop at the last input timestamp.
+This assumes zero render lead and an arbitrary phase at the first event.
+No interpolation, velocity extrapolation or FIFO. A repeated position with
+a new sequence still refreshes command age. Transfer age excludes audio,
+tracking, scheduling before the transfer, RT drawing and panel latency.
+
+The XZ configuration uses 6480 counts and 1800 ms per turn. The view
+truncates heard frames to whole ms. The experiment maps each ms to
+0.2 degrees. One ms spans 3.6 counts. In the generated left sweep one
+count per 10 ms produces 28 different times over the first second
+including zero, even at 60 Hz. The right advances 10 ms per update.
+This isolates encoding resolution. It bypasses the tracker and audio.
+The 24-count resting-hand band applies after rest under touch. Changing
+that band also changes audio behavior and needs a separate jitter test.
+
+Next compare the same slow reversals across encoder, touch, heard frame,
+status, RT render and eLCDIF buffer swap timestamps. Check VSYNC period
+and a visible marker against the same clock before choosing a target.
+At 60 Hz the total frame budget is about 16.67 ms. Test replacing pending
+positions at render start and redrawing just the marker region before
+changing transmitter rates. Preserve explicit jumps, cue resets and
+direction changes. A display-only fractional phase would need a finer
+source than the local wire clock.

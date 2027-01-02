@@ -126,6 +126,18 @@ def faceplate():
             circle(x, y, radius, fill="none", stroke="#39434e")
         circle(x, y, 186, fill="none", stroke="#8896a4", stroke_dasharray="1 15")
         led(circle(x, y, 94, stroke_width=3), jog + "2", "LCD backlight", CYAN)
+        shape(
+            "line",
+            x1=x,
+            y1=y - 90,
+            x2=x,
+            y2=y - 63,
+            stroke=GOLD,
+            stroke_width=7,
+            data_needle=d,
+            data_pivot=y,
+            visibility="hidden",
+        )
         text(x, y - 22, f"DECK 0{d + 1}", 22)
         text(x, y + 15, "LCD", 14, "#8899aa")
         text(x, y + 42, "—", 18)

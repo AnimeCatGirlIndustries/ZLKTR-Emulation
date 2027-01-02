@@ -483,3 +483,21 @@ The other fields are a fresh warm replay at the observed timestamps.
 A late window lacks initial state, pending inputs, side lines and prior
 requests. Replay replies are predictions. Empty windows, internal gaps,
 time reversals and supply changes within the window fail the command.
+
+### Jog LCD timing experiment
+
+Run `./surface --turns > turns.html`. The two gold markers compare a
+slow forward/reverse gesture with normal playback. Step one simulated
+display frame at a time. Browser playback may skip paints. Add
+`--lcd-hz 30` to change the 60 Hz trial rate. This option also works
+with `--timeline` and `--events DIR`, which otherwise retain event steps.
+Use an integer from 1 through 240. At most 3600 display samples fit.
+
+JSON retains all input `frames` and adds `lcd_hz` and `lcd`. Each display
+sample has a virtual `at_ns`, a zero-based `source` (the latest event
+through this deadline) and two `jogs` in left/right order. A local
+status supplies `ms`, `degrees`, `seq` and `age_ns`. Null indicates no
+position. The side panels show the source event's machine state, including
+ready lines as of that event. Only LCD age advances between events.
+A marker is hidden when the backlight is off. See the
+[timing experiment](spec/surface.md#jog-lcd-timing) for assumptions.
