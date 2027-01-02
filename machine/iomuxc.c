@@ -615,11 +615,14 @@ void iomuxc_init(Iomuxc *m)
     for (int i = 0; i < IOMUXC_REGISTERS; i++) {
         m->index[iomuxc_registers[i].offset / 4] = (int16_t)i;
     }
-    iomuxc_reset(m);
+    iomuxc_reset(m, true);
 }
 
-void iomuxc_reset(Iomuxc *m)
+void iomuxc_reset(Iomuxc *m, bool power_on)
 {
+    if (!power_on) {
+        return;
+    }
     for (int i = 0; i < IOMUXC_REGISTERS; i++) {
         m->value[i] = iomuxc_registers[i].reset;
     }

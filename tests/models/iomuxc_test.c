@@ -77,15 +77,28 @@ static void storage(void)
     CHECK(m.count[IOMUXC_COUNT_NO_REGISTER] == 3 && m.count[IOMUXC_COUNT_WRITES] == 3);
 }
 
-/* a reset: every register its reset value again; the counts kept */
-static void reset(void)
+/* a reset with the supply kept: every register stays as written; the counts kept */
+static void warm_reset(void)
+{
+    Iomuxc m;
+
+    iomuxc_init(&m);
+    CHECK(iomuxc_write(&m, 0x268, 4));            /* SW_MUX_CTL_PAD_CSI0_DATA04: AUD3_TXC's function */
+    CHECK(iomuxc_write(&m, 0x638, 0x0001b080));
+    iomuxc_reset(&m, false);
+    CHECK(rd(&m, 0x268) == 4 && rd(&m, 0x638) == 0x0001b080);
+    CHECK(m.count[IOMUXC_COUNT_WRITES] == 2);
+}
+
+/* a power-on reset: every register its reset value again; the counts kept */
+static void power_on_reset(void)
 {
     Iomuxc m;
 
     iomuxc_init(&m);
     CHECK(iomuxc_write(&m, 0x004, 0));
     CHECK(iomuxc_write(&m, 0x2d4, 0));
-    iomuxc_reset(&m);
+    iomuxc_reset(&m, true);
     CHECK(rd(&m, 0x004) == 0x48400005 && rd(&m, 0x2d4) == 0x00000005);
     CHECK(m.count[IOMUXC_COUNT_WRITES] == 2 && m.writes[iomuxc_find(&m, 0x2d4)] == 1);
 }
@@ -95,6 +108,7 @@ int main(void)
     RUN(table);
     RUN(reset_values);
     RUN(storage);
-    RUN(reset);
+    RUN(warm_reset);
+    RUN(power_on_reset);
     return check_report("iomuxc");
 }

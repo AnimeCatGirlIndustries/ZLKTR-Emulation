@@ -1,6 +1,6 @@
 /*
  * The i.MX6Q's pad controller as a QEMU device: the registers of iomuxc.c behind its 16 KiB
- * window, reset with the machine.
+ * window, reset when the power controller has cycled the supply.
  *
  * Read-only QOM properties: "reg-OOO" and "writes-OOO" for each register (OOO its offset,
  * three lower-case hex digits: "reg-04c"); "dump", every register on a line of its own,
@@ -23,6 +23,7 @@ struct XzIomuxcState {
     SysBusDevice parent_obj;
     MemoryRegion mmio;
     Iomuxc pads;
+    uint32_t supply;    /* the supply's cycles as of the last reset */
 };
 
 static uint64_t xz_iomuxc_read(void *opaque, hwaddr offset, unsigned size)
@@ -65,7 +66,10 @@ static char *xz_iomuxc_dump(Object *obj, Error **errp)
 
 static void xz_iomuxc_reset(DeviceState *dev)
 {
-    iomuxc_reset(&XZ_IOMUXC(dev)->pads);
+    XzIomuxcState *s = XZ_IOMUXC(dev);
+
+    iomuxc_reset(&s->pads, xz_supply_cycles() != s->supply);
+    s->supply = xz_supply_cycles();
 }
 
 static void xz_iomuxc_realize(DeviceState *dev, Error **errp)

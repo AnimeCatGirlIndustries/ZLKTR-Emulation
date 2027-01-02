@@ -4,8 +4,11 @@
  * grouped (SW_PAD_CTL_PAD_*, SW_PAD_CTL_GRP_*), and 103 select-input registers
  * (*_SELECT_INPUT): 590 registers in a 16 KiB window.
  *
- * Each register is storage, as written, with the part's reset value at every reset of the
- * machine, and a count of the writes to it. The window's other offsets are no register:
+ * Each register is storage, as written, with the part's reset value at a power-on reset, and
+ * a count of the writes to it. Any other reset of the SoC leaves the registers as they were:
+ * on the unit (2027-01-01) the audio pads' mux registers read the function the kernel before
+ * had given them, after a restart through the watchdog. That the pad control, select-input
+ * and general-purpose registers are kept with them is assumed. The window's other offsets are no register:
  * they read 0, take nothing, and are counted. No effect of a register reaches a modelled
  * device: a mux mode routes nothing and a pull drives no line (the board's pull-ups on the
  * I2C lines are pullup.c's).
@@ -65,8 +68,9 @@ typedef struct {
 
 /* At power-on: every register its reset value, every count zero. */
 void iomuxc_init(Iomuxc *m);
-/* A reset of the machine: every register its reset value; the counts kept. */
-void iomuxc_reset(Iomuxc *m);
+/* A reset of the SoC: at a power-on reset every register its reset value, at any other as
+ * written; the counts kept. */
+void iomuxc_reset(Iomuxc *m, bool power_on);
 /* The register at `offset` (a multiple of 4 in the window), or -1. */
 int iomuxc_find(const Iomuxc *m, uint32_t offset);
 /* False for an offset that is no register: then *value is 0. */
