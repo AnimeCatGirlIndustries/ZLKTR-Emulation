@@ -16,6 +16,7 @@ Every row says where it comes from:
 | FH, CFG, LDS, MK, ST, LL, CAL, BRD, MB | the vendor's U-Boot 2009.08, file and line (table in section 1) |
 | MXS | `tools/mxsboot.c` of a newer U-Boot in another vendor package (section 1): an i.MX28 tool, used here only for the FCB and DBBT layouts and the Hamming code |
 | unit | decoded on 2026-11-14 from the unit's boot partition: the raw pages (`mtd0.raw`, 2112 bytes a page) and the error-corrected read (`mtd0.bin`) |
+| ROM | what the unit's own boot ROM, run on this machine, did with an FCB changed for the question (2027-01-01): one copy left, the other three erased, and whether it started the loader |
 | QEMU | QEMU 10.2.1 source, file and line |
 | inferred | not stated by any source; the reasoning is given |
 
@@ -117,7 +118,7 @@ The RM names no NAND command code anywhere in chapter 8.
 | 7a | How the FCB page is read | "Driver reads raw 2112 bytes of first sector and runs through software ECC engine": no BCH, safe timings | manual: RM 8.5.2.2 p. 393 |
 | 7b | The search stride | "Stride Size Fuse Value": no such fuse is documented. Taken to be the pages-in-block value (`BOOT_CFG2[2:1]`): the FCB "should be present at each search stride", "the search area should span over at least two NAND blocks", and the unit's four copies are 64 pages apart, as is `STRIDE_PAGES` in the tool | text: RM 8.5.2.3 p. 396; unit; MXS:26; the equality: inferred |
 | 7c | The read command and address | the command words can be set by the `NAND_READ_CMD_CODE1`, `2` fuses; what is used when they are not blown is not stated. Taken to be 00h, then 2 column and `BOOT_CFG1[1:0]` row address cycles, then 30h, then wait for ready | fuses: manual, RM Table 5-10 p. 348; the rest: inferred |
-| 7d | A valid FCB | the Hamming check passes and the fingerprint matches. Whether the ROM also checks the checksum word or the version is not stated | manual: RM 8.5.2.2 p. 393; the silence: open |
+| 7d | A valid FCB | the Hamming check passes and the fingerprint matches. The version is compared too, and the checksum word is not (section 4.1) | manual: RM 8.5.2.2 p. 393; ROM |
 | 8 | No FCB | "the NAND driver responds with an error and the boot ROM enters into serial download mode"; the flowchart's box reads "Recovery Device/Serial Loader" | manual: RM 8.5.2.2 p. 393, Fig. 8-5; RM 8.10 p. 448 |
 | 9 | Apply the FCB | load the timings (the ROM uses only `data_setup`, `data_hold`, `address_setup`, `dsample_time`); program the BCH page layout from the ECC fields; `BCHType` chooses BCH20 or BCH40 | manual: RM 8.5.2.2 p. 393, Table 8-12 pp. 396-398 |
 | 10 | DBBT search | if `DBBTSearchAreaStartAddress` is 0 the ROM assumes no bad blocks. Otherwise: current page = that address, same stride, search count fixed at 4; "Is Valid DBBT?"; found: "Copy to IRAM" | manual: RM 8.5.2.2 pp. 394-395, Fig. 8-6 |
@@ -190,8 +191,24 @@ unit:
 
 The tool writes parity only for the bytes of its structure (MXS:379); the unit's page has
 the code's parity (zero) for the zero bytes after it, so the two cannot be told apart
-here. How the ROM corrects a single-bit error and what it does with a double-bit error in
-one 13-bit word is not in any source: the RM says only SEC-DED.
+here.
+
+What the ROM does with a changed copy, the other three erased (ROM). Each was seen only as a
+start or as the serial downloader; that the next copy is read after one that is refused is step 7.
+
+| In the copy | The ROM |
+|---|---|
+| one bit turned in every data byte of the FCB but 4 to 11, all at once | starts |
+| one bit turned in every parity byte, all at once; in the parity byte of byte 4, 6, 8 or 11 alone | starts |
+| the three bits of every parity byte no code uses | starts |
+| two bits turned in byte 200, which is zero | does not start |
+| one bit turned in byte 4 or 7, of the fingerprint, or 8, 9, 10 or 11, of the version | does not start |
+| the version `00 00 00 02` in place of `00 00 00 01`, its parity right | does not start |
+| a wrong checksum, its parity right | starts |
+
+So one turned bit in a byte is mended, the checksum word is not looked at, and the fingerprint and
+the version are compared as they were read: their parity does not save them, and does not count
+against them (inferred from the rows above).
 
 Copies on the unit: raw pages 0, 64, 128 and 192 (the first page of blocks 0 to 3), byte
 for byte identical over all 2112 bytes, SHA-256
@@ -205,14 +222,15 @@ Through the stock driver's error-corrected read the same page shows the FCB from
 ### 4.2 The fields
 
 Offsets are from the start of the FCB (raw page byte 12). All words are little-endian.
-"ROM" says whether the RM states the ROM uses the field. Names are the RM's; the
+"ROM" says whether the RM states the ROM uses the field or, marked (ROM), what the runs of
+section 4.1 showed. Names are the RM's; the
 structure in MXS:58-101 agrees to offset 135 and ends there.
 
 | Offset | Size | Name | Meaning | ROM | Unit's value |
 |---|---|---|---|---|---|
-| 0 | 4 | Checksum (RM: "Reserved for Fingerprint #1 (Checksum)") | the inverted sum of bytes 4 to 511 (MXS:226-235, 370) | not stated | 0xFFFFFBF8; equals the value computed from the unit's bytes |
+| 0 | 4 | Checksum (RM: "Reserved for Fingerprint #1 (Checksum)") | the inverted sum of bytes 4 to 511 (MXS:226-235, 370) | not checked (ROM) | 0xFFFFFBF8; equals the value computed from the unit's bytes |
 | 4 | 4 | FingerPrint | the RM gives "0x4E434220, in ascii FCB" (those bytes spell "NCB"); the tool writes 0x20424346 (MXS:254) | yes | 0x20424346: bytes `46 43 42 20`, "FCB " |
-| 8 | 4 | Version | RM: 0x00000001; the tool writes 0x01000000 (MXS:255) | not stated | 0x01000000: bytes `00 00 00 01` |
+| 8 | 4 | Version | RM: 0x00000001; the tool writes 0x01000000 (MXS:255) | compared (ROM) | 0x01000000: bytes `00 00 00 01` |
 | 12 | 1 | m_NANDTiming[0] data_setup | GPMI timing | yes | 80 |
 | 13 | 1 | [1] data_hold | | yes | 60 |
 | 14 | 1 | [2] address_setup | | yes | 25 |
@@ -491,8 +509,7 @@ running the ROM says nothing about them:
 | The search stride: which value the "Stride Size Fuse" is | a disassembly of the ROM image, or NXP's kobs-ng source or application note; the unit's layout only shows 64 works |
 | How the ROM addresses a chip of 3 row cycles with `BOOT_CFG1[1:0]` = `11`, which chapter 8 reads as 5 cycles and chapter 5 as 6 (section 2.3) | the commands the ROM issues to the NAND model when it runs on the machine, or a bus capture at power-on |
 | The NAND commands the ROM issues (reset, read, any ID or parameter page read), and the default read command words | the same |
-| Whether the ROM verifies the FCB checksum and version, and how it treats double-bit Hamming errors | a disassembly of the ROM image; kobs-ng's source would show what the writer expects |
-| The RM's fingerprint literals (0x4E434220, 0x44424254) against the unit's bytes ("FCB ", "DBBT" stored low byte first) and the version word (0x00000001 against bytes `00 00 00 01`) | the unit boots, so its bytes are accepted; whether other encodings are accepted is a ROM question |
+| The RM's fingerprint literals (0x4E434220, 0x44424254) against the unit's bytes ("FCB ", "DBBT" stored low byte first) and the version word (0x00000001 against bytes `00 00 00 01`) | the unit boots, so its bytes are accepted; a version of `00 00 00 02` is not (section 4.1); whether the manual's own encodings are is a ROM question |
 | What the ROM does when no DBBT is found, and what `DISBB_Search` disables | a disassembly of the ROM image, or an NXP note |
 | The `PERSIST_BLOCK_REWRITE` threshold | the same |
 | Where the ROM puts the initial load region before it knows the destination | the same, or the machine running the image |
