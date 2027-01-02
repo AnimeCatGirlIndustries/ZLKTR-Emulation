@@ -464,8 +464,9 @@ Ordinal starts at zero per process. The first retained ordinal counts
 overwritten events. Readers keep their own next ordinal, skip older
 records and report a gap if the first exceeds it. Never join different
 runs. Counts are per device immediately after processing. ERP retains
-up to 256 bytes per nonempty period. Missed selects, partial DMA frames
-and bytes lost before ready remain separate machine counters.
+up to 256 bytes per nonempty period. Partial DMA frames enter history
+only upon completion. Missed selects and bytes lost before ready have
+separate machine counters.
 `observed` carries seq, generation, link, ok, bad and hex from QEMU.
 The other fields are a fresh warm replay at the observed timestamps.
 A late window lacks initial state, pending inputs, side lines and prior
