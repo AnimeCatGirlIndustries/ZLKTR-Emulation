@@ -84,7 +84,7 @@
  * MIDI wire */
 #define TYPE_XZ_USB_MIDI "xdj-xz-usb-midi"
 /* the pad controller (iomuxc_dev.c around iomuxc.c): its 590 registers as storage, with the
- * part's reset values. GPR2 has the LVDS bridge's channel modes, which a kernel reads to
+ * part's reset values at a power-on, kept over any other reset. GPR2 has the LVDS bridge's channel modes, which a kernel reads to
  * tell a display a loader left running */
 #define TYPE_XZ_IOMUXC "xdj-xz-iomuxc"
 #define XZ_IOMUXC_ADDR 0x020e0000

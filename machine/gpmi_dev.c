@@ -24,8 +24,8 @@
  * milliseconds a stuck chip takes to be ready by itself, by default never. Reading the property
  * gives what is armed. "fault-fired-<kind>" count the firings. A power-cut fault resets
  * the machine, which is a power cycle of the chip with the cells as the cut left them;
- * under -no-reboot QEMU exits instead. Memory keeps its contents over that reset, which it
- * would not over a real loss of power.
+ * under -no-reboot QEMU exits instead. Memory, the pad registers, GPR10 and the PMIC keep their
+ * contents over that reset, which they would not over a real loss of power.
  *
  * Copyright (c) 2026 Colin Jones
  * SPDX-License-Identifier: MIT

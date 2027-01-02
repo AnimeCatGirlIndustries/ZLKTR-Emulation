@@ -171,8 +171,8 @@ including by multicast. Nothing on the host's own network is reachable as a peer
 
 Fuses, the temperature sensor, the power-gating controller, the DDR controllers, the
 power-management chip (PMIC), the pad controller (`machine/iomuxc.c`: its 590 registers as
-storage with the reference manual's reset values, read back over the monitor, with no effect
-on any pad) and the reset controller's boot-mode words are modelled from the reference manual
+storage with the reference manual's reset values at a power-on and kept over any other reset,
+read back over the monitor, with no effect on any pad) and the reset controller's boot-mode words are modelled from the reference manual
 and the unit's values ([spec](spec/README.md), [the fuses reference](reference/fuses-and-power-domains.md)).
 Any address from 0x00100000 up to memory that no model answers reads zero, and each access is
 counted (`void.c`).

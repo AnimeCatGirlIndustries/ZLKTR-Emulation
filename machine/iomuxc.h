@@ -8,9 +8,9 @@
  * a count of the writes to it. Any other reset of the SoC leaves the registers as they were:
  * on the unit (2027-01-01) the audio pads' mux registers read the function the kernel before
  * had given them, after a restart through the watchdog. That the pad control, select-input
- * and general-purpose registers are kept with them is assumed. The window's other offsets are no register:
- * they read 0, take nothing, and are counted. No effect of a register reaches a modelled
- * device: a mux mode routes nothing and a pull drives no line (the board's pull-ups on the
+ * and general-purpose registers are kept with them is assumed. The window's other offsets are
+ * no register: they read 0, take nothing, and are counted. No effect of a register reaches a
+ * modelled device: a mux mode routes nothing and a pull drives no line (the board's pull-ups on the
  * I2C lines are pullup.c's).
  *
  * Source: i.MX 6Dual/6Quad Applications Processor Reference Manual, rev. 2, chapter 36,

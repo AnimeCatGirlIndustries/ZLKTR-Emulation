@@ -464,7 +464,7 @@ bear on it.
 | `SRC` | QEMU's model (reset `SCR` 0x521, `SRSR` 0x1, `SIMR` 0x1F), with `SBMR1` and `SBMR2` reading the unit's words (section 2.3), the three software-reset bits the manual calls self-clearing clearing, and `GPR10` kept over a warm reset and cleared by a power-on reset (the power controller cycling the supply), as RM 60.7.16 has it | QEMU `hw/misc/imx6_src.c:75-87`; `machine/board.c`, `machine/xdj-xz.h` |
 | Fuses | the fuse controller with the part's words: open, boot configuration from the pins | `machine/ocotp_dev.c` |
 | MMDC0 and MMDC1 | registers as stored words; a configuration request acknowledged while it stands; the bits that start a calibration, a forced measurement, a reset or a dummy access clear in the write that sets them, with no error, so the plugin's polls (section 6.3, 4a) end and its calibration passes. Nothing is trained: QEMU's memory works whatever is written | `machine/mmdc.c` |
-| IOMUXC | its registers as storage with the manual's reset values; the plugin's pad writes are kept and have no effect | `machine/iomuxc.c` |
+| IOMUXC | its registers as storage with the manual's reset values at a power-on, kept over any other reset; the plugin's pad writes are kept and have no effect | `machine/iomuxc.c` |
 | GPMI, BCH, APBH and the chip | the machine's models, which the ROM drives as a guest does | `machine/gpmi.c`, `machine/bch.c`, `machine/apbh.c`, `machine/nand.c` |
 | Anything else | a read is zero and a write is dropped; each address the ROM touches that no model answers is listed in the run's `void.log` | `machine/void.c` |
 | Clocks, PLL lock | QEMU's CCM model; not compared with RM Table 8-5 here | open |
