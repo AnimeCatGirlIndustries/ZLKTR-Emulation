@@ -12,7 +12,7 @@ See the [command contract](../interface.md#surface-monitor).
 | i.MX6 Quad, Cortex-A9 ×4 | Board QEMU, Linux and deck program. Twelve key LEDs on GPIO. | Read GPIO levels and the IPU frame at one virtual timestamp |
 | ERP, Renesas M16C/64A | ECSPI4 CS0. Power, mute, reset and two deck light blocks in erp.c | Standby rail, key grid, LED current and multiplex timing |
 | PNL, second M16C/64A | ECSPI4 CS1, update echo in pnl.c. The mixer is master of a separate PNL CS2 bus. | Scan keys, pots and encoder, and drive two LED shift chains plus direct pins |
-| MIXER, Renesas SH7269 | ECSPI1 and mxr.c. Startup, control records and standby. W25Q16 flash is external. | Execute tasks, model flash, DSP boot and host port, CS2 traffic and USB audio/MIDI |
+| MIXER, Renesas SH7269 | ECSPI5 and mxr.c. Startup, control records and standby. W25Q16 flash is external. | Execute tasks, model flash, DSP boot and host port, CS2 traffic and USB audio/MIDI |
 | D810 mixer DSP | The board's sound.c models two I²S clocks and a record mix. Monitor follows reset from the mixer. | Identify the exact silicon and ISA, model SDRAM, parameter mailbox, levels, FX and routing |
 | ADC and DAC | Two AK5386, two AK5358, AK4458 and AK4384. Analog inputs, attenuators and output paths are unavailable. | Map gain, clock and mute domains independently of digital mixing |
 | XPAD | Four bytes each way under PNL. Its three lights come from the mixer. | Confirm controller part, handshake and touch coordinates |

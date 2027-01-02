@@ -135,5 +135,12 @@ def test_inventory():
     assert model["dsp"]["part"] == "D810"
     assert model["adc"]["mode"] == "stub"
     assert model["panel"]["parent"] == "soc"
+    assert [model[k]["bus"] for k in ("erp", "panel", "mixer", "jog-l", "jog-r")] == [
+        "ECSPI4 CS0",
+        "ECSPI4 CS1",
+        "ECSPI5",
+        "ECSPI3",
+        "ECSPI2",
+    ]
     for node in model.values():
         assert node["parent"] is None or node["parent"] in model

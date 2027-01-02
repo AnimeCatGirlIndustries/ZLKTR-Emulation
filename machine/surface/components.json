@@ -2,7 +2,7 @@
   "soc": {"part":"i.MX6 Quad", "parent":null, "mode":"source"},
   "erp": {"part":"M16C/64A", "parent":"soc", "mode":"link", "bus":"ECSPI4 CS0"},
   "panel": {"part":"M16C/64A", "parent":"soc", "mode":"link", "bus":"ECSPI4 CS1"},
-  "mixer": {"part":"SH7269", "parent":"soc", "mode":"link", "bus":"ECSPI1"},
+  "mixer": {"part":"SH7269", "parent":"soc", "mode":"link", "bus":"ECSPI5"},
   "jog-l": {"part":"RT1050 family", "parent":"soc", "mode":"link", "bus":"ECSPI3"},
   "jog-r": {"part":"RT1050 family", "parent":"soc", "mode":"link", "bus":"ECSPI2"},
   "gpio": {"part":"12 key lights", "parent":"soc", "mode":"fixture"},
