@@ -57,6 +57,11 @@ booted i.MX6 machine.
 Run `./surface > surface.html` and open the file in a browser. The SVG
 top view follows the replay. Zoom by section, toggle outlines or hover a
 lamp for its signal. Expand **Signal detail** for the wire-order readout.
+System state and link counts flank the controller at widths of 1100 px
+and above. On narrower screens they move below playback, stacking at
+650 px. Counts are cumulative for the replay. QEMU observations appear
+separately in System when present.
+
 Try **Bad CRC** to see the lights hold, then **Standby** to see them go dark.
 The [inputs](docs/interface.md#surface-monitor) also accept sampled
 QEMU traffic and offline frames. Use [virtual time](docs/interface.md#virtual-time)

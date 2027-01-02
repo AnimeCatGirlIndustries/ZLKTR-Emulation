@@ -295,3 +295,14 @@ def test_faceplate():
         "Mic",
         "Master",
     }
+
+
+def test_system_flanks_controller():
+    page = run().stdout.decode()
+    assert (
+        page.index('<aside id="system"')
+        < page.index("<svg")
+        < page.index('<aside id="checks"')
+    )
+    for name in ("event", "links", "play", "seek", "probe", "signals"):
+        assert page.count(f'id="{name}"') == 1

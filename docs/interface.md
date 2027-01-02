@@ -412,6 +412,11 @@ USB), keysDuty, wake, two jog triples (key mask, ring, backlight), panel
 lamp fields and gpio. Missing deck, jog, panel and GPIO observations are
 null. The panel field means CS2 lamps. Counts describe the replay only.
 
+System state and link counts flank the controller at widths of 1100 px
+and above. On narrower screens they move below playback, stacking at
+650 px. Counts are cumulative for the replay. QEMU observations appear
+separately in System when present.
+
 The standalone SVG follows the same snapshots. Select a section to zoom,
 **Full unit** to return, or **Section outlines** to hide the boundaries.
 Hover a light to see its path, bit and state. **Signal detail** keeps the

@@ -5,7 +5,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--lit:#68edc5;--dim:#a2aeb7;--line:#343e46;--gold:#f7bc68}
 body{margin:0;color:#edf4f5;background:#0d1013;font:14px system-ui,sans-serif}
-main{max-width:1480px;margin:auto;padding:30px 3vw}
+main{max-width:1920px;margin:auto;padding:22px 2vw}
 header,.row,.controls,.end{display:flex;align-items:center;gap:12px}
 header,.row{justify-content:space-between}
 header{border-bottom:1px solid var(--line);padding-bottom:22px}
@@ -42,14 +42,14 @@ article>.row:first-child{border-bottom:1px solid var(--line);padding-bottom:12px
 .gold{color:var(--gold)}.mint{color:var(--lit)}
 .controls{padding:14px 0}.controls input{accent-color:var(--lit);flex:1;min-width:60px}
 output{white-space:nowrap}
-#links{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin:10px 0 16px}#gpio{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 12px}#gpio .lamp{flex:auto}
+#gpio{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 12px}#gpio .lamp{flex:auto}
 .link{border-left:2px solid var(--lit);background:#191e23;padding:11px 13px;line-height:1.6}
 .link div{font-size:12px;margin-top:5px}
 summary{cursor:pointer}p{font-size:13px;line-height:1.55;color:var(--dim)}
 table{width:100%;border-collapse:collapse;margin-top:12px}td{font-size:12px;border-top:1px solid var(--line);padding:10px 5px;vertical-align:top}
 td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
-@media(max-width:950px){#surface{grid-template-columns:1fr 1fr}#mix{grid-row:2;grid-column:1/-1}#links{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:620px){#surface{display:flex;flex-direction:column}#links{grid-template-columns:repeat(2,1fr)}.end{flex-wrap:wrap}header small{display:none}.controls{flex-wrap:wrap}.controls output{width:100%}.panel{padding:11px}td{font-size:11px}}
+@media(max-width:950px){#surface{grid-template-columns:1fr 1fr}#mix{grid-row:2;grid-column:1/-1}}
+@media(max-width:620px){#surface{display:flex;flex-direction:column}.end{flex-wrap:wrap}header small{display:none}.controls{flex-wrap:wrap}.controls output{width:100%}.panel{padding:11px}td{font-size:11px}}
 #faceplate{display:block;width:100%;margin:auto;fill:#10151b;stroke:#424e5a;stroke-width:2;text-anchor:middle;font:600 13px system-ui}
 #faceplate text{pointer-events:none;font-family:system-ui;font-weight:600}
 #faceplate [data-led]{cursor:help}
@@ -64,17 +64,41 @@ td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
 #mapnav button{padding:7px 10px}
 #probe{display:block;min-height:20px;margin:8px 0;color:#adbdcc}
 #signals>summary{margin:12px 0}
+#workspace{display:grid;grid-template-columns:clamp(165px,13vw,230px) minmax(0,1fr) clamp(165px,13vw,230px);gap:16px;align-items:start;margin-bottom:16px}
+#controller{min-width:0}
+aside{background:#161c22;border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+aside h2{margin:0 0 14px}
+#event{display:grid;gap:11px}
+#event div{border-top:1px solid var(--line);padding-top:9px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}
+#event b{color:var(--lit)}
+#links{display:grid;gap:8px;margin-top:12px}
+#checks .link{background:#20272e}
+#checks .link div{font-size:13px}
+#mapnav{gap:6px}
+@media(max-width:1099px){
+ #workspace{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #controller{grid-area:1/1/2/-1}
+ #links,#event{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ #workspace{grid-template-columns:minmax(0,1fr)}
+ .controls{flex-wrap:wrap}.controls output{width:100%}
+ #event div{display:grid}
+}
 </style>
 <main>
 <header><div class="end"><span class="brand">ZLKTR</span><small>/ &nbsp; XDJ-XZ &nbsp; · &nbsp; EMULATOR</small></div><span class="badge" id="source"></span></header>
 <div class="row title"><h1>Surface monitor</h1><div class="btns" id="presets"></div></div>
+<div id="workspace">
+<aside id="system"><h2>System</h2><div class="mono" id="event"></div></aside>
+<section id="controller" aria-label="Controller replay">
 <div class="row" id="mapnav"><div class="btns" id="zoom"><button aria-pressed="true">Full unit</button></div><button aria-pressed="true" id="overlay">Section outlines</button></div>
 __FACEPLATE__
 <span class="mono" id="probe"></span>
 <div class="controls"><button id="play">▶ Play</button><button id="prev" aria-label="Previous sample">−</button><button id="next" aria-label="Next sample">+</button><input type="range" min="0" value="0" id="seek" aria-label="Sample"><output id="position"></output></div>
-<p class="mono" id="event"></p>
-<div class="row"><span class="label">Replay checks</span><small>Accepted / refused · cumulative</small></div>
-<div id="links"></div>
+</section>
+<aside id="checks"><h2>Link checks</h2><small>Accepted / refused</small><div id="links"></div></aside>
+</div>
 <details id="signals"><summary>Signal detail · decks and mixer</summary><div id="gpio"></div><section id="surface"><article id="left"></article><article id="mix"></article><article id="right"></article></section>
 </details>
 <details class="panel"><summary>Signal sources &amp; model coverage</summary>
@@ -192,13 +216,17 @@ function draw(i){
  el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
  el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(step_ns?stamp(i)/1e6+' ms':stamp(i)+' ns');
  const obs=s.observed;
- el('event').textContent=[
-  s.power, 'ERP_WRITE '+s.write,
-  ...Object.entries(s.ready).map(([k,v])=>k+(v?' ready':' busy')),
-  s.gated?'gated mask '+s.gated:'',
-  obs?'QEMU #'+obs.seq+' · supply '+obs.generation+' · '+obs.link+' '+obs.ok+' / '+obs.bad+' · '+frames[0].observed.seq+' earlier events omitted':'',
-  ...Object.entries(s.mock??{}).map(([k,v])=>k+' mock '+v)
- ].filter(Boolean).join(' · ');
+ const readings=[
+  ['Power',s.power],['ERP_WRITE',s.write],['Mixer',s.state],['D810',s.dsp],
+  ...Object.entries(s.ready).map(([k,v])=>[k.toUpperCase(),v?'ready':'busy']),
+  ['Gated mask',s.gated],
+  ...Object.entries(s.mock??{}).map(([k,v])=>[k+' mock',v])
+ ];
+ if(obs)readings.push(['QEMU',obs.seq],['Supply',obs.generation],[obs.link,obs.ok+' / '+obs.bad],['Omitted',frames[0].observed.seq]);
+ el('event').replaceChildren(...readings.map(([name,value])=>{
+  const row=document.createElement('div'), key=document.createElement('small'), val=document.createElement('b');
+  key.textContent=name;val.textContent=value;row.append(key,val);return row;
+ }));
  el('links').innerHTML=['ERP','PANEL CS1','MIXER','JOG L','JOG R'].map((n,k)=>{
  const bad=s.bad[k]>(frames[i-1]?.bad[k]||0);
  return '<div class="link" style="border-color:'+(bad?'#ff6373':s.ok[k]?mint:'#49505a')+'"><small>'+n+'</small><div class="mono">'+s.ok[k]+' / '+s.bad[k]+(bad?' DROP':'')+'</div></div>';
