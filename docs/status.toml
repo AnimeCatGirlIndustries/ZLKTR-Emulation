@@ -103,6 +103,6 @@ phase = "bring-up"
 
 [[task]]
 id = "emulator.surface-clock"
-title = "Give the surface monitor a bounded virtual-time event stream with drop counters independent of the input owner"
+title = "Add initial state and power edges to the MCU event window and compare counted runs under monitor load"
 state = "todo"
 phase = "bring-up"

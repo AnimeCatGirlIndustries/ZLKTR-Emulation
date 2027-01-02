@@ -441,6 +441,7 @@ static void xz_init(MachineState *machine)
     qemu_register_reset(xz_count_reset, NULL);
     object_property_add_uint32_ptr(OBJECT(machine), "resets", &xz_resets, OBJ_PROP_FLAG_READ);
     object_property_add_uint64_ptr(OBJECT(machine), "reset-ns", &xz_reset_ns, OBJ_PROP_FLAG_READ);
+    object_property_add_str(OBJECT(machine), "mcu-events", xz_mcu_events, NULL);
     object_property_add(OBJECT(machine), "clock-ns", "uint64", xz_get_clock_ns, NULL, NULL, NULL);
     xz_mark_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, xz_mark, NULL);
     object_property_add(OBJECT(machine), "clock-mark", "uint32", xz_get_clock_mark, xz_set_clock_mark, NULL, NULL);

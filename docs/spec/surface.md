@@ -27,12 +27,39 @@ the i.MX6. The SoC's 20-byte panel port cannot set the meters.
 ## What is verified
 
 The observer compiles the board's ERP, panel, mixer and jog cores on the
-host. It begins warm with ERP running, supply on, ERP_CONT low, mixer
-armed and both jogs ready. It replays complete requests on a synthetic
-50 ms grid. Link order is ERP, panel, mixer, left jog, right jog. Mute
-and power transitions do not reboot the other cores in this replay.
-No port selection, interrupt delivery, boot, queue timing or physical
-scan rate is inferred from the grid. The actual board remains authoritative.
+host. Time is supplied by a timeline, a completed-transfer window or
+the legacy 50 ms preset. Warm places ERP running, arms the mixer and
+makes the jogs ready. Cold uses erp_power_up (first request deaf), the
+6 s jog delay and 7 s mixer arm delay. Mixer exchanges can precede arm.
+The cold origin aligns core reset calls synthetically. Rail sequencing
+and the relative boot offsets on a deck still need measurement.
+
+At each timestamp advance ERP and mixer deadlines, apply inputs, clock
+ERP, propagate ERP_WRITE, then clock panel, mixer, left and right jogs
+in that order. Apply lamps and GPIO before snapshot. Use separate rows
+for a different order. Mixer and jogs check ready before each atomic
+exchange. Their default 50 µs busy interval is a model parameter (mixer
+measured 13–81 µs, jog assumed). The cores also implement longer rearm
+after a refusal. See mxr.h, jog.h and erp.h. Port sampling, transfer
+duration, reset propagation, wake and IRQ delivery require the board.
+The monitor does not reboot the peers when ERP takes the supply.
+
+The board records repeated and refused requests before socket filtering
+can lose them. A fixed circular buffer under QEMU's big lock costs one
+bounded copy per completion with no waiting on readers. Only a QMP read
+formats the window. That read uses host time and can slow the machine.
+The first retained ordinal measures overwritten history. Requests and
+post-transfer counts are observations. Rendered state derives from the
+chosen start and stimuli. See [window semantics](../interface.md#completed-transfers).
+
+Run `sh tests/models/run.sh events` and
+`uv run --locked pytest -q tests/models/test_surface.py`. Tests cover
+overflow, same-time order, both sides of ready and standby deadlines,
+ERP_WRITE to panel, N+2 jog input isolation, deterministic replay and
+set/hold/release for every stub. The machine-readable inventory is
+`machine/surface/components.json`. Its parent denotes logical ownership.
+Probes let tests schedule unavailable signals. They implement no bus,
+audio processing, pixel generation or analog transfer function.
 
 The device headers and the Linux mculink power-controller, panel, mixer
 and jog specs describe transfer length, CRC-16/X-25 and timing. The
@@ -77,11 +104,11 @@ No private data is required by the automated tests.
 1. **Observer, implemented.** Use synthetic cases for full, dim, rejected
    frames and standby. Check all five links, side isolation and unavailable
    lamps. Compare with recorded requests. The viewer has no network runtime.
-2. **Clock and event ownership.** Add an opt-in bounded, read-only fan-out
-   at completed transfers in mcu.c. Sequence by virtual ns, supply generation,
-   link and ordinal. Preserve the current single input owner. Emit initial
-   state, refused frames and a gap counter. Saturate the viewer and prove
-   the same guest replies, counts and deadlines with the viewer absent.
+2. **Clock and event ownership, first window implemented.** Next capture
+   an initial checkpoint, peripheral inputs and rail edges. Compare
+   guest replies, counts and deadlines across identical counted runs
+   with and without continuous monitor reads. Promote probes to typed
+   component interfaces only against a reference trace.
 3. **Panel differential tests.** Run each M16C independently. Existing
    instruction-level harnesses model chip select and scan interrupts.
    Reproduce DMA, UART and SI/O3–4 completion first. Compare all walking
@@ -116,3 +143,13 @@ count on every link, both 0 and 255 in the first rendered red channel,
 jog triples [3,2,5] and [4,1,3], mixer running and CS2 lamps unavailable.
 Do not assert a wall-clock sample count per link. A constant ERP or CS1
 request can be invisible when the observer attaches after its first send.
+
+For the virtual clock check, run the socket observer and read
+`./surface --events DIR --json` concurrently on the same counted guest.
+Check consecutive ordinals after wrap, nondecreasing timestamps and all
+five links. Compare differences of per-link observed counters from the
+second event onward to replay deltas. A warm synthetic guest produced
+600 consecutive completions in about 114 ms of virtual time, with all
+five links accepted and the socket observer still receiving both colors.
+This is a single integration result. Neither the duration nor per-link
+counts are fixtures.

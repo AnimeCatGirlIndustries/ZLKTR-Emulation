@@ -51,9 +51,27 @@ static void indicators(void)
            lamps[17] & 31, (lamps[21] & 128) ? 21 : 11, lamps[20], lamps[23]);
 }
 
-static void snapshot(void)
+static void reply(const char *name, const uint8_t *data, unsigned size)
 {
-    printf("{\"state\":\"%s\",\"level\":%d,\"keysDuty\":%d,\"wake\":%d,\"decks\":",
+    static bool first;
+    if (!name) {
+        first = true;
+        printf("{\"reply\":{");
+        return;
+    }
+    printf("%s\"%s\":\"", first ? "" : ",", name);
+    first = false;
+    for (unsigned i = 0; i < size; i++) printf("%02x", data[i]);
+    printf("\"");
+}
+
+static void snapshot(int64_t now, unsigned gated)
+{
+    printf("},\"power\":\"%s\",\"write\":%d,\"gated\":%u,"
+           "\"ready\":{\"mixer\":%d,\"jog-l\":%d,\"jog-r\":%d},",
+           erp_state_name[power.state], panel.write, gated,
+           mxr_ready(&mixer, now), jog_ready(&wheels[0], now), jog_ready(&wheels[1], now));
+    printf("\"state\":\"%s\",\"level\":%d,\"keysDuty\":%d,\"wake\":%d,\"decks\":",
            mxr_state_name[mixer.state], (mixer.last[7] >> 4) & 3,
            (power.last[105] & 128) ? 21 : 11, erp_standby_light(&power));
     if (power.have_last) {
@@ -96,35 +114,73 @@ static void read_frame(uint8_t *data, size_t size)
 
 int main(void)
 {
+    bool cold = getchar() == 1;
+    bool cont = false;
     erp_init(&power, 0, 0);
-    erp_place(&power, ERP_RUNNING, 0);
+    if (cold) erp_power_up(&power, 0);
+    else erp_place(&power, ERP_RUNNING, 0);
     pnl_reset(&panel);
-    mxr_reset(&mixer, 0, 0);
-    for (int i = 0; i < 2; i++) jog_reset(&wheels[i], 0, 0);
+    mxr_reset(&mixer, 0, cold ? MXR_ARM_NS : 0);
+    for (int i = 0; i < 2; i++) jog_reset(&wheels[i], 0, cold ? JOG_START_NS : 0);
     int mask;
     int64_t now = 0;
     while ((mask = getchar()) != EOF) {
-        uint8_t data[JOG_FRAME];
-        now += 50 * JOG_MS;
+        uint8_t data[256], out[JOG_FRAME];
+        unsigned gated = 0;
+        read_frame((uint8_t *)&now, sizeof(now));
+        if (mask & 128) cont = getchar() == 1;
         erp_advance(&power, now);
         mxr_advance(&mixer, now);
-        if (mask & 1) {
-            read_frame(data, ERP_FRAME);
-            erp_frame(&power, data, ERP_FRAME, now);
+        int inputs = getchar();
+        if (inputs & 1) {
+            read_frame(data, ERP_INPUTS);
+            erp_set_inputs(&power, data, now);
         }
-        panel.write = mixer.erp_write = erp_write(&power, false);
+        if (inputs & 2) {
+            read_frame(data, MXR_REPLY_CHECKED);
+            mxr_set_inputs(&mixer, data);
+        }
+        for (int i = 0; i < 2; i++) {
+            if (inputs & (4 << i)) {
+                read_frame(data, JOG_REPLY_CHECKED);
+                jog_set_inputs(&wheels[i], data);
+            }
+        }
+        reply(NULL, NULL, 0);
+        if (mask & 1) {
+            uint16_t size;
+            read_frame((uint8_t *)&size, sizeof(size));
+            if (!size || size > sizeof(data)) return 2;
+            read_frame(data, size);
+            erp_select(&power);
+            erp_reply(&power, out);
+            reply("erp", out, size < ERP_REPLY ? size : ERP_REPLY);
+            erp_frame(&power, data, size, now);
+        }
+        panel.write = mixer.erp_write = erp_write(&power, cont);
         if (mask & 2) {
             read_frame(data, PNL_FRAME);
+            reply("panel", panel.reply, PNL_FRAME);
             pnl_frame(&panel, data, PNL_FRAME);
         }
         if (mask & 4) {
             read_frame(data, MXR_FRAME);
-            mxr_frame(&mixer, data, now);
+            if (!mxr_ready(&mixer, now)) gated |= 4;
+            else {
+                mxr_reply(&mixer, out);
+                reply("mixer", out, MXR_FRAME);
+                mxr_frame(&mixer, data, now);
+            }
         }
         for (int i = 0; i < 2; i++) {
             if (mask & (8 << i)) {
                 read_frame(data, JOG_FRAME);
-                jog_frame(&wheels[i], data, now);
+                if (!jog_ready(&wheels[i], now)) gated |= 8 << i;
+                else {
+                    jog_reply(&wheels[i], out);
+                    reply(i ? "jog-r" : "jog-l", out, JOG_FRAME);
+                    jog_frame(&wheels[i], data, now);
+                }
             }
         }
         if (mask & 32) {
@@ -135,7 +191,7 @@ int main(void)
             read_frame(data, 2);
             gpio = (data[0] << 8) | data[1];
         }
-        snapshot();
+        snapshot(now, gated);
     }
     return ferror(stdin) || fflush(stdout);
 }

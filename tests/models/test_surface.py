@@ -144,3 +144,120 @@ def test_inventory():
     ]
     for node in model.values():
         assert node["parent"] is None or node["parent"] in model
+
+
+def timeline(*events, cold=False):
+    data = b"\n".join(json.dumps(x).encode() for x in events)
+    return run("--timeline", "--json", *(["--cold"] if cold else []), data=data)
+
+
+def test_board_clock():
+    import runpy
+
+    model = runpy.run_path(str(ROOT / "surface"))
+    links = {k: v.hex() for k, v in next(model["demo"]()).items()}
+    result = timeline(
+        {"at_ns": 5999950000, "mixer": links["mixer"], "erp": links["erp"]},
+        {"at_ns": 6000000000, **links},
+        {"at_ns": 6000000000, "gpio": "0000"},
+        {"at_ns": 6000049999},
+        {"at_ns": 6000050000},
+        {"at_ns": 6999999999},
+        {"at_ns": 7000000000},
+        cold=True,
+    )
+    assert result.returncode == 0, result.stderr
+    a, b, c, d, e, f, g = json.loads(result.stdout)["frames"]
+    assert not a["ready"]["jog-l"]
+    assert b["ok"] == [1, 1, 2, 1, 1]
+    assert b["gpio"] and not c["gpio"] and c["ok"] == g["ok"]
+    assert not any(d["ready"].values()) and all(e["ready"].values())
+    assert f["state"] == "waiting" and g["state"] == "running"
+
+
+def test_mock_inventory():
+    nodes = json.loads(run("--json").stdout)["components"]
+    mocks = {
+        k: i for i, (k, v) in enumerate(nodes.items()) if v["mode"] in ("stub", "reset")
+    }
+    result = timeline(
+        {"at_ns": 0, "mock": mocks},
+        {"at_ns": 1},
+        {"at_ns": 2, "mock": dict.fromkeys(mocks)},
+    )
+    a, b, c = json.loads(result.stdout)["frames"]
+    assert a["mock"] == b["mock"] == mocks and c["mock"] == {}
+
+
+def test_bad_times():
+    for event in [
+        {},
+        {"at_ns": 1},
+        {"at_ns": True},
+        {"at_ns": 2**53},
+        {"at_ns": 2, "mock": {"erp": 1}},
+        {"at_ns": 2, "mock": {"adc": -1}},
+    ]:
+        assert timeline({"at_ns": 2}, event).returncode != 0
+
+
+def test_exchange_and_standby():
+    import runpy
+
+    model = runpy.run_path(str(ROOT / "surface"))
+    sample = next(model["demo"]())
+    sample["erp"][108] = 5
+    links = {
+        k: model["checked"](sample[k]).hex()
+        for k in ("erp", "panel", "mixer", "jog-l", "jog-r")
+    }
+    sample["mixer"][0] = 128
+    off = model["checked"](sample["mixer"]).hex()
+    rows = [
+        {"at_ns": 0, "cont": True, "inputs": {"jog-l": "0012" + "00" * 18}, **links},
+        {"at_ns": 49999, "jog-l": links["jog-l"]},
+        {"at_ns": 50000, "cont": False, **links},
+        {"at_ns": 100000, "mixer": off, "jog-l": links["jog-l"]},
+        *({"at_ns": 100000 + t} for t in (10999999, 11000000, 81999999, 82000000)),
+    ]
+    result = timeline(*rows)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == timeline(*rows).stdout
+    a, b, c, d, e, f, g, h = json.loads(result.stdout)["frames"]
+    assert a["write"] and not c["write"]
+    assert bytes.fromhex(c["reply"]["panel"])[14] == 1
+    assert b["gated"] == 8 and not b["reply"]
+    assert [bytes.fromhex(s["reply"]["jog-l"])[1] for s in (a, c, d)] == [0, 0, 16]
+    assert all(bytes.fromhex(s["reply"]["jog-r"])[1] == 0 for s in (a, c))
+    assert e["state"] == "standby-asked" and f["state"] == "standby-prepared"
+    assert g["dsp"] == "released" and h["dsp"] == "reset"
+
+
+def test_history():
+    import runpy
+
+    import pytest
+
+    model = runpy.run_path(str(ROOT / "surface"))
+    line = "764 42 3 mcu-panel 11 5 " + "00" * 20
+    more = "765 42 3 mcu-erp 6 2 aa"
+    frames = model["replay"](model["history"](line + "\n" + more))
+    assert frames[0]["observed"]["seq"] == 764
+    assert frames[0]["observed"]["bad"] == 5 and frames[0]["bad"][1] == 1
+    assert frames[1]["at_ns"] == 42 and frames[1]["observed"]["generation"] == 3
+    for suffix in (line, more.replace("765", "766"), more.replace("42 3", "42 4")):
+        with pytest.raises(ValueError):
+            list(model["history"](line + "\n" + suffix))
+
+
+def test_invalid_inputs_and_large_jump():
+    for event in [
+        {"cont": 0},
+        {"inputs": {"panel": ""}},
+        {"inputs": {"erp": "ff"}},
+        {"mock": {"adc": 2**32}},
+        {"mock": {"touch": True}},
+    ]:
+        assert timeline({"at_ns": 0, **event}).returncode
+    result = timeline({"at_ns": 0}, {"at_ns": 2**53 - 1}, cold=True)
+    assert json.loads(result.stdout)["frames"][-1]["state"] == "armed"

@@ -139,6 +139,7 @@ extern const struct ApbhMemory xz_guest_memory;
 /* How many times the power controller has taken the main supply (mcu.c): a device on the
  * board that keeps its state over the SoC's reset resets when this has moved. */
 uint32_t xz_supply_cycles(void);
+char *xz_mcu_events(Object *obj, Error **errp);
 
 void xz_apbh_attach(DeviceState *apbh, unsigned channel, const struct ApbhDevice *device,
                     void *opaque);

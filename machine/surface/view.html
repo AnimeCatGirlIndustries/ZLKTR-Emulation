@@ -56,7 +56,8 @@ td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
 <div class="row title"><h1>Surface monitor</h1><div class="btns" id="presets"></div></div>
 <div id="gpio"></div><section id="surface"><article id="left"></article><article id="mix"></article><article id="right"></article></section>
 <div class="controls"><button id="play">▶ Play</button><button id="prev" aria-label="Previous sample">−</button><button id="next" aria-label="Next sample">+</button><input type="range" min="0" value="0" id="seek" aria-label="Sample"><output id="position"></output></div>
-<div class="row"><span class="label">Link checks</span><small>Accepted / refused · cumulative</small></div>
+<p class="mono" id="event"></p>
+<div class="row"><span class="label">Replay checks</span><small>Accepted / refused · cumulative</small></div>
 <div id="links"></div>
 <details class="panel"><summary>Signal sources &amp; model coverage</summary>
 <table>
@@ -71,7 +72,7 @@ td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
 <p id="note"></p>
 </main>
 <script>
-const {frames,mode,components}=__DATA__;
+const {frames,mode,components,step_ns}=__DATA__;
 const el=id=>document.getElementById(id), list=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 const mint='#68edc5',gold='#ffbb63',blue='#76bafe';
 function lights(names,mask,color=mint){
@@ -107,29 +108,51 @@ function mixer(s){
  '<div class="grid sep">'+p.mic.map((v,i)=>lights('MIC '+(i+1)+'|CLIP|INPUT',v,gold)).join('')+'</div>'+
  '<div id="talk" style="margin-top:5px;opacity:'+p.duty/21+'">'+lights('TALK',p.mic[0]>>3,gold)+'</div>'+status;
 }
+const stamp=i=>frames[i].at_ns??i*step_ns;
 let timer=null;
 const seek=el('seek');
 seek.max=frames.length-1;
 el('source').textContent=mode+' · offline';
-el('note').textContent='50 ms per sample. Values show model commands, not measured brightness. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
+el('note').textContent='Model commands only. Use + and − to inspect individual transfers. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
 function draw(i){
  seek.value=i;
  const s=frames[i];
  el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|SELECT|LOAD 1|LOAD 2',s.gpio,blue);
  el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
- el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(i*50)+' ms';
+ el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(step_ns?stamp(i)/1e6+' ms':stamp(i)+' ns');
+ const obs=s.observed;
+ el('event').textContent=[
+  s.power, 'ERP_WRITE '+s.write,
+  ...Object.entries(s.ready).map(([k,v])=>k+(v?' ready':' busy')),
+  s.gated?'gated mask '+s.gated:'',
+  obs?'QEMU #'+obs.seq+' · supply '+obs.generation+' · '+obs.link+' '+obs.ok+' / '+obs.bad+' · '+frames[0].observed.seq+' earlier events omitted':'',
+  ...Object.entries(s.mock??{}).map(([k,v])=>k+' mock '+v)
+ ].filter(Boolean).join(' · ');
  el('links').innerHTML=['ERP','PANEL CS1','MIXER','JOG L','JOG R'].map((n,k)=>{
  const bad=s.bad[k]>(frames[i-1]?.bad[k]||0);
  return '<div class="link" style="border-color:'+(bad?'#ff6373':s.ok[k]?mint:'#49505a')+'"><small>'+n+'</small><div class="mono">'+s.ok[k]+' / '+s.bad[k]+(bad?' DROP':'')+'</div></div>';
  }).join('');
  for(const b of el('presets').children)b.setAttribute('aria-pressed',Number(b.value)===i);
 }
-function stop(){clearInterval(timer);timer=null;el('play').textContent='▶ Play'}
+function stop(){cancelAnimationFrame(timer);timer=null;el('play').textContent='▶ Play'}
 function jump(i){stop();draw((i+frames.length)%frames.length)}
 if(mode==='Synthetic')for(const [name,i] of Object.entries({'Full':0,'Dim':1,'Bad CRC':2,'Standby':83})){
  const b=document.createElement('button'); b.textContent=name;b.value=i;b.onclick=()=>jump(i);el('presets').append(b);
 }
-el('play').onclick=()=>{if(timer)return stop();el('play').textContent='Ⅱ Pause';timer=setInterval(()=>draw((Number(seek.value)+1)%frames.length),50)};
+el('play').onclick=()=>{
+ if(timer!==null)return stop();
+ if(+seek.value===frames.length-1)draw(0);
+ el('play').textContent='Ⅱ Pause';
+ const start=performance.now(), origin=stamp(+seek.value);
+ function advance(now){
+  let i=+seek.value;
+  while(i+1<frames.length && stamp(i+1)-origin<=(now-start)*1e6)i++;
+  if(i!==+seek.value)draw(i);
+  if(i===frames.length-1)return stop();
+  timer=requestAnimationFrame(advance);
+ }
+ timer=requestAnimationFrame(advance);
+};
 seek.oninput=()=>jump(Number(seek.value));el('prev').onclick=()=>jump(Number(seek.value)-1);el('next').onclick=()=>jump(Number(seek.value)+1);
 for (const [name,c] of Object.entries(components)){
  const row=el('inventory').insertRow();

@@ -17,6 +17,7 @@
 #include "qemu/fifo8.h"
 #include "mcu_check.h"
 #include "erp.h"
+#include "events.h"
 #include "pnl.h"
 #include "mxr.h"
 #include "jog.h"
@@ -67,7 +68,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 
 #define XZ_MCU_OUT 64
 #define XZ_MCU_OUTBOX (1024 * 1024)
-#define XZ_MCU_FRAME 256
+#define XZ_MCU_FRAME XZ_EVENT_BYTES
 /*
  * A polled microcontroller re-arms its port three select-high samples (about 0.375 ms) after
  * its select goes high, later while its DMA handler is still running; a transfer begun before
@@ -82,6 +83,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(XzMcuState, XZ_MCU)
 struct XzMcuState {
     SSIPeripheral parent_obj;
     CharFrontend chr;
+    const char *event_id;
     uint8_t out[XZ_MCU_OUT];
     uint32_t out_len;
     qemu_irq ready;
@@ -346,6 +348,36 @@ static void xz_erp_timer(void *opaque)
     xz_erp_update(s);
 }
 
+static XzHistory history;
+
+static void xz_completed(XzMcuState *s, const uint8_t *data, unsigned size,
+                         uint32_t accepted, uint32_t refused)
+{
+    xz_record(&history, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), xz_supply_cycles(),
+              s->event_id, data, size, accepted, refused);
+}
+
+/* Format only on a monitor read, outside the transfer path. Absolute ordinals
+ * let independent readers identify both overlap and overwritten records. */
+char *xz_mcu_events(Object *obj, Error **errp)
+{
+    static const char digits[] = "0123456789abcdef";
+    GString *out = g_string_new(NULL);
+    uint64_t first = history.total > XZ_HISTORY ? history.total - XZ_HISTORY : 0;
+
+    for (uint64_t i = first; i < history.total; ++i) {
+        const XzEvent *e = xz_event(&history, i);
+        g_string_append_printf(out, "%" PRIu64 " %" PRId64 " %u %s %u %u ",
+                               i, e->ns, e->generation, e->link, e->accepted, e->refused);
+        for (unsigned j = 0; j < e->size; ++j) {
+            g_string_append_c(out, digits[e->data[j] >> 4]);
+            g_string_append_c(out, digits[e->data[j] & 15]);
+        }
+        g_string_append_c(out, '\n');
+    }
+    return g_string_free(out, false);
+}
+
 /* A polled microcontroller's select period ended: what the SoC sent in it. */
 static void xz_mcu_period(XzMcuState *s)
 {
@@ -362,12 +394,15 @@ static void xz_mcu_period(XzMcuState *s)
     }
     if (s->panel) {
         pnl_frame(&s->pnl, s->in, n);
+        xz_completed(s, s->in, n, s->pnl.accepted, s->pnl.refused);
         memcpy(s->reply, s->pnl.reply, PNL_FRAME);
     }
     if (s->power_controller) {
         uint32_t accepted = s->erp.count[ERP_COUNT_ACCEPTED];
 
         erp_frame(&s->erp, s->in, n, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+        xz_completed(s, s->in, n, s->erp.count[ERP_COUNT_ACCEPTED],
+                     s->erp.count[ERP_COUNT_REFUSED]);
         if (s->erp.count[ERP_COUNT_ACCEPTED] != accepted && s->in[ERP_COMMAND_AT] == ERP_POWER_OFF) {
             s->last_frames++;
         }
@@ -390,6 +425,7 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
         miso = pnl_port_byte(&s->pport, &s->pnl, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), val);
         s->missed_periods = s->pport.missed;
         if (s->pnl.accepted + s->pnl.refused != frames) {
+            xz_completed(s, s->pport.in, PNL_FRAME, s->pnl.accepted, s->pnl.refused);
             /* a frame came in: what the SoC sent goes to the peer when it changed */
             s->periods++;
             if (PNL_FRAME != s->last_in_len || memcmp(s->pport.in, s->last_in, PNL_FRAME)) {
@@ -430,6 +466,7 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
             s->pos = 0;
             s->periods++;
             jog_frame(&s->jg, s->in, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_completed(s, s->in, JOG_FRAME, s->jg.accepted, s->jg.refused);
             xz_mcu_update_ready(s);
         }
         s->out[s->out_len++] = val;
@@ -455,6 +492,7 @@ static uint32_t xz_mcu_transfer(SSIPeripheral *dev, uint32_t val)
             s->pos = 0;
             s->periods++;
             mxr_frame(&s->mxr, s->in, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+            xz_completed(s, s->in, MXR_FRAME, s->mxr.accepted, s->mxr.refused);
             xz_mxr_dsp(s);
             xz_mcu_update_ready(s);
         }
@@ -845,6 +883,7 @@ static void xz_mcu_realize(SSIPeripheral *dev, Error **errp)
         error_setg(errp, "xz-mcu: a polled microcontroller needs a chip select and a reply of at most %d bytes", XZ_MCU_FRAME);
         return;
     }
+    s->event_id = object_get_canonical_path_component(OBJECT(dev));
     fifo8_create(&s->outbox, XZ_MCU_OUTBOX);
     object_property_add_uint32_ptr(OBJECT(dev), "dropped", &s->dropped, OBJ_PROP_FLAG_READ);
     /* for a test: select periods seen, and last frames among them */

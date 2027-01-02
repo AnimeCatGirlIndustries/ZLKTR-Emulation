@@ -11,7 +11,7 @@ hardware reference, the retired deck project's; the controls one by one are in
 its panel inventory. Neither is repeated
 here. What the machine's models do in detail is in the [emulator spec](README.md).
 
-The [surface monitor](surface.md) replays sampled requests through the
+The [surface monitor](surface.md) replays virtual-time events or samples through the
 five link cores. Its mixer lamp payload and GPIO values are explicit
 fixtures. It makes no change to the running machine's device fidelity.
 

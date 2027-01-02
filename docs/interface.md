@@ -404,11 +404,70 @@ outputs as private. The [model and plan](spec/surface.md) define coverage.
 
 JSON contains mode, frames and a components inventory. Each component
 names the part (null if unconfirmed), its logical parent, its replay mode
-and optionally a bus or receiver. Stub means no data from this monitor,
-even if the QEMU board separately models the device. Only interpret the
+and optionally a bus or receiver. Stub means only an explicit mock can supply a value. Only interpret the
 mixer level after at least one accepted mixer request. Each frame gives cumulative ok and bad
 counts in the five-link order above, state and level for the mixer,
 dsp reset state, the two decks (RGB intensities 0–255 plus dim, keys and
 USB), keysDuty, wake, two jog triples (key mask, ring, backlight), panel
 lamp fields and gpio. Missing deck, jog, panel and GPIO observations are
 null. The panel field means CS2 lamps. Counts describe the replay only.
+
+### Virtual time
+
+Use `./surface --timeline --cold --json` with one JSON object per line.
+Drop `--json` to scrub the same run in the browser. For example, save
+these lines as input and check the jog ready transition and a 1 ns pulse.
+
+```jsonl
+{"at_ns":5999999999,"gpio":"0001","mock":{"adc":17}}
+{"at_ns":6000000000,"gpio":"0000"}
+{"at_ns":6000000000,"mock":{"adc":null}}
+{"at_ns":7000000000}
+```
+
+* Same limits and wire fields as `--frames`. Every row needs an exact
+  integer `at_ns` in 0…9007199254740991. Times are absolute, nondecreasing
+  and local to one run. Ties keep input order. A timestamp alone advances
+  deadlines. Legacy modes have a nominal `step_ns` of 50000000, explicit
+  modes report null. Playback can skip painting intermediate rows.
+  Step or inspect JSON for every transition.
+* Default warm. Only timelines take `--cold`, starting at reset release.
+  Optional `cont` drives ERP_CONT (boolean, initially false, held).
+  Optional `inputs` maps erp, mixer, jog-l and jog-r to the input fields
+  of replies in hex (32, 52, 20 and 20 bytes respectively, before checks).
+  These enter the same core setters as the sockets. ERP includes the power
+  switch at byte 27 bit 0. Panel echo is generated internally.
+* A `mock` object drives any inventory stub or reset endpoint with a
+  test-defined uint32 probe value. Omit to hold, send null to release.
+  Read it back in `mock`. These signals are independent of physical
+  outputs and never override DSP reset. Use `inputs`, `lamps` or `gpio`
+  for functional stimuli. The inventory describes coverage of this replay,
+  even where the full machine has a separate device model.
+* Frames include ERP `power`, ERP_WRITE (`write`), logical `ready` after
+  the row, and a `gated` mask (4 mixer, 8 left, 16 right) of attempts
+  while busy. `reply` maps exchanges to model reply hex, up to 36 bytes
+  on ERP. Gated attempts generate no reply or CRC count.
+
+### Completed transfers
+
+Use `./surface --events DIR --json` on your own machine with a free QMP
+socket. It reads one window, then disconnects. An existing QMP owner can
+instead read the same property directly. No MCU socket is used. The
+read-only string `/machine` property `mcu-events` holds the latest 600
+completed requests oldest first, one line per record, space separated.
+
+```
+ordinal virtual_ns supply_generation mcu-NAME accepted refused mosi_hex
+```
+
+Ordinal starts at zero per process. The first retained ordinal counts
+overwritten events. Readers keep their own next ordinal, skip older
+records and report a gap if the first exceeds it. Never join different
+runs. Counts are per device immediately after processing. ERP retains
+up to 256 bytes per nonempty period. Missed selects, partial DMA frames
+and bytes lost before ready remain separate machine counters.
+`observed` carries seq, generation, link, ok, bad and hex from QEMU.
+The other fields are a fresh warm replay at the observed timestamps.
+A late window lacks initial state, pending inputs, side lines and prior
+requests. Replay replies are predictions. Empty windows, internal gaps,
+time reversals and supply changes within the window fail the command.

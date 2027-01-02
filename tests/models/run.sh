@@ -33,6 +33,7 @@ run() {
     $sources "$T/${name}_test.c" -o "$OUT/${name}_test"
   "$OUT/${name}_test"
 }
+run events
 run nand nand
 run apbh apbh
 run bch bch

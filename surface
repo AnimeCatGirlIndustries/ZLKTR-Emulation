@@ -26,7 +26,11 @@ SIZES = {
     "lamps": 24,
     "gpio": 2,
 }
+INPUTS = {"erp": 32, "mixer": 52, "jog-l": 20, "jog-r": 20}
 LIMIT = 600
+STEP_NS = 50_000_000
+COMPONENTS = json.loads((MODEL / "surface/components.json").read_text())
+MOCKS = {k for k, v in COMPONENTS.items() if v["mode"] in ("stub", "reset")}
 
 
 # crc_hqx uses the same polynomial as X-25 with the bit order reversed.
@@ -115,14 +119,76 @@ def demo():
         yield row
 
 
-def records(source):
+def records(source, timed=False):
     while line := source.readline(2049):
         if len(line) > 2048:
             raise ValueError("line exceeds 2048 bytes")
         data = json.loads(line)
-        if not isinstance(data, dict) or data.keys() - SIZES.keys():
-            raise ValueError("expected a frame object with known links")
-        yield {k: bytes.fromhex(v) for k, v in data.items()}
+        if not isinstance(data, dict):
+            raise TypeError("expected a frame object")
+        meta = {}
+        if timed:
+            meta["at_ns"] = data.pop("at_ns", None)
+            meta["inputs"] = data.pop("inputs", {})
+            meta["mock"] = data.pop("mock", {})
+            if "cont" in data:
+                meta["cont"] = data.pop("cont")
+        if data.keys() - SIZES.keys():
+            raise ValueError("unknown link")
+        yield meta | {k: bytes.fromhex(v) for k, v in data.items()}
+
+
+def history(payload):
+    previous = generation = None
+    for line in payload.splitlines():
+        seq, ns, cycle, device, ok, bad, data = line.split()
+        seq, cycle = int(seq), int(cycle)
+        name = device.removeprefix("mcu-")
+        if name not in list(SIZES)[:5] or seq < 0:
+            raise ValueError("unknown MCU event")
+        if previous is not None and (seq != previous + 1 or cycle != generation):
+            raise ValueError("discontinuous history or supply change")
+        previous, generation = seq, cycle
+        yield {
+            "at_ns": int(ns),
+            name: bytes.fromhex(data),
+            "observed": {
+                "seq": seq,
+                "generation": cycle,
+                "link": name,
+                "ok": int(ok),
+                "bad": int(bad),
+                "hex": bytes.fromhex(data).hex(),
+            },
+        }
+
+
+def capture(run):
+    with socket.socket(socket.AF_UNIX) as sock, sock.makefile("rb") as stream:
+        sock.settimeout(2)
+        sock.connect(str(run / "qmp"))
+
+        def reply():
+            for _ in range(64):
+                msg = json.loads(stream.readline(512 * 1024))
+                if "event" not in msg:
+                    return msg
+            raise ValueError("too many asynchronous QMP events")
+
+        if "QMP" not in reply():
+            raise ValueError("missing QMP greeting")
+        for request in (
+            {"execute": "qmp_capabilities"},
+            {
+                "execute": "qom-get",
+                "arguments": {"path": "/machine", "property": "mcu-events"},
+            },
+        ):
+            sock.sendall(json.dumps(request).encode() + b"\n")
+            msg = reply()
+            if "return" not in msg:
+                raise ValueError("QMP failed: " + str(msg))
+        return history(msg["return"])
 
 
 def observe(run, samples):
@@ -153,17 +219,60 @@ def observe(run, samples):
             yield row
 
 
-def replay(rows):
-    buf = bytearray()
+def replay(rows, cold=False):
+    buf = bytearray([cold])
+    now = 0
+    metadata = []
+    mocks = {}
     count = 0
     for count, row in enumerate(rows, 1):
         if count > LIMIT:
             raise ValueError("too many samples")
-        buf.append(sum(1 << i for i, k in enumerate(SIZES) if k in row))
+        stamp = row.get("at_ns", count * STEP_NS)
+        if type(stamp) is not int or not now <= stamp < 2**53:
+            raise ValueError("expected nondecreasing exact nanoseconds")
+        now = stamp
+        meta = {}
+        if "at_ns" in row:
+            updates = row.get("mock", {})
+            if not isinstance(updates, dict) or updates.keys() - MOCKS:
+                raise ValueError("unknown mock endpoint")
+            for key, value in updates.items():
+                if value is None:
+                    mocks.pop(key, None)
+                elif type(value) is int and 0 <= value <= 0xFFFFFFFF:
+                    mocks[key] = value
+                else:
+                    raise ValueError("expected unsigned 32-bit probe or null")
+            meta = {"at_ns": now, "mock": mocks.copy()}
+            if "observed" in row:
+                meta["observed"] = row["observed"]
+        metadata.append(meta)
+        mask = sum(1 << i for i, k in enumerate(SIZES) if k in row)
+        buf.append(mask | (128 if "cont" in row else 0))
+        buf.extend(now.to_bytes(8, sys.byteorder))
+        if "cont" in row:
+            if type(row["cont"]) is not bool:
+                raise ValueError("expected boolean cont")
+            buf.append(row["cont"])
+        inputs = row.get("inputs", {})
+        if not isinstance(inputs, dict) or inputs.keys() - INPUTS.keys():
+            raise ValueError("unknown input")
+        buf.append(sum(1 << i for i, k in enumerate(INPUTS) if k in inputs))
+        for name, size in INPUTS.items():
+            if name in inputs:
+                payload = bytes.fromhex(inputs[name])
+                if len(payload) != size:
+                    raise ValueError(f"expected {size} input bytes for {name}")
+                buf.extend(payload)
         for name, size in SIZES.items():
             if name in row:
                 if name == "gpio" and int.from_bytes(row[name], "big") > 4095:
                     raise ValueError("gpio exceeds 12 bits")
+                if name == "erp":
+                    if "observed" in row and 1 <= len(row[name]) <= 256:
+                        size = len(row[name])
+                    buf.extend(size.to_bytes(2, sys.byteorder))
                 if len(row[name]) != size:
                     raise ValueError(f"expected {size} bytes for {name}")
                 buf.extend(row[name])
@@ -194,7 +303,7 @@ def replay(rows):
     frames = [json.loads(line) for line in result.stdout.splitlines()]
     if len(frames) != count:
         raise ValueError("incomplete replay")
-    return frames
+    return [frame | meta for frame, meta in zip(frames, metadata)]
 
 
 def main():
@@ -209,23 +318,38 @@ def main():
     cli.add_argument(
         "--json", action="store_true", help="print snapshots instead of HTML"
     )
+    source.add_argument(
+        "--timeline", action="store_true", help="read virtual ns events from stdin"
+    )
+    source.add_argument("--events", type=Path, help="read completed transfers over QMP")
+    cli.add_argument(
+        "--cold", action="store_true", help="start timeline at reset release"
+    )
     args = cli.parse_args()
+    if args.cold and not args.timeline:
+        cli.error("--cold requires --timeline")
     mode, rows = "Synthetic", demo()
     if args.frames:
         mode, rows = "Replay", records(sys.stdin.buffer)
     if args.run:
         mode, rows = "QEMU sample", observe(args.run, 80)
     try:
-        frames = replay(rows)
+        if args.timeline:
+            mode, rows = (
+                "Cold timeline" if args.cold else "Warm timeline",
+                records(sys.stdin.buffer, True),
+            )
+        if args.events:
+            mode, rows = "QEMU window · warm replay", capture(args.events)
+        frames = replay(rows, args.cold)
         if args.run and not any(frames[-1]["ok"]):
             raise ValueError("no checked frames received")
         data = json.dumps(
             {
                 "mode": mode,
                 "frames": frames,
-                "components": json.loads(
-                    (MODEL / "surface/components.json").read_text()
-                ),
+                "components": COMPONENTS,
+                "step_ns": None if args.timeline or args.events else STEP_NS,
             },
             separators=(",", ":"),
         )

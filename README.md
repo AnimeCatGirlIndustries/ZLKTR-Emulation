@@ -57,7 +57,8 @@ booted i.MX6 machine.
 Run `./surface > surface.html` and open the file in a browser. Scrub the
 two decks, mixer meters and link checks, including rejected transfers and
 standby. The [inputs](docs/interface.md#surface-monitor) also accept sampled
-QEMU traffic and offline frames. See [the integration plan](docs/spec/surface.md)
+QEMU traffic and offline frames. Use [virtual time](docs/interface.md#virtual-time)
+for timed tests and `./surface --events DIR` for a QMP window. See [the integration plan](docs/spec/surface.md)
 for the MCU, DSP and LED boundaries. No board image is needed for the demo.
 
 ## Running a machine
