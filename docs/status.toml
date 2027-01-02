@@ -94,3 +94,9 @@ title = "The machine's own stamps of the backlight PWM's enable and the enable l
 state = "todo"
 phase = "bring-up"
 estimate = 1
+
+[[task]]
+id = "emulator.jog-rt-scheduling"
+title = "Run scheduled RT tasks through the first ready handshake and compare the first LCD frame with a cold start on the unit"
+state = "todo"
+phase = "bring-up"

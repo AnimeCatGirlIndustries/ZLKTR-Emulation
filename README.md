@@ -5,8 +5,9 @@ the hardware. It is QEMU 10.2.1 with a machine called `xdj-xz`: QEMU's model of 
 Quad, which is the deck's processor, with models of the chips on the deck's main board. Those
 include the NAND flash and its controller, the five microcontroller links, the audio path,
 the display, the touch panel and the USB hub. One command, `zlktr-emu`, builds QEMU and starts
-machines. Other projects use the emulator through that command and the files it writes, never
-by importing its code.
+machines. Other projects use commands and files. The separate source-checkout
+[RT jog harness](docs/spec/jog-rt.md) runs Cortex-M7 guests offline and
+passes their input traces through the same SPI model as the board.
 
 QEMU runs the processor in software, so a guest's own speed here says nothing about a deck's.
 The device models keep the unit's timing where a guest depends on it (the microcontrollers'
@@ -42,6 +43,14 @@ sh tests/models/run.sh jog             # one model
 uv run pytest -q                       # all Python tests
 sh tests/models/run.sh                 # all host models
 ```
+
+## Jog MCU checks
+
+Run `uv run --locked pytest -q tests/models/jog_rt` for the RT model
+tests. With trusted demo and recovery ELFs, run `./jog demo DEMO RECOVERY`
+to check the guest against the SPI model. See the [source command](docs/interface.md#jog-mcu-probes)
+for dependencies and private inputs. These checks run separately from a
+booted i.MX6 machine.
 
 ## Running a machine
 

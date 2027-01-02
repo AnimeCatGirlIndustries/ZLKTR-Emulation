@@ -1,0 +1,14 @@
+#!/bin/sh
+# Standalone MCU probes from a source checkout. Keep the caller's working directory.
+set -eu
+rt=$(CDPATH= cd "$(dirname "$0")/machine/jog_rt" && pwd)
+case "${1-}:$#" in
+    demo:3|rt-stock:3|trial:3) script=rt.py ;;
+    smoke:2|verify-firmware:2)
+        mode=smoke
+        if [ "$1" = verify-firmware ]; then mode=firmware; fi
+        exec uv run --no-project --python 3.13 python -B "$rt/run.py" "$mode" --elf "$2" ;;
+    fixture:1|verify-stream:1) script=asset.py ;;
+    *) echo 'usage: jog {demo|rt-stock|trial} DEMO RECOVERY | {smoke|verify-firmware} ELF | fixture | verify-stream' >&2; exit 2 ;;
+esac
+exec uv run --no-project --python 3.13 --with unicorn==2.1.4 python -B "$rt/$script" "$@"

@@ -350,3 +350,25 @@ checkout's layout with its environment made: `build/qemu/qemu-system-arm`,
 and is then independent of what the main checkout holds. An entry is never changed once made: a new build is a new tag. With each tag go
 its release asset's SHA-256 and its build.json's `commit`, which a caller pins. The main
 checkout's build is the work in hand.
+
+## Jog MCU probes
+
+Use `./jog` from a source checkout. This offline harness is separate from
+the tagged board binary. It provisions Python 3.13 and, for RT runs,
+Unicorn 2.1.4 with uv. Exit zero means all requested checks passed.
+Errors return nonzero. Private inputs remain local. Use trusted inputs
+only. Callers pass paths relative to their own working directory.
+
+| Arguments | Inputs and result |
+| --- | --- |
+| demo DEMO RECOVERY | Two Cortex-M7 ELFs, Arm GNU objcopy and a host C compiler (CC or zig cc). Run trial cases, stream the event log and compare the board SPI core at transfer N+2. |
+| rt-stock DEMO RECOVERY | Also compare reset, input, replies and graphics with JOG_RT_IMAGE. Optional JOG_PREVIEW names a new host PNG. |
+| trial DEMO RECOVERY | Use the trusted flat binary in JOG_TRIAL_BIN in place of DEMO and stream log words. |
+| smoke ELF | Run the AN500 guest with qemu-system-arm. |
+| verify-firmware ELF | Add the isolated AN500 comparisons. Requires JOG_RT_IMAGE, Arm GNU as, ld, nm and GDB. |
+| fixture | Read the 842623-byte reference SDRAM region on stdin. Return only the replacement slot [0x6088,0x6898) on binary stdout. |
+| verify-stream | Read a trusted 742372-byte compressed region on stdin and substitute it at [0x2278c,0xd7b70) in a private in-memory copy of JOG_RT_IMAGE. Compare stock and candidate boot, allowing only the expected fixture, then check original placement, decoding and PxP. |
+
+Both binary inputs require exact EOF. JOG_RT_IMAGE names the hash-pinned
+8 MiB LCD_RT.bin from firmware 1.26. No check requires a controller or
+creates a deployment image. See [RT limits and hooks](spec/jog-rt.md).

@@ -11,6 +11,10 @@ hardware reference, the retired deck project's; the controls one by one are in
 its panel inventory. Neither is repeated
 here. What the machine's models do in detail is in the [emulator spec](README.md).
 
+The [RT jog probes](jog-rt.md) exercise Cortex-M7 code outside the running
+board. Their reply replay shares the board's SPI model. The board itself
+still uses supplied jog inputs and has no jog LCD scanout.
+
 ## The scale
 
 Every row has one level. A row moves up only on the evidence its level names.
