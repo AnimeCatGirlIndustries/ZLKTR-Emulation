@@ -1,0 +1,118 @@
+# XDJ-XZ surface integration
+
+The board owns the hardware clock. A viewer may lose updates without
+delaying an SPI transfer or touching the audio path. The first integration
+is a bounded observer. It sends no replies and drives no controller.
+See the [command contract](../interface.md#surface-monitor).
+
+## What connects where
+
+| Owner and component | Present path | Next boundary to model |
+| --- | --- | --- |
+| i.MX6 Quad, Cortex-A9 ×4 | Board QEMU, Linux and deck program. Twelve key LEDs on GPIO. | Read GPIO levels and the IPU frame at one virtual timestamp |
+| ERP, Renesas M16C/64A | ECSPI4 CS0. Power, mute, reset and two deck light blocks in erp.c | Standby rail, key grid, LED current and multiplex timing |
+| PNL, second M16C/64A | ECSPI4 CS1, update echo in pnl.c. The mixer is master of a separate PNL CS2 bus. | Scan keys, pots and encoder, and drive two LED shift chains plus direct pins |
+| MIXER, Renesas SH7269 | ECSPI1 and mxr.c. Startup, control records and standby. W25Q16 flash is external. | Execute tasks, model flash, DSP boot and host port, CS2 traffic and USB audio/MIDI |
+| D810 mixer DSP | The board's sound.c models two I²S clocks and a record mix. Monitor follows reset from the mixer. | Identify the exact silicon and ISA, model SDRAM, parameter mailbox, levels, FX and routing |
+| ADC and DAC | Two AK5386, two AK5358, AK4458 and AK4384. Analog inputs, attenuators and output paths are unavailable. | Map gain, clock and mute domains independently of digital mixing |
+| XPAD | Four bytes each way under PNL. Its three lights come from the mixer. | Confirm controller part, handshake and touch coordinates |
+| Left and right i.MX RT1050 family | ECSPI3 and ECSPI2 respectively. Two jog.c instances. [RT probes](jog-rt.md) run separately. | Confirm fitted part, run two M7s with separate flash, RAM, timer, encoder, IRQ, PxP and LCD scanout |
+| Main screen, touch and storage | Existing board models, [parity](parity.md) | Timeline endpoints for panel pixels, touch, card/USB, network and NAND events |
+
+D810 is the board and codec name. Do not infer an instruction set from it.
+The assignment of LEDs is distributed. There is no single SoC command for
+the entire surface. The mixer controls its panel over a link invisible to
+the i.MX6. The SoC's 20-byte panel port cannot set the meters.
+
+## What is verified
+
+The observer compiles the board's ERP, panel, mixer and jog cores on the
+host. It begins warm with ERP running, supply on, ERP_CONT low, mixer
+armed and both jogs ready. It replays complete requests on a synthetic
+50 ms grid. Link order is ERP, panel, mixer, left jog, right jog. Mute
+and power transitions do not reboot the other cores in this replay.
+No port selection, interrupt delivery, boot, queue timing or physical
+scan rate is inferred from the grid. The actual board remains authoritative.
+
+The device headers and the Linux mculink power-controller, panel, mixer
+and jog specs describe transfer length, CRC-16/X-25 and timing. The
+firmware analysis gives the following display commands.
+
+* ERP offsets 0 and 52 each start twelve RGB plus dim records. The first
+  four are HOT CUE, BEAT LOOP, SLIP LOOP and BEAT JUMP. Pads 1–8 follow.
+  Full counts are 30 except pad blue at 90. Saturate above full. Dim is
+  a current flag. The viewer estimates 40% for dim and leaves pad blue
+  unchanged, an inference. Logical color order outside the traced group
+  and physical brightness need a unit comparison. The next scan can be
+  about 11 ms later. Display the command immediately here.
+* Per deck, byte 49 bits 0–7 select RELOOP, SLIP, REV, VINYL, MASTER,
+  SYNC, MASTER TEMPO, TEMPO RESET. Byte 51 bit 0 selects USB STOP.
+  Global 104 bit 0 selects REC/WAKE. Byte 105 bits 7–6 select 11 or 21
+  scans of 21 for deck keys. USB source keys are GPIO.
+* The jog core interprets header 6 bits 0–3, the ring enable and level
+  at 7 and 5 and the LCD backlight. The circles show level, never artwork
+  or measured wheel position. Transport key intensity is omitted.
+* SH7269 builder 0x1c014314 supplies PNL consumer 0xc6e24. The mock
+  enters **after** the internal link check, with just its 24 data bytes.
+  Six big-endian words at 0–11 carry the low 11 segments each, including
+  any held peak. Show bars in wire order. Physical order is unconfirmed.
+  Bytes 12–17 carry XPAD bits 0–2, MIC1 plus talkover, MIC2, beat FX
+  and master clip, six color effects and five CUE lights. Frequency order
+  is inferred. Byte 20 is test state, 21 bits 7–6 brightness and 23
+  standby. No test sequence or local blinking is synthesized.
+* The mixer's request byte 7 bits 5–4 reach panel byte 21 bits 7–6.
+  The demo bridges those bits. Real CS2 is unobserved. Values 0–1 give
+  11/21 duty, 2–3 full. The MIC input, clip and on pins are exempt.
+  The display is a logical view before the eight-slot shift scan.
+
+The archived cold start supplied a 30 s smoke check. Select the last
+full-length outgoing transfer per link per 50 ms interval, reversing
+each logged 32-bit word into wire order. ERP and panel each accepted
+599 samples, mixer and each jog 600, with no CRC refusals. This checks
+framing and replay, not light output or absence of losses between samples.
+No private data is required by the automated tests.
+
+## Development plan and acceptance gates
+
+1. **Observer, implemented.** Use synthetic cases for full, dim, rejected
+   frames and standby. Check all five links, side isolation and unavailable
+   lamps. Compare with recorded requests. The viewer has no network runtime.
+2. **Clock and event ownership.** Add an opt-in bounded, read-only fan-out
+   at completed transfers in mcu.c. Sequence by virtual ns, supply generation,
+   link and ordinal. Preserve the current single input owner. Emit initial
+   state, refused frames and a gap counter. Saturate the viewer and prove
+   the same guest replies, counts and deadlines with the viewer absent.
+3. **Panel differential tests.** Run each M16C independently. Existing
+   instruction-level harnesses model chip select and scan interrupts.
+   Reproduce DMA, UART and SI/O3–4 completion first. Compare all walking
+   bits, 21 dim phases, direct pins and shifted words against firmware.
+   A 20-byte echo cannot prove LED scan correctness.
+4. **Mixer and DSP.** Feed a deterministic six-level source to the SH7269
+   boundary. Require 2 s peak hold and 40 ms per falling segment before
+   replacing segment mocks. Compare the actual CS2 frame, CUE toggles,
+   effect timers and reset loss. Keep D810 DSP execution, converters and
+   USB independently replaceable. Verify channels with isolated stimuli.
+5. **Whole system.** Run both M7 instances to scheduled ready and exchange
+   through the same clock. Compare N+2 replies, deck GPIO, main screen,
+   LCD frame hashes, audio counters and panel outputs across cold boot,
+   wake and faults. Review each divergence against an aligned bench trace
+   before claiming physical parity. Run the deck suite with both the
+   existing behavioral models and each replacement enabled separately.
+
+The emulator owns observation and simulation. Firmware guests, packaging
+and any future recovery-only flash tooling are separate. A successful
+simulation grants no authority to write hardware.
+
+## Guest acceptance check
+
+A separate counted, warm QEMU machine (v20270101-1) with a Linux
+mculink driver and a synthetic RAM init exercised all five sockets. To
+repeat, mount devtmpfs **in the disposable guest**. Alternate two legal
+ERP states with the first mode key red at 0 and 30 via MCULINK_IOC_ERP_SET.
+Alternate two distinct panel echo requests. Keep the mixer start bit set,
+left jog header bytes 4–7 at 02 42 03 81 and right at 02 21 04 81.
+Supply valid checks. Sample while this runs. Require a nonzero accepted
+count on every link, both 0 and 255 in the first rendered red channel,
+jog triples [3,2,5] and [4,1,3], mixer running and CS2 lamps unavailable.
+Do not assert a wall-clock sample count per link. A constant ERP or CS1
+request can be invisible when the observer attaches after its first send.

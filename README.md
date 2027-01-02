@@ -52,6 +52,14 @@ to check the guest against the SPI model. See the [source command](docs/interfac
 for dependencies and private inputs. These checks run separately from a
 booted i.MX6 machine.
 
+## Surface monitor
+
+Run `./surface > surface.html` and open the file in a browser. Scrub the
+two decks, mixer meters and link checks, including rejected transfers and
+standby. The [inputs](docs/interface.md#surface-monitor) also accept sampled
+QEMU traffic and offline frames. See [the integration plan](docs/spec/surface.md)
+for the MCU, DSP and LED boundaries. No board image is needed for the demo.
+
 ## Running a machine
 
 `.venv/bin/zlktr-emu build` fetches QEMU, applies `patches/` and builds

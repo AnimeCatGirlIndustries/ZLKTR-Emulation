@@ -372,3 +372,39 @@ only. Callers pass paths relative to their own working directory.
 Both binary inputs require exact EOF. JOG_RT_IMAGE names the hash-pinned
 8 MiB LCD_RT.bin from firmware 1.26. No check requires a controller or
 creates a deployment image. See [RT limits and hooks](spec/jog-rt.md).
+
+## Surface monitor
+
+From a source checkout with Python 3.13 and a host compiler (CC or zig cc),
+run `./surface > surface.html`. Open the file locally. Add `--json` for
+the same snapshots without the UI. Exit zero means replay succeeded.
+Diagnostics go to stderr and failures exit nonzero. Treat all actual run
+outputs as private. The [model and plan](spec/surface.md) define coverage.
+
+* No arguments runs 84 generated observations. The controls select samples,
+  step and play. The first three cover full, dim and a bad CRC on all links.
+* `--frames` reads 1–600 JSON lines from stdin, up to 2048 bytes per line.
+  One object per 50 ms tick. Values are wire-order hex including checks.
+  Keys and byte lengths are erp 116, panel 20, mixer 96, jog-l 148, jog-r
+  148. Optional mocks are lamps (24 post-check PNL data bytes) and gpio
+  (two big-endian bytes, bits 0–11 for GPIO 158–165,112,114,115,116).
+  An omitted source contributes no new data. An empty object advances
+  time. Bad lengths and unknown keys fail. Refused checks hold the last
+  commands. GPIO and lamps bypass SPI and do not affect link counters.
+* `--run DIR` occupies **all five** MCU sockets of a running direct or
+  boot --deck guest for 80 nominal 50 ms host intervals. Only use it on
+  your own guest with those sockets free. It cannot share them with an
+  input driver. It sends nothing. A late connection can miss ERP and
+  panel requests, which QEMU emits only on change. Read at most 4096 bytes
+  per ready socket per poll, retain a partial suffix, slide one byte
+  after a failed check and keep the last aligned request per interval.
+  CRC alignment can falsely lock. This intentionally loses intermediate
+  events. No valid requests at all, a disconnect or a failed connection
+  fails the command. Close sockets before compiling and rendering.
+
+JSON contains mode and frames. Each frame gives cumulative ok and bad
+counts in the five-link order above, state and level for the mixer,
+dsp reset state, the two decks (RGB intensities 0–255 plus dim, keys and
+USB), keysDuty, wake, two jog triples (key mask, ring, backlight), panel
+lamp fields and gpio. Missing deck, jog, panel and GPIO observations are
+null. The panel field means CS2 lamps. Counts describe the replay only.

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZLKTR · Surface monitor</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--lit:#68edc5;--dim:#a2aeb7;--line:#343e46;--gold:#f7bc68}
+body{margin:0;color:#edf4f5;background:#0d1013;font:14px system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:30px 3vw}
+header,.row,.controls,.end{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:22px}
+b{font-weight:650}h1{font-size:22px;letter-spacing:-.7px;margin:0}
+small,.label,button,summary,.mono,output{font:11px ui-monospace,Menlo,monospace;letter-spacing:.06em}
+.label,small,summary{color:var(--dim);text-transform:uppercase}
+.brand{font-weight:900;letter-spacing:1px;font-style:italic;font-size:19px}
+.btns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{color:inherit;background:#1c2228;border:1px solid #3c4851;border-radius:6px;cursor:pointer;padding:10px 13px}
+button:hover,button:focus-visible{border-color:var(--lit)}button[aria-pressed=true],#play{background:var(--lit);color:#101719;border-color:transparent;font-weight:bold}
+#play{min-width:85px}
+.badge{border:1px solid currentColor;border-radius:20px;padding:5px 10px;font-size:11px;color:var(--gold)}
+.title{margin:24px 0 15px;flex-wrap:wrap}
+#surface{display:grid;grid-template-columns:1fr 1.05fr 1fr;gap:10px}
+article,.panel{border:1px solid var(--line);background:linear-gradient(140deg,#1b2127,#15191d);border-radius:13px;padding:19px;min-width:0}
+h2{font-size:15px;letter-spacing:.02em;margin:0}
+article>.row:first-child{border-bottom:1px solid var(--line);padding-bottom:12px}
+.dial{width:min(64%,205px);aspect-ratio:1;margin:16px auto;position:relative;border-radius:50%;background:repeating-conic-gradient(#636f79 0deg 1deg,transparent 1deg 6deg)}
+.disk,.hub{position:absolute;inset:4%;background:repeating-radial-gradient(#20262c 0 2px,#1b2025 3px 4px);border-radius:50%;border:3px solid var(--ring);box-shadow:0 0 12px color-mix(in srgb,var(--ring) 30%,transparent),inset 0 0 0 6px #101317}
+.hub{inset:21%;border:1px solid #384249;box-shadow:0 0 0 5px #14181b;background:#0d1216;display:grid;align-content:center;justify-items:center;gap:4px}
+.hub b{font:600 28px system-ui;letter-spacing:-1px}.hub small{font-size:9px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sep{margin:16px 0 8px}
+.lamp,.pad{display:grid;place-items:center;text-align:center;border:1px solid #353f48;border-radius:5px;min-height:29px;font:10px ui-monospace,Menlo,monospace;color:#8d9ca7;padding:4px}
+.lamp.on{background:color-mix(in srgb,var(--c) 10%,#15191d);color:var(--c);border-color:color-mix(in srgb,var(--c) 65%,#15191d)}
+.pad{height:38px;font-weight:bold;background:var(--c);border-color:#ffffff26;box-shadow:inset 0 -4px #0002;color:#11181e}
+.mode{height:29px;color:white;background:#15191c;box-shadow:inset 0 -3px var(--c)}
+.bars{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;padding:14px 10px;background:#101417;border:1px solid #30383e;border-radius:7px;margin-top:12px;text-align:center}
+.bar i{display:block;height:7px;border-radius:1px;background:#283139;margin-bottom:4px}
+.bar i.on{background:var(--c);box-shadow:0 0 5px color-mix(in srgb,var(--c) 30%,transparent)}
+#mix .grid{grid-template-columns:repeat(3,1fr)}#mix .lamp{min-height:25px}
+#mix .cue{grid-template-columns:repeat(5,1fr);margin:10px 0}
+#mix .fx{grid-template-columns:repeat(4,1fr)}
+.gold{color:var(--gold)}.mint{color:var(--lit)}
+.controls{padding:14px 0}.controls input{accent-color:var(--lit);flex:1;min-width:60px}
+output{white-space:nowrap}
+#links{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin:10px 0 16px}#gpio{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 12px}#gpio .lamp{flex:auto}
+.link{border-left:2px solid var(--lit);background:#191e23;padding:11px 13px;line-height:1.6}
+.link div{font-size:12px;margin-top:5px}
+summary{cursor:pointer}p{font-size:13px;line-height:1.55;color:var(--dim)}
+table{width:100%;border-collapse:collapse;margin-top:12px}td{font-size:12px;border-top:1px solid var(--line);padding:10px 5px;vertical-align:top}
+td:nth-child(2){color:var(--lit)}td:last-child{color:var(--dim)}
+@media(max-width:950px){#surface{grid-template-columns:1fr 1fr}#mix{grid-row:2;grid-column:1/-1}#links{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:620px){#surface{display:flex;flex-direction:column}#links{grid-template-columns:repeat(2,1fr)}.end{flex-wrap:wrap}header small{display:none}.controls{flex-wrap:wrap}.controls output{width:100%}.panel{padding:11px}td{font-size:11px}}
+</style>
+<main>
+<header><div class="end"><span class="brand">ZLKTR</span><small>/ &nbsp; XDJ-XZ &nbsp; · &nbsp; EMULATOR</small></div><span class="badge" id="source"></span></header>
+<div class="row title"><h1>Surface monitor</h1><div class="btns" id="presets"></div></div>
+<div id="gpio"></div><section id="surface"><article id="left"></article><article id="mix"></article><article id="right"></article></section>
+<div class="controls"><button id="play">▶ Play</button><button id="prev" aria-label="Previous sample">−</button><button id="next" aria-label="Next sample">+</button><input type="range" min="0" value="0" id="seek" aria-label="Sample"><output id="position"></output></div>
+<div class="row"><span class="label">Link checks</span><small>Accepted / refused · cumulative</small></div>
+<div id="links"></div>
+<details class="panel"><summary>Signal sources &amp; model coverage</summary>
+<table>
+<tr><td>Host</td><td>i.MX6 Quad</td><td>Sampled SPI requests. The running deck has its own virtual clock.</td></tr>
+<tr><td>Deck lights</td><td>ERP · M16C/64A</td><td>Two 52-byte blocks. Dim colors approximate current. USB STOP is separate from USB source.</td></tr>
+<tr><td>Jog lights</td><td>RT1050 family ×2</td><td>Header, ring and LCD backlight level. Wheel centers show a reading, not scanout.</td></tr>
+<tr><td>Mixer</td><td>SH7269 → PNL M16C/64A</td><td>Panel CS1 carries updates. CS2 lamp values require a separate 24-byte mock. Bars follow wire order.</td></tr>
+<tr><td>Audio</td><td>D810 · stub</td><td>No DSP computation. The six segment masks are fixture data. ADC, DAC and analog routing remain outside the monitor.</td></tr>
+<tr><td>Other I/O</td><td>Stubbed</td><td>XPAD sensing, USB audio, LED scan electronics and the display pixels are outside this replay.</td></tr>
+</table></details>
+<p id="note"></p>
+</main>
+<script>
+const {frames,mode}=__DATA__;
+const el=id=>document.getElementById(id), list=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+const mint='#68edc5',gold='#ffbb63',blue='#76bafe';
+function lights(names,mask,color=mint){
+ return names.split('|').map((name,i)=>'<span class="lamp '+(mask&(1<<i)?'on':'')+'" style="--c:'+color+'">'+name+'</span>').join('');
+}
+const label=s=>'<div class="label sep">'+s+'</div>';
+function deck(s,i){
+ const d=s.decks?.[i], j=s.jogs[i], ring=['#36414b','#42798a','#6fe3ff'][j?.[1]||0];
+ function pad(k){
+  if(!d)return '<span class="lamp">—</span>';
+  const [r,g,b,dim]=d.rgb[k],a=dim ? .4 : 1;
+  const rgb=[r*a,g*a,b*(k<4?a:1)].map(Math.round);
+  const text=['HOT CUE','BEAT LOOP','SLIP LOOP','BEAT JUMP'][k]||k-3;
+  return '<span class="pad '+(k<4?'mode':'')+'" style="--c:rgb('+rgb.join(',')+')">'+text+'</span>';
+ }
+ return '<div class="row"><h2>Deck '+(i+1)+'</h2><small>JOG '+(i?'R':'L')+' · '+(j?'RT':'NO DATA')+'</small></div>'+
+ '<div class="dial" style="--ring:'+ring+'"><div class="disk"></div><div class="hub"><small>Backlight</small><b>'+(j?(j[2]===128?'SCR':j[2]):'—')+'</b></div></div>'+
+ '<div class="grid">'+lights('PLAY|CUE|LOOP IN|LOOP OUT',j?.[0],blue)+'</div>'+
+ label('ERP · '+(d?'Deck keys':'No data'))+'<div class="grid" style="opacity:'+s.keysDuty/21+'">'+lights('RELOOP|SLIP|REV|VINYL|MASTER|SYNC|M. TEMPO|RESET',d?.keys,gold)+'</div>'+
+ label('Mode & pads')+'<div class="grid">'+list(12,pad)+'</div><div class="row sep">'+lights('USB '+(i+1)+' STOP',d?.usb,gold)+(i?'':lights('WAKE',s.wake))+'<small>Block '+(i?'52–103':'00–51')+'</small></div>';
+}
+function mixer(s){
+ const p=s.panel;
+ const title='<div class="row"><h2>Mixer</h2><small class="mint">'+s.state+'</small></div>';
+ if(!p)return title+label('CS2 · unavailable')+'<p>The SoC links do not carry the mixer’s lamp payload. Supply a separate lamps fixture for the six meters, cue keys and effects.</p>';
+ const bars=list(6,i=>'<div class="bar">'+list(11,k=>'<i class="'+((p.bars[i]>>(10-k))&1?'on':'')+'" style="--c:'+(k<2?'#ff6373':k<5?gold:mint)+'"></i>')+'<small>0'+(i+1)+'</small></div>');
+ return title+'<div class="row sep"><small class="gold">CS2 · Mock lamps</small><small>'+p.duty+'/21 duty</small></div>'+
+ '<div style="opacity:'+p.duty/21+'"><div class="bars">'+bars+'</div><div class="grid cue">'+lights('CUE 1|CUE 2|CUE 3|CUE 4|MST',p.cue,gold)+'</div>'+
+ label('Beat FX')+'<div class="grid fx">'+lights('LOW|MID|HIGH|ON|TAP|QUANT|FB|CLIP',p.fx,blue)+'</div>'+
+ label('Sound color FX')+'<div class="grid">'+lights('FILTER|CRUSH|NOISE|SWEEP|DUB|SPACE',p.color)+'</div>'+
+ '<div class="grid sep">'+lights('XPAD 1|XPAD 2|XPAD 3',p.xpad,blue)+'</div></div>'+
+ '<div class="grid sep">'+p.mic.map((v,i)=>lights('MIC '+(i+1)+'|CLIP|INPUT',v,gold)).join('')+'</div>'+
+ '<div class="row sep"><small>D810 · '+s.dsp+'</small>'+lights('TALK',p.mic[0]>>3,gold)+'</div>';
+}
+let timer=null;
+const seek=el('seek');
+seek.max=frames.length-1;
+el('source').textContent=mode+' · offline';
+el('note').textContent='50 ms per sample. Values show model commands, not measured brightness. '+(mode==='Synthetic'?'The fault sample corrupts all five checks. Outputs hold their last accepted state.':mode==='QEMU sample'?'Latest aligned, checked requests per interval. Refusals here do not count bytes discarded during synchronization.':'Missing links hold their previous state.');
+function draw(i){
+ seek.value=i;
+ const s=frames[i];
+ el('gpio').innerHTML=s.gpio===null?'':'<small>GPIO<br>mock</small>'+lights('QUANTIZE|USB 2|USB 1|MIDI|REKORDBOX|BROWSE|TAG LIST|INFO|MENU|SELECT|LOAD 1|LOAD 2',s.gpio,blue);
+ el('left').innerHTML=deck(s,0); el('right').innerHTML=deck(s,1); el('mix').innerHTML=mixer(s);
+ el('position').textContent=(i+1)+' / '+frames.length+'   ·   '+(i*50)+' ms';
+ el('links').innerHTML=['ERP','PANEL CS1','MIXER','JOG L','JOG R'].map((n,k)=>{
+ const bad=s.bad[k]>(frames[i-1]?.bad[k]||0);
+ return '<div class="link" style="border-color:'+(bad?'#ff6373':s.ok[k]?mint:'#49505a')+'"><small>'+n+'</small><div class="mono">'+s.ok[k]+' / '+s.bad[k]+(bad?' DROP':'')+'</div></div>';
+ }).join('');
+ for(const b of el('presets').children)b.setAttribute('aria-pressed',Number(b.value)===i);
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='▶ Play'}
+function jump(i){stop();draw((i+frames.length)%frames.length)}
+if(mode==='Synthetic')for(const [name,i] of Object.entries({'Full':0,'Dim':1,'Bad CRC':2,'Standby':83})){
+ const b=document.createElement('button'); b.textContent=name;b.value=i;b.onclick=()=>jump(i);el('presets').append(b);
+}
+el('play').onclick=()=>{if(timer)return stop();el('play').textContent='Ⅱ Pause';timer=setInterval(()=>draw((Number(seek.value)+1)%frames.length),50)};
+seek.oninput=()=>jump(Number(seek.value));el('prev').onclick=()=>jump(Number(seek.value)-1);el('next').onclick=()=>jump(Number(seek.value)+1);
+draw(0);
+</script></html>

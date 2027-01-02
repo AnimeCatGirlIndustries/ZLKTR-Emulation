@@ -11,6 +11,10 @@ hardware reference, the retired deck project's; the controls one by one are in
 its panel inventory. Neither is repeated
 here. What the machine's models do in detail is in the [emulator spec](README.md).
 
+The [surface monitor](surface.md) replays sampled requests through the
+five link cores. Its mixer lamp payload and GPIO values are explicit
+fixtures. It makes no change to the running machine's device fidelity.
+
 The [RT jog probes](jog-rt.md) exercise Cortex-M7 code outside the running
 board. Their reply replay shares the board's SPI model. The board itself
 still uses supplied jog inputs and has no jog LCD scanout.

@@ -100,3 +100,9 @@ id = "emulator.jog-rt-scheduling"
 title = "Run scheduled RT tasks through the first ready handshake and compare the first LCD frame with a cold start on the unit"
 state = "todo"
 phase = "bring-up"
+
+[[task]]
+id = "emulator.surface-clock"
+title = "Give the surface monitor a bounded virtual-time event stream with drop counters independent of the input owner"
+state = "todo"
+phase = "bring-up"

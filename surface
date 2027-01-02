@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Render a bounded XDJ-XZ MCU replay as standalone HTML or JSON."""
+
+import argparse
+import binascii
+import json
+import os
+import selectors
+import shlex
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MODEL = ROOT / "machine"
+SIZES = {
+    "erp": 116,
+    "panel": 20,
+    "mixer": 96,
+    "jog-l": 148,
+    "jog-r": 148,
+    "lamps": 24,
+    "gpio": 2,
+}
+LIMIT = 600
+
+
+# crc_hqx uses the same polynomial as X-25 with the bit order reversed.
+REVERSE = bytes(int(f"{n:08b}"[::-1], 2) for n in range(256))
+
+
+def checked(data):
+    crc = binascii.crc_hqx(data[:-4].translate(REVERSE), 65535) ^ 65535
+    data[-4:-2] = crc.to_bytes(2, "little").translate(REVERSE)
+    return bytes(data)
+
+
+def last_checked(pending, size):
+    # Mixer and jogs clock zeros before the first guest write. No full
+    # all-zero frame passes the check. Retain any possible partial suffix.
+    if not any(pending):
+        del pending[: max(0, len(pending) - size + 1)]
+        return None
+    pos = 0
+    latest = None
+    while len(pending) - pos >= size:
+        frame = pending[pos : pos + size]
+        if checked(frame)[-4:-2] == pending[pos + size - 4 : pos + size - 2]:
+            latest = frame
+            pos += size
+        else:
+            pos += 1
+    del pending[:pos]
+    return latest
+
+
+def demo():
+    # Warm, normalized inputs. Panel lamp data stands in for the internal link.
+    for tick in range(84):
+        dark = tick >= 80
+        dim = tick in (1, 2) or 40 <= tick < 55
+        row = {k: bytearray(n) for k, n in SIZES.items()}
+        row["gpio"][:] = (0 if dark else 0x625).to_bytes(2, "big")
+        erp = row["erp"]
+        mixer = row["mixer"]
+        mixer[0] = 128 if dark else 32
+        mixer[7] = 0 if dim else 32
+        mixer[9] = tick
+        if not dark:
+            erp[105] = 0 if dim else 128
+            palette = [
+                (30, 0, 0),
+                (0, 26, 19),
+                (8, 15, 30),
+                (26, 5, 25),
+                (29, 14, 0),
+                (4, 28, 8),
+                (12, 6, 30),
+                (30, 4, 6),
+            ]
+            for i in range(2):
+                base = i * 52
+                for k in range(12):
+                    r, g, b = palette[(k + i * 2) % 8]
+                    if k >= 4:
+                        b *= 3
+                    if i and k == 4:
+                        r, g, b = 0, 0, 90
+                    offset = base + 4 * k
+                    erp[offset : offset + 4] = bytes(
+                        [r, g, b, int((k + tick // 5 + i) % 4 == 1)]
+                    )
+                erp[base + 49] = [42, 88][i]
+                erp[base + 51] = i
+            row["jog-l"][4:8] = bytes([2, 0x42, 3 if tick % 12 < 6 else 1, 129])
+            row["jog-r"][4:8] = bytes([2, 0x21, 4 if tick % 12 < 6 else 8, 129])
+            lamps = row["lamps"]
+            for i, level in enumerate([3, 7, 5, 8, 6, 8]):
+                segments = (1 << max(1, level + (tick // 3 + i) % 4 - i % 4)) - 1
+                lamps[i * 2 : i * 2 + 2] = (segments | 1024).to_bytes(2, "big")
+            lamps[12:18] = bytes([5, 1, 0, 0x3D, 63, 17])
+        row["lamps"][21] = (mixer[7] & 48) << 2
+        row["lamps"][23] = int(dark)
+        for name, frame in row.items():
+            if name not in ("lamps", "gpio"):
+                checked(frame)
+                if tick == 2:
+                    frame[0] ^= 1
+        if tick == 2:
+            del row["lamps"]
+        yield row
+
+
+def records(source):
+    while line := source.readline(2049):
+        if len(line) > 2048:
+            raise ValueError("line exceeds 2048 bytes")
+        data = json.loads(line)
+        if not isinstance(data, dict) or data.keys() - SIZES.keys():
+            raise ValueError("expected a frame object with known links")
+        yield {k: bytes.fromhex(v) for k, v in data.items()}
+
+
+def observe(run, samples):
+    # QEMU changes-only streams may start partway through a frame. Reacquire
+    # using the check, bounded to one read per ready socket per poll.
+    with ExitStack() as stack:
+        sel = stack.enter_context(selectors.DefaultSelector())
+        for name in list(SIZES)[:5]:
+            sock = stack.enter_context(socket.socket(socket.AF_UNIX))
+            sock.settimeout(1)
+            sock.connect(str(run / name))
+            sock.setblocking(False)
+            sel.register(sock, selectors.EVENT_READ, (name, bytearray()))
+        start = time.monotonic()
+        for tick in range(samples):
+            end = start + (tick + 1) * 0.05
+            row = {}
+            while (delay := end - time.monotonic()) > 0:
+                for key, _ in sel.select(delay):
+                    name, pending = key.data
+                    part = key.fileobj.recv(4096)
+                    if not part:
+                        raise ValueError(f"{name} disconnected")
+                    pending.extend(part)
+                    frame = last_checked(pending, SIZES[name])
+                    if frame is not None:
+                        row[name] = frame
+            yield row
+
+
+def replay(rows):
+    buf = bytearray()
+    count = 0
+    for count, row in enumerate(rows, 1):
+        if count > LIMIT:
+            raise ValueError("too many samples")
+        buf.append(sum(1 << i for i, k in enumerate(SIZES) if k in row))
+        for name, size in SIZES.items():
+            if name in row:
+                if name == "gpio" and int.from_bytes(row[name], "big") > 4095:
+                    raise ValueError("gpio exceeds 12 bits")
+                if len(row[name]) != size:
+                    raise ValueError(f"expected {size} bytes for {name}")
+                buf.extend(row[name])
+    if not count:
+        raise ValueError("empty input")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "surface"
+        sources = ["erp", "pnl", "mxr", "jog", "mcu_check", "surface/replay"]
+        subprocess.run(
+            [
+                *shlex.split(os.getenv("CC") or "zig cc"),
+                "-DXZ_HOST_TEST",
+                "-std=c11",
+                "-Wall",
+                "-Werror",
+                "-I",
+                MODEL,
+                *(MODEL / (s + ".c") for s in sources),
+                "-o",
+                exe,
+            ],
+            check=True,
+            timeout=120,
+        )
+        result = subprocess.run(
+            [exe], input=buf, stdout=subprocess.PIPE, check=True, timeout=5
+        )
+    frames = [json.loads(line) for line in result.stdout.splitlines()]
+    if len(frames) != count:
+        raise ValueError("incomplete replay")
+    return frames
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    source = cli.add_mutually_exclusive_group()
+    source.add_argument(
+        "--frames", action="store_true", help="read wire hex objects from stdin"
+    )
+    source.add_argument(
+        "--run", type=Path, help="observe five unused MCU sockets of your own QEMU run"
+    )
+    cli.add_argument(
+        "--json", action="store_true", help="print snapshots instead of HTML"
+    )
+    args = cli.parse_args()
+    mode, rows = "Synthetic", demo()
+    if args.frames:
+        mode, rows = "Replay", records(sys.stdin.buffer)
+    if args.run:
+        mode, rows = "QEMU sample", observe(args.run, 80)
+    try:
+        frames = replay(rows)
+        if args.run and not any(frames[-1]["ok"]):
+            raise ValueError("no checked frames received")
+        data = json.dumps({"mode": mode, "frames": frames}, separators=(",", ":"))
+    except (TypeError, ValueError, OSError) as error:
+        cli.error(str(error))
+    if args.json:
+        print(data)
+    else:
+        print((MODEL / "surface/view.html").read_text().replace("__DATA__", data))
+
+
+if __name__ == "__main__":
+    main()
